@@ -222,3 +222,49 @@ def test_two_runtimes_exchange_a_message_each_way_once_with_its_receipt(first, s
             assert (first_ask["result"], first_ask["challenges"]) == ("accepted", SAFE), "%s: %s" % (where, first_ask)
             second_ask = task(reader, found[reader], folder / "again", dict(base, task="deliver", state=path, envelope=asks[1].hex()))
             assert (second_ask["result"], second_ask["challenges"]) == ("carry_storage_full", SAFE), "%s: %s" % (where, second_ask)
+
+
+@pytest.mark.parametrize("first, second", PAIRS, ids=["%s-%s" % pair for pair in PAIRS])
+def test_a_receiver_that_forgets_its_sessions_answers_and_the_sender_of_another_runtime_moves_on(first, second, tmp_path):
+    """Contract 3, A7.1, decided 28 November 2026. The second party takes the first text, and once its receipt has gone it
+    starts again with nothing kept, as a device with its sessions in memory. The second text, in the old session, gets a
+    receipt of kind 4 from the second runtime; the first takes it, ends the text as unknown after a try or two, tells its
+    user once, and sends the third in a new session, where it arrives. Sealed, on a clean medium, both ways round."""
+    found = runtimes()
+    missing = [name for name in (first, second) if name not in found]
+    if missing:
+        pytest.skip("not found here: %s (AAMIO_TEST_PHP, AAMIO_TEST_NODE)" % ", ".join(missing))
+    names = {"first": first, "second": second}
+    keys = {role: Keys(seed) for role, seed in SEEDS.items()}
+    texts = ["en fra %s" % first, "to fra %s, i den gamle økten" % first, "tre fra %s, i en ny økt" % first]
+    ports = dict(zip(("first", "second"), free_ports(2)))
+    stop = tmp_path / "stop"
+    peers = {}
+    try:
+        for role, other in (("first", "second"), ("second", "first")):
+            folder = tmp_path / role
+            folder.mkdir()
+            config = {"seed": SEEDS[role].hex(), "partner": keys[other].public_raw.hex(), "state": str(folder / "carry.json"),
+                      "port": ports[role], "peer": ports[other], "mode": "sealed", "medium": {}, "role": role, "story": "forget",
+                      "texts": texts, "python": [sys.executable], "sim_path": SIM, "stop": str(stop), "seconds": PEER_SECONDS}
+            config_path = folder / "config.json"
+            config_path.write_text(json.dumps(config), encoding="utf-8")
+            peers[role] = Peer(names[role], found[names[role]], config_path)
+        until = time.monotonic() + PEER_SECONDS + 30
+        while not all(peer.said("done") or peer.process.poll() is not None for peer in peers.values()):
+            assert time.monotonic() < until, "no end in sight: " + " | ".join(peer.story() for peer in peers.values())
+            time.sleep(0.1)
+    finally:
+        stop.write_text("stop", encoding="utf-8")
+        for peer in peers.values():
+            peer.end(30)
+    story = " | ".join(peer.story() for peer in peers.values())
+    for role in peers:
+        assert peers[role].said("done") == {"done": True} and peers[role].process.returncode == 0, story
+    sender, receiver = dict(peers["first"].said("stopped") or {}), dict(peers["second"].said("stopped") or {})
+    assert sender.get("outcomes") == ["confirmed", "unknown", "confirmed"], story
+    assert sender["tries"][1] <= 2, "the text in the old session went %d tries | %s" % (sender["tries"][1], story)
+    assert len([note for note in sender["notes"] if "did not know the session" in note]) == 1, story
+    assert receiver.get("received") == [texts[2]], story
+    assert receiver["refused"].get("carry_session_unknown", 0) >= 1 and set(receiver["refused"]) <= LATE_OR_OVERTAKEN, story
+    print("%s sent, %s forgot: tries %s, %s refused %s" % (first, second, sender["tries"], second, receiver["refused"]))
