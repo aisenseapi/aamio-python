@@ -4,6 +4,23 @@ Dates are the day the version was committed; this project tags on release and
 the two are the same day. Every entry says what changed for somebody using it,
 not what moved in the source.
 
+## 0.7.4 - 2026-11-28
+
+- A message over a transport in a session the receiver does not know now is answered with a receipt of kind 4, and one
+  in a session that expired for good, after a restart or past its own lifetime, with a receipt of kind 3, not stored
+  (contract 3, A7.1). A device that had started again refused messages in a session it had forgotten, and the sender
+  went on in it for minutes over LoRa (the field report of 28 November). Kind 4 goes at most once for each partner and
+  session in 10 seconds and 20 times in a minute in all, also for a frame whose signature could not be checked. A
+  profile that is only shorter now answers nothing, since set back it takes the same bytes.
+- As the sender, aamio takes either kind only when it matches a message in the outbox, closes its own session, and
+  gives up what waited in it as the kind says: kind 3 the one message, kind 4 all of them. Their outcome is unknown, the
+  user hears it once in attention, and the next message asks for a new session. A receipt of kind 1 that comes late
+  still confirms its message. An aamio from before refuses kinds 3 and 4 and goes on as it did, after three tries.
+- An ask from a partner whose last session with this aamio is young is taken as a restart there, so the next message
+  to it goes in a new session; it is said in the log (A7.2).
+- A send in a session that is closed is `carry_session_closed`, where it was `carry_session_unknown`.
+- The tests no longer assume that no add-on is installed beside aamio, as from PyPI in the same environment.
+
 ## 0.7.3 - 2026-11-28
 
 - No request follows a redirect. A 301, 302, 303, 307 or 308 is said as the status it is, and nothing goes to where it
