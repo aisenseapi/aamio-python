@@ -5776,6 +5776,14 @@ class Runtime:
         "handed_over": "Every frame went out over %(via)s, and no receipt came within %(wait)d seconds. It is sent again with the same bytes while an aamio owns this home, and aamio transport list says how it ends.",
         "queued": "It waits in the outbox for room on %(via)s, and goes while an aamio owns this home. aamio transport list says how it ends.",
         "unknown": "No receipt came over %(via)s and its tries are used, so it may or may not have arrived. It is not sent again.",
+        # Ended by a receipt of kind 3 or 4 over the transport (contract 3, A7.1): the status is unknown, and the note says why.
+        "not_stored": "The partner's aamio said over %(via)s that it did not store it and never will: the session had expired there, "
+                      "after a restart or past its lifetime. It is not sent again; send it again as a new message.",
+        "session_unknown": "The partner's aamio said over %(via)s that it no longer knows the session this went in, so it may or may not "
+                           "have arrived before it lost the session. It is not sent again, and the next message goes in a new session.",
+        "session_unknown_other": "A receipt for another message in the same session said over %(via)s that the partner's aamio no longer "
+                                 "knows the session, so this one may or may not have arrived before it lost it. It is not sent again, and "
+                                 "the next message goes in a new session.",
     }
 
     def transport_service(self):
@@ -5836,7 +5844,8 @@ class Runtime:
         # over HTTPS is what the service stored.
         sent = {"to": partner["name"]}
         sent.update((field, result[field]) for field in ("via", "profile", "mark", "sha256", "status"))
-        sent["note"] = self.CARRIED_NOTES[result["status"]] % {"via": result["via"], "wait": result.get("waited", wait)}
+        why = result.get("ended") if result["status"] == "unknown" else None
+        sent["note"] = self.CARRIED_NOTES[why or result["status"]] % {"via": result["via"], "wait": result.get("waited", wait)}
         archive_error = self._archive_sent({"kind": "sent", "at": time.time(), "to": partner["name"], "via": result["via"], "profile": result["profile"],
                                             "mark": result["mark"], "status": result["status"],
                                             "body": body if archived_data is None else dict(body, data=archived_data)})

@@ -147,6 +147,8 @@ def test_after_the_partner_started_again_its_receipt_of_kind_3_moves_the_next_me
         a.work_budget = 5
         lost = a.send("b", "i den gamle økten")
         assert lost["status"] == "unknown" and lost["mark"].split(":")[1] == first["mark"].split(":")[1], lost
+        # The answer says why: not that no receipt came, as it did until the review of 28 November 2026.
+        assert "did not store it" in lost["note"] and "No receipt came" not in lost["note"], lost["note"]
         outbox = a.transport_service().carry().durable["outbox"]
         assert outbox[lost["mark"]]["tries"] <= 2 and outbox[lost["mark"]]["envelope"] is None, outbox[lost["mark"]]
         said = [note for note in a.attention_taken() if note["state"] == "not_sent_again"]
@@ -155,6 +157,36 @@ def test_after_the_partner_started_again_its_receipt_of_kind_3_moves_the_next_me
         after = a.send("b", "etter omstarten")
         assert after["status"] == "confirmed" and after["mark"].split(":")[1] != first["mark"].split(":")[1], after
         assert [m["body"]["text"] for m in b.read(wait=5)] == ["etter omstarten"]
+    finally:
+        a.close()
+        b.close()
+
+
+def test_after_the_partner_lost_its_state_its_receipt_of_kind_4_ends_the_message_and_the_answer_says_so(lan_env):
+    """Contract 3, A7.1: b starts again with its carrier state gone, as a home moved or a device with its sessions in
+    memory, and answers a's next message in the old session with a receipt of kind 4. The send ends as unknown after its
+    first try, and the answer says that the partner no longer knows the session, not that no receipt came."""
+    port_a, port_b = free_ports(2)
+    a, b = homes(lan_env, (port_a, port_b))
+    try:
+        b.start(require_inbox=False)
+        first = a.send("b", "før omstarten")
+        assert first["status"] == "confirmed", first
+        assert [m["body"]["text"] for m in b.read(wait=5)] == ["før omstarten"]
+        kept = pathlib.Path(b.transport_service().carry().path)
+        b.close()
+        kept.unlink()
+        b = Runtime(home=str(lan_env / "b"), host=NOWHERE, archive=True)
+        b.transport_service().environ = dict(os.environ, **lan_variables(port_b, port_a))
+        b.start(require_inbox=False)
+        a.work_budget = 5
+        lost = a.send("b", "i den glemte økten")
+        assert lost["status"] == "unknown" and lost["mark"].split(":")[1] == first["mark"].split(":")[1], lost
+        assert "no longer knows the session" in lost["note"] and "No receipt came" not in lost["note"], lost["note"]
+        assert a.transport_service().carry().durable["outbox"][lost["mark"]]["tries"] <= 2
+        a.work_budget = None
+        after = a.send("b", "etter omstarten")
+        assert after["status"] == "confirmed" and after["mark"].split(":")[1] != first["mark"].split(":")[1], after
     finally:
         a.close()
         b.close()

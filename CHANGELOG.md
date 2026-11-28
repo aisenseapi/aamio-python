@@ -14,8 +14,10 @@ not what moved in the source.
   profile that is only shorter now answers nothing, since set back it takes the same bytes.
 - As the sender, aamio takes either kind only when it matches a message in the outbox, closes its own session, and
   gives up what waited in it as the kind says: kind 3 the one message, kind 4 all of them. Their outcome is unknown, the
-  user hears it once in attention, and the next message asks for a new session. A receipt of kind 1 that comes late
-  still confirms its message. An aamio from before refuses kinds 3 and 4 and goes on as it did, after three tries.
+  user hears it once in attention, and the next message asks for a new session, also where an older session is still
+  young. The answer of a send ended this way says why, not that no receipt came. A receipt of kind 1 that comes late
+  still confirms its message, and a message confirmed before stays confirmed in what the user hears. An aamio from
+  before refuses kinds 3 and 4 and goes on as it did, after three tries.
 - An ask from a partner whose last session with this aamio is young is taken as a restart there, so the next message
   to it goes in a new session; it is said in the log (A7.2).
 - A send in a session that is closed is `carry_session_closed`, where it was `carry_session_unknown`.

@@ -985,10 +985,13 @@ class Service:
             outcome = state.outcome(key)
             current = self.running.get(name, {}).get("carrier")
             handed = current is not None and current.handed_over(key)
+            # Why it is over before its receipt, when a receipt of kind 3 or 4 ended it in this process (A7.1): without
+            # it, an unknown outcome read as tries used without a receipt (the review of 28 November 2026).
+            ended = current.ended_by(key) if current is not None and outcome == "unknown" else None
         if outcome == "waiting":
             outcome = "handed_over" if handed else "queued"
         return {"via": name, "profile": route["profile"], "mark": key, "status": outcome, "sha256": written["sha256"],
-                "bytes": len(envelope), "sealed": envelope[len(carry.MAGIC)] == carry.SEALED, "waited": int(until - began)}
+                "bytes": len(envelope), "sealed": envelope[len(carry.MAGIC)] == carry.SEALED, "waited": int(until - began), "ended": ended}
 
     def _transport_said(self, name, since):
         """What the transport said of the latest frame it could not send since the send began, for carry_not_sent, or

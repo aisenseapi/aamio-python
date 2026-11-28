@@ -96,7 +96,7 @@ def test_a_message_in_a_session_that_expired_with_a_restart_goes_to_attention_on
     assert carrier.refused == ["carry_session_expired"]
     assert [state for state, _ in notes] == ["session_expired"], notes
     said = notes[0][1]
-    assert "alice" in said and "not stored" in said and "sent again" in said and "A6.8" in said and "went back" in said, said
+    assert "alice" in said and "not stored" in said and "sent again" in said and "A6.8" in said and "queued to go back" in said, said
     assert carrier.inbox == [], "nothing was taken"
     answers = queued(carrier)
     assert len(answers) == 1, "a receipt of kind 3 goes back, and nothing else"

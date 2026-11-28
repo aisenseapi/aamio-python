@@ -545,3 +545,72 @@ def test_a_challenge_the_quota_no_longer_counts_opens_no_session():
     for state, challenge in given:
         _, opening, _ = state.deliver(challenge, [B.public_raw], narrow, 1.0, T)
         refused_with("carry_nonce_expired", at_b.deliver, opening, known, wide, 61.0, T)
+
+
+def _open_session_with_two_messages(tmp_path):
+    """a, kept in a file, asked b and took its challenge, and sent two messages: a's state, b, the session and the envelopes."""
+    profile = carry_state.profile(mode="sealed")
+    keys_a, keys_b = Keys(bytes(range(32))), Keys(bytes(range(32, 64)))
+    a = carry_state.CarryState(keys_a, str(tmp_path / "a" / "carry.json"))
+    b = carry_state.CarryState(keys_b)
+    session, ask = a.ask(keys_b.public_raw, profile, 0.0)
+    _, challenge, _ = b.deliver(ask, [keys_a.public_raw], profile, 0.0, 1_794_700_000)
+    a.deliver(challenge, [keys_b.public_raw], profile, 0.0, 1_794_700_000)
+    sent = [a.send(keys_b.public_raw, session, text, profile) for text in (b"en", b"to")]
+    return a, keys_a, keys_b, profile, session, sent
+
+
+def test_a_receipt_of_kind_4_whose_write_fails_changes_nothing_that_is_kept_and_counts_again_after_a_restart(tmp_path):
+    """Release check of 28 November, point 2: the one new write is the sender's, when kind 3 or 4 closes its session.
+    When it fails, nothing more is answered until a restart reads the file, which still has the session open and both
+    messages waiting; the next receipt of kind 4 for them closes it then."""
+    a, keys_a, keys_b, profile, session, sent = _open_session_with_two_messages(tmp_path)
+    forgot = carry_state.CarryState(keys_b)
+    try:
+        forgot.deliver(sent[1], [keys_a.public_raw], profile, 0.0, 1_794_700_000)
+    except CarryRefused as refused:
+        answer = refused.answers[0][1]
+    blocker = pathlib.Path(a.path + ".tmp")
+    blocker.mkdir()
+    with pytest.raises(CarryRefused) as refused:
+        a.deliver(answer, [keys_b.public_raw], profile, 1.0, 1_794_700_001)
+    assert refused.value.code == "carry_storage_failed"
+    blocker.rmdir()
+    again = carry_state.CarryState(keys_a, a.path)
+    marks = [carry_state.mark(keys_b.public_raw, session, counter) for counter in (1, 2)]
+    assert [again.outcome(key) for key in marks] == ["waiting", "waiting"] and again.sendable(keys_b.public_raw, session)
+    assert again.deliver(answer, [keys_b.public_raw], profile, 0.0, 1_794_700_002)[0] == "accepted"
+    assert [again.outcome(key) for key in marks] == ["unknown", "unknown"] and not again.sendable(keys_b.public_raw, session)
+
+
+def test_a_receiver_whose_time_floor_cannot_be_kept_sends_no_receipt_of_kind_4(tmp_path):
+    """Release check of 28 November, point 2: the receiver writes nothing new for kind 3 or 4, only the time floor it kept
+    before. When that write fails, the refusal is carry_storage_failed and nothing goes back, as nothing is answered from
+    what was not kept; after a restart the same message gets its receipt of kind 4."""
+    _a, keys_a, keys_b, profile, _session, sent = _open_session_with_two_messages(tmp_path)
+    path = str(tmp_path / "b" / "carry.json")
+    forgot = carry_state.CarryState(keys_b, path)
+    blocker = pathlib.Path(path + ".tmp")
+    blocker.parent.mkdir(parents=True, exist_ok=True)
+    blocker.mkdir()
+    with pytest.raises(CarryRefused) as refused:
+        forgot.deliver(sent[1], [keys_a.public_raw], profile, 0.0, 1_794_700_000)
+    assert refused.value.code == "carry_storage_failed" and list(refused.value.answers) == []
+    blocker.rmdir()
+    with pytest.raises(CarryRefused) as refused:
+        carry_state.CarryState(keys_b, path).deliver(sent[1], [keys_a.public_raw], profile, 0.0, 1_794_700_000)
+    assert refused.value.code == "carry_session_unknown" and [pk for pk, _ in refused.value.answers] == [keys_a.public_raw]
+
+
+def test_kind_4_goes_only_to_the_candidates_whose_profile_has_the_mode_of_the_message():
+    """The review of 28 November 2026 asked for a case the vectors cannot hold, with one profile for each party: two
+    known keys share a hint and have profiles of different modes. A readable bound message is answered to the one whose
+    profile is readable, and to no other (A7.1)."""
+    keys_b, keys_d, keys_e = (Keys(bytes.fromhex(PARTIES[name]["seed"])) for name in ("B", "D", "E"))
+    readable_profile, sealed_profile = carry_state.profile(mode="readable"), carry_state.profile(mode="sealed")
+    profiles = {keys_d.public_raw: sealed_profile, keys_e.public_raw: readable_profile}
+    message = carry.write(keys_e, keys_b.public_raw, carry.READABLE, carry.MESSAGE, carry.BOUND, bytes(8), 1, 0, b"hei", binding=bytes(16))
+    with pytest.raises(CarryRefused) as refused:
+        carry_state.CarryState(keys_b).deliver(message, [keys_d.public_raw, keys_e.public_raw], lambda pk: profiles[pk], 0.0, 1_794_700_000)
+    assert refused.value.code == "carry_session_unknown" and [pk for pk, _ in refused.value.answers] == [keys_e.public_raw]
+    assert carry.read(refused.value.answers[0][1], keys_e, [keys_b.public_raw]).content[0] == carry.SESSION_UNKNOWN

@@ -109,6 +109,7 @@ class Carrier:
         # while the last it opened was young: taken as a restart there, so no new message goes in them (A7.2).
         self.stale = set()
         self.ended_said = set()  # (partner pk, session, kind, counter) of receipts of kind 3 and 4 said to the user
+        self.ended = {}          # mark -> why a receipt of kind 3 or 4 ended it in this process, for the answer of a send
         # partner pk -> the transport address it was last heard from fresh, or the home kept from before
         self.addresses = dict(addresses or {})
         self.refused = []        # the newest codes, for a test or a log to read
@@ -381,7 +382,7 @@ class Carrier:
 
     def _refused(self, code, reading=None, answered=False):
         """A refusal, kept here, and said where the user sees it, as A7 asks. answered says that a receipt of kind 3 or 4
-        went back for it (A7.1).
+        was queued to go back for it (A7.1).
 
         Once the sender was verified, it is said once for each partner, session
         and code: a message in a session that has expired, as each session with
@@ -408,7 +409,7 @@ class Carrier:
         if code == "carry_session_expired" and answered:
             self.attention("session_expired", "a message from %s came in a session this aamio can no longer take messages in, and was refused, so it "
                                               "was not stored: the session was opened before this aamio started again, when its age can no longer be "
-                                              "measured, or it has outlived its lifetime (contract 3, A6.8). A receipt saying so went back (A7.1): "
+                                              "measured, or it has outlived its lifetime (contract 3, A6.8). A receipt saying so is queued to go back (A7.1): "
                                               "%s's aamio takes a new session when it reads it, or, if it is from before 28 November 2026, after three "
                                               "tries without a receipt, and what it sent in the old session has to be sent again from there." % (who, who))
             return
@@ -420,17 +421,35 @@ class Carrier:
             return
         self.log("transport %s: %s from %s was refused with %s, and %s (contract 3, A7.1)"
                  % (self.process.name, KIND_NAMES.get(reading.kind, "an envelope"), who, code,
-                    "a receipt saying so went back" if answered else "nothing went back over the medium"))
+                    "a receipt saying so is queued to go back" if answered else "nothing went back over the medium"))
+
+    def _end(self, key, why):
+        """Why a message is over before its receipt, for the answer a send gives while this process lives (ended_by)."""
+        if len(self.ended) >= SAID_KEPT:
+            self.ended.pop(next(iter(self.ended)))
+        self.ended[key] = why
+
+    def ended_by(self, key):
+        """not_stored, session_unknown or session_unknown_other when a receipt of kind 3 or 4 ended the message in this
+        process, else None: kind 3 for it, kind 4 for it, or kind 4 for another message in its session (A7.1)."""
+        return self.ended.get(key)
 
     def _ended(self, pair, key, kind):
         """A receipt of kind 3 or 4 the state took (A7.1): this party's own session is closed, and what waited in it is
-        over by the kind, so none of it goes again. The user hears it once, since it is signed and no guess."""
+        over by the kind, so none of it goes again. The user hears it once, since it is signed and no guess.
+
+        The session stays among those answered, closed: the newest decides what the next message uses, and taken out, a
+        session answered before it, as young, was chosen instead (the review of 28 November 2026)."""
         pk, _session = pair
-        self.answered.pop(pair, None)
         over = [other for other, entry in self.messages.items() if entry["pair"] == pair and self.state.outcome(other) != "waiting"]
         for other in over:
             # A try of it still queued is dropped in _flush, as for a message whose receipt came.
             del self.messages[other]
+            self._end(other, "session_unknown_other")
+        # A message confirmed before keeps its receipt: a late kind 3 or 4 for it ends the session, not the message.
+        confirmed = self.state.outcome(key) == "confirmed"
+        if not confirmed:
+            self._end(key, "not_stored" if kind == carry.NOT_STORED else "session_unknown")
         said = (pk, pair[1], kind, key if kind == carry.NOT_STORED else None)
         if said in self.ended_said:
             return
@@ -438,15 +457,25 @@ class Carrier:
             self.ended_said.clear()
         self.ended_said.add(said)
         who = self.name_of(pk)
-        if kind == carry.NOT_STORED:
+        if kind == carry.NOT_STORED and not confirmed:
             self.note("%s did not store %s: the session it went in had expired there, as after %s's aamio started again or past its "
                       "lifetime, so it never will (contract 3, A7.1). It is not sent again, and its outcome stays unknown in the outbox: "
                       "send it again as a new message. The next message to %s asks for a new session." % (who, key, who, who))
             return
-        more = len(over)  # the receipt's own message left self.messages as the receipt was taken
-        self.note("%s did not know the session %s went in: it may have started again and forgotten it. %s not sent again, and the "
-                  "outcome is unknown, since a message may have arrived before it lost the session (contract 3, A7.1). The next message to %s "
-                  "asks for a new session." % (who, key, "It and %d more that waited in the session are" % more if more else "It is", who))
+        others = len(over)  # the receipt's own message left self.messages as the receipt was taken
+        if confirmed:
+            ending = "The message %s was confirmed before and stays confirmed." % key
+        else:
+            ending = "The message %s is not sent again, and its outcome is unknown, since it may have arrived before %s lost the session." % (key, who)
+        if others:
+            ending += " %d other message%s that waited in the session %s not sent again either, and %s outcome is unknown." % (
+                others, "" if others == 1 else "s", "is" if others == 1 else "are", "its" if others == 1 else "their")
+        if kind == carry.NOT_STORED:
+            self.note("%s closed the session %s went in: it has expired there (contract 3, A7.1). %s The next message to %s asks for a new "
+                      "session." % (who, key, ending, who))
+            return
+        self.note("%s did not know the session %s went in: it may have started again and forgotten it (contract 3, A7.1). %s The next "
+                  "message to %s asks for a new session." % (who, key, ending, who))
 
     def _young_ask(self, pk, now):
         """An ask from a partner whose newest session with this party is young: taken as a restart there, so no message of

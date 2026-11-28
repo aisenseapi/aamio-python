@@ -114,7 +114,7 @@ def test_a_device_that_forgot_the_session_answers_with_kind_4_and_the_sender_sto
     assert alice.carrier.messages == {}
     assert alice.carrier.usable_session(B.public_raw, YOUNG) is None, "the next message asks for a new session"
     assert not alice.state.sendable(B.public_raw, session)
-    assert len(alice.notes) == 1 and "bob did not know the session" in alice.notes[0] and "1 more" in alice.notes[0], alice.notes
+    assert len(alice.notes) == 1 and "bob did not know the session" in alice.notes[0] and "1 other message that waited in the session" in alice.notes[0], alice.notes
     alice.hear(answers[0][0])
     assert len(alice.notes) == 1, "the same receipt again is not said again"
     # A late receipt of kind 1 for the first still confirms it, and opens nothing.
@@ -224,3 +224,71 @@ def test_an_ask_when_the_last_session_is_old_is_the_ordinary_one():
     alice.hear(bob.ask(A.public_raw, PROFILE, YOUNG)[1])
 
     assert not [line for line in alice.lines if "taken as a restart" in line], alice.lines
+
+
+def _two_young_sessions(alice, clock):
+    """alice asked bob for two sessions, a second apart, and bob took both opens: bob's state, the older and the newer."""
+    bob = CarryState(B)
+
+    def open_one():
+        session = alice.carrier.open(B.public_raw)
+        _, challenge, _ = bob.deliver(alice.queued()[-1][0], [A.public_raw], PROFILE, clock(), NOW)
+        alice.hear(challenge)
+        assert bob.deliver(alice.queued()[-1][0], [A.public_raw], PROFILE, clock(), NOW)[0] == "accepted"
+        return session
+
+    older = open_one()
+    clock.now += 1
+    return bob, older, open_one()
+
+
+def test_a_receipt_of_kind_3_or_4_for_the_newest_of_two_young_sessions_leaves_neither_for_the_next_message():
+    """The review of 28 November 2026: the session a receipt of kind 3 or 4 closed was taken out of those answered, and
+    the next message went in the one answered before it, as young, where it was lost the same way. Now the newest decides:
+    closed, the next message asks for a new session. A late negative receipt for the older one leaves the newer in use."""
+    for kind in (carry.NOT_STORED, carry.SESSION_UNKNOWN):
+        for newest in (True, False):
+            clock = Clock()
+            alice = Side(A, [B], clock)
+            bob, older, newer = _two_young_sessions(alice, clock)
+            target = newer if newest else older
+            key = alice.carrier.send(B.public_raw, target, b"test")
+            wire = alice.queued()[-1][0]
+            if kind == carry.NOT_STORED:
+                bob.restart()
+            else:
+                bob = CarryState(B)
+            try:
+                bob.deliver(wire, [A.public_raw], PROFILE, clock(), NOW)
+            except carry.CarryRefused as refused:
+                answer = refused.answers[0][1]
+            assert carry.read(answer, A, [B.public_raw]).content[0] == kind
+            alice.hear(answer)
+            assert alice.state.outcome(key) == "unknown"
+            assert alice.carrier.usable_session(B.public_raw, YOUNG) == (None if newest else newer), (kind, newest)
+            assert alice.carrier.ended_by(key) == ("not_stored" if kind == carry.NOT_STORED else "session_unknown")
+
+
+def test_a_late_receipt_of_kind_4_for_a_message_confirmed_before_keeps_it_confirmed_in_what_the_user_hears():
+    """The review of 28 November 2026: kind 4 after kind 1 for the same message said its outcome was unknown, while the
+    outbox kept it confirmed. Now the note says it stays confirmed, and counts the others that waited and are over."""
+    clock = Clock()
+    alice = Side(A, [B], clock)
+    bob, session = opened_at(alice, clock)
+    opens = [envelope for envelope, _ in alice.queued() if kind_of(envelope) == carry.OPEN]
+    assert bob.deliver(opens[0], [A.public_raw], PROFILE, 0.0, NOW)[0] == "accepted"
+    first = alice.carrier.send(B.public_raw, session, b"en")
+    second = alice.carrier.send(B.public_raw, session, b"to")
+    sent = [envelope for envelope, _ in alice.queued()][-2:]
+    _, receipt, _ = bob.deliver(sent[0], [A.public_raw], PROFILE, 1.0, NOW)
+    alice.hear(receipt)
+    assert alice.state.outcome(first) == "confirmed"
+    try:
+        CarryState(B).deliver(sent[0], [A.public_raw], PROFILE, 0.0, NOW)
+    except carry.CarryRefused as refused:
+        alice.hear(refused.answers[0][1])
+    assert alice.state.outcome(first) == "confirmed" and alice.state.outcome(second) == "unknown"
+    assert len(alice.notes) == 1, alice.notes
+    said = alice.notes[0]
+    assert "%s was confirmed before and stays confirmed" % first in said and "1 other message that waited in the session" in said, said
+    assert alice.carrier.ended_by(first) is None and alice.carrier.ended_by(second) == "session_unknown_other"
