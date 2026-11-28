@@ -174,10 +174,11 @@ def test_after_a_partner_that_answers_no_refusal_started_again_the_next_message_
     """Decided 17 November 2026, and still the rule for a partner that sends no receipt of kind 3 or 4 (A7, A7.1). b started
     again takes a's session as expired (A6.8) and refuses what comes in it without a word over the medium: a's next message
     goes in the same session and is lost as well. Once a message in it has gone three tries without a receipt, a new
-    message asks for a new session, and arrives."""
+    message asks for a new session, and arrives. This guards behaviour that is not to change, so it passes on 0.7.3 too,
+    where CarryRefused has no answers to set."""
     from aamio import carry
 
-    monkeypatch.setattr(carry.CarryRefused, "answers", _NoAnswers())
+    monkeypatch.setattr(carry.CarryRefused, "answers", _NoAnswers(), raising=False)
     port_a, port_b = free_ports(2)
     a, b = homes(lan_env, (port_a, port_b))
     try:

@@ -211,6 +211,7 @@ def test_an_ask_from_a_partner_whose_last_session_is_young_moves_the_next_messag
 
 
 def test_an_ask_when_the_last_session_is_old_is_the_ordinary_one():
+    """This guards behaviour that is not to change, so it passes on 0.7.3 too: an ask after L - W is no restart."""
     clock = Clock()
     alice = Side(A, [B], clock)
     bob, session = opened_at(alice, clock)
