@@ -52,7 +52,8 @@ def test_through_aamio_s_core(tmp_path):
     pytest.importorskip("aamio")
     env = dict(os.environ, AAMIO_ADDONS="aamio_" + NAME, PYTHONPATH=SRC + os.pathsep + os.environ.get("PYTHONPATH", ""), AAMIO_HOME=str(tmp_path / "home"))
     listed = subprocess.run([sys.executable, "-m", "aamio", "--no-archive", "addon", "list"], capture_output=True, text=True, env=env, timeout=60)
-    row = json.loads(listed.stdout)["addons"][0]
+    # By name: other add-ons installed where this runs are listed too.
+    row = next((row for row in json.loads(listed.stdout)["addons"] if row["name"] == NAME), {"name": None})
     assert row["name"] == NAME and row["contract"] == 2 and row["commands"] == ["wave"], listed.stderr
     waved = subprocess.run([sys.executable, "-m", "aamio", "--no-archive", "addon", NAME, "wave", "--to", "Kari"], capture_output=True, text=True, env=env, timeout=60)
     assert waved.returncode == 0 and json.loads(waved.stdout) == {"hello": "Kari"}, waved.stderr

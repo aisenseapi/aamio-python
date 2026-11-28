@@ -57,7 +57,8 @@ def test_a_renamed_copy_checks_out_and_runs_through_the_core(tmp_path):
     env = dict(os.environ, AAMIO_ADDONS="aamio_weather", AAMIO_HOME=str(tmp_path / "home"),
                PYTHONPATH=os.pathsep.join([str(copy / "python" / "src"), CORE]))
     listed = run(sys.executable, "-m", "aamio", "--no-archive", "addon", "list", env=env)
-    row = json.loads(listed.stdout)["addons"][0]
+    # By name: add-ons installed in the environment are listed too.
+    row = next((row for row in json.loads(listed.stdout)["addons"] if row["name"] == "weather"), {"name": None})
     assert row["name"] == "weather" and row["contract"] == 2 and row["commands"] == ["wave"] and row["mcp_tools"] == ["aamio_addon_weather_wave"], listed.stderr
     waved = run(sys.executable, "-m", "aamio", "--no-archive", "addon", "weather", "wave", "--to", "Kari", env=env)
     assert waved.returncode == 0 and json.loads(waved.stdout) == {"hello": "Kari"}, waved.stderr
