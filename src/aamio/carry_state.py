@@ -42,6 +42,9 @@ MAX_RECORDS, MAX_RECORDS_PER_PARTNER = 100_000, 10_000
 MAX_WAITING_PER_PARTNER, MAX_WAITING = 8, 64
 MAX_OPEN_PER_PARTNER = 16
 MESSAGES_PER_MINUTE, BYTES_PER_MINUTE, ASKS_PER_MINUTE = 60, 256 * 1024, 10
+# A receipt of kind 4 goes at most once for each partner and session in UNKNOWN_EVERY seconds, and at most
+# UNKNOWN_PER_MINUTE of them in all in 60 seconds: it may answer a frame whose sender could not be verified (A7.1, A10).
+UNKNOWN_EVERY, UNKNOWN_PER_MINUTE = 10, 20
 SPENT_KEPT_PER_PARTNER = 64
 TRIES_DEFAULT = 30
 STATE_VERSION = 1
@@ -240,6 +243,8 @@ class CarryState:
         self.asked_at = {}   # pair of an outgoing session -> when this party asked
         self.messages_seen = collections.defaultdict(collections.deque)  # pk hex -> (mono, bytes) of messages in the last minute
         self.asks_seen = collections.defaultdict(collections.deque)      # pk hex -> (mono, 0) of asks answered in the last minute
+        self.unknown_said = {}                 # pair -> when a receipt of kind 4 last went to that partner for that session
+        self.unknown_minute = collections.deque()  # (mono, 0) of the receipts of kind 4 that went in the last minute
 
     def restart(self):
         """What a new process on the same home would have: the kept state, and nothing from the monotonic clock."""
@@ -301,8 +306,10 @@ class CarryState:
         if not _int(most, 1, U32):
             raise ValueError("most is the number of tries, at least 1")
         out = self.durable["outgoing"].get(_pair(partner_pk, session))
-        if out is None or out["closed"] or not (out["answered"] or out["deadline"]):
+        if out is None or not (out["answered"] or out["deadline"]):
             raise CarryRefused("carry_session_unknown", "no open session of this party's with that partner")
+        if out["closed"]:
+            raise CarryRefused("carry_session_closed", "that session is closed, by a close or by a receipt of kind 3 or 4 (A7.1): ask for a new one")
         if len(content) > profile_in["max_content"]:
             raise CarryRefused("carry_too_large", "%d bytes, and the profile takes %d" % (len(content), profile_in["max_content"]))
         if out["counter"] + 1 >= U32:
@@ -321,6 +328,25 @@ class CarryState:
     def counter_of(self, partner_pk, session):
         """The counter of the latest message this party sent in its own session with the partner."""
         return self.durable["outgoing"][_pair(partner_pk, session)]["counter"]
+
+    def sendable(self, partner_pk, session):
+        """Whether send takes a message in this party's own session with the partner: answered, or one without a
+        challenge, and not closed, by a close or by a receipt of kind 3 or 4 (A7.1)."""
+        out = self.durable["outgoing"].get(_pair(partner_pk, session))
+        return out is not None and (out["answered"] or out["deadline"] is not None) and not out["closed"]
+
+    def young(self, partner_pk, mono, profile_in):
+        """How many seconds ago, on this party's monotonic clock, the partner opened its newest session with this party
+        that is still young, or None. Young is open, with its anchor, and opened less than lifetime - challenge_window
+        ago, the time a sender uses a session before it asks for a new one in the ordinary way (A7.2)."""
+        prefix = partner_pk.hex() + ":"
+        most = profile_in["lifetime"] - profile_in["challenge_window"]
+        ages = []
+        for pair, t0 in self.anchors.items():
+            record = self.durable["incoming"].get(pair)
+            if pair.startswith(prefix) and record is not None and record["challenged"] and not record["closed"] and mono - t0 < most:
+                ages.append(mono - t0)
+        return min(ages) if ages else None
 
     def one_way(self, partner_pk, deadline):
         """A session without a challenge, for a one-way medium: one deadline for all of it (A6.4)."""
@@ -399,7 +425,8 @@ class CarryState:
     def unanswered(self, partner_pk, session, tries):
         """Whether a message of this party's in its session with the partner went tries tries without a receipt, or ran
         out of them, while no later message in the session has one: then the partner may no longer have the session, as
-        after a restart, where it is taken as expired (A6.8) and nothing it refuses is answered over the medium (A7)."""
+        after a restart, where it is taken as expired (A6.8), and a partner from before 28 November 2026 answers nothing
+        it refuses over the medium (A7.1)."""
         self._check()
         prefix = _pair(partner_pk, session) + ":"
         confirmed = silent = 0
@@ -488,7 +515,21 @@ class CarryState:
 
     def _deliver(self, envelope, known, profile_in, mono, now, rnd, seal_rnd):
         t = self._tick(now)
-        got = carry.read(envelope, self.keys, known, lambda pk, session: self._binding_for(pk, session, mono))
+        try:
+            got = carry.read(envelope, self.keys, known, lambda pk, session: self._binding_for(pk, session, mono))
+        except CarryRefused as refused:
+            unplaced = refused.unplaced
+            if refused.code == "carry_session_unknown" and unplaced is not None and unplaced.kind == carry.MESSAGE:
+                # A bound message in a session no candidate for its hint has a challenge for, as after a restart that lost
+                # it: its signature is over N and cannot be checked, so each candidate is answered, in the mode its
+                # profile has, where the message has that mode (A7.1, A9 point 8).
+                answers = []
+                for pk in unplaced.candidates:
+                    profile_pk = profile_in(pk) if callable(profile_in) else profile_in
+                    if unplaced.mode == (carry.SEALED if profile_pk["mode"] == "sealed" else carry.READABLE):
+                        answers += self._unknown(pk, profile_pk, unplaced.session, unplaced.counter, envelope, mono, seal_rnd)
+                refused.answers = answers
+            raise
         try:
             return self._take(envelope, got, profile_in, mono, t, rnd, seal_rnd)
         except CarryRefused as refused:
@@ -496,6 +537,30 @@ class CarryState:
             # the user sees it (A7). Until 22 November 2026 a refusal said nothing of whom it came from.
             refused.reading = got
             raise
+
+    def _answer(self, pk, profile_in, receipt_kind, session, counter, envelope, seal_rnd):
+        """A receipt of the kind for the envelope, in the profile's mode. The same envelope gets the same receipt of a kind,
+        byte for byte, so on a medium that loses frames the frames of several copies add up; the ephemeral key still
+        comes from the seed and the receipt's own bytes, the kind among them (A4, A7)."""
+        rnd = seal_rnd if seal_rnd is not None else hashlib.sha256(RECEIPT_RND + hashlib.sha256(envelope).digest()).digest()
+        return self._write(pk, profile_in, carry.RECEIPT, 0, session, 0, 0, carry.receipt_body(receipt_kind, session, counter, envelope), rnd=rnd)
+
+    def _unknown(self, pk, profile_in, session, counter, envelope, mono, seal_rnd):
+        """[(pk, a receipt of kind 4)] for a message in a session not known here, or [] past the limits of A10: at most one
+        for each partner and session in UNKNOWN_EVERY seconds, and at most UNKNOWN_PER_MINUTE in all in 60 seconds."""
+        pair = _pair(pk, session)
+        last = self.unknown_said.get(pair)
+        if last is not None and mono - last < UNKNOWN_EVERY:
+            return []
+        said = self._minute(self.unknown_minute, mono)
+        if len(said) >= UNKNOWN_PER_MINUTE:
+            return []
+        if len(self.unknown_said) >= MAX_RECORDS:
+            # Kept in memory only, and never more than this: what is older than UNKNOWN_EVERY says nothing any more.
+            self.unknown_said = {key: at for key, at in self.unknown_said.items() if mono - at < UNKNOWN_EVERY}
+        self.unknown_said[pair] = mono
+        said.append((mono, 0))
+        return [(pk, self._answer(pk, profile_in, carry.SESSION_UNKNOWN, session, counter, envelope, seal_rnd))]
 
     def _take(self, envelope, got, profile_in, mono, t, rnd, seal_rnd):
         """What A6 and A7 make of an envelope that was read and its sender verified."""
@@ -570,11 +635,30 @@ class CarryState:
 
         if kind == carry.RECEIPT:
             body = got.content
-            entry = self.durable["outbox"].get(mark(pk, body[1:9], int.from_bytes(body[9:13], "big")))
+            key = mark(pk, session, int.from_bytes(body[9:13], "big"))
+            entry = self.durable["outbox"].get(key)
             if entry is None or entry["sha256"] != body[13:45].hex():
                 raise CarryRefused("carry_receipt_unknown")
-            if not entry["receipt"]:
-                entry["receipt"], entry["envelope"] = True, None
+            if body[0] in (carry.STORED, carry.PROCESSED):
+                if not entry["receipt"]:
+                    entry["receipt"], entry["envelope"] = True, None
+                    self._save()
+                return "accepted", None, got
+            # Kind 3, not stored, is about this message: the others that wait each get their own answer. Kind 4, a session
+            # the partner does not know now, is about every message that waits in it: none goes again, and their outcome
+            # is unknown, since one may have been stored before a restart. Either way this party's own session is closed,
+            # as a close would close it, so no new message goes in it (A7.1). The bytes go and the mark and hash stay, as
+            # when the tries run out, so a late receipt of kind 1 still confirms its message; it opens nothing again.
+            changed = False
+            for other_key, other in self.durable["outbox"].items():
+                if (other_key == key or (body[0] == carry.SESSION_UNKNOWN and other_key.startswith(pair + ":"))) and other["envelope"] is not None:
+                    other["envelope"] = None
+                    changed = True
+            out = outgoing.get(pair)
+            if out is not None and not out["closed"]:
+                out["closed"], out["closed_at"] = True, t
+                changed = True
+            if changed:
                 self._save()
             return "accepted", None, got
 
@@ -603,10 +687,7 @@ class CarryState:
         trusted = profile_in["clock_trusted"]
 
         def receipt():
-            # The same message gets the same receipt, byte for byte, so on a medium that loses frames the frames of
-            # several copies add up. The ephemeral key still comes from the seed and the receipt's own bytes (A4).
-            rnd = seal_rnd if seal_rnd is not None else hashlib.sha256(RECEIPT_RND + bytes.fromhex(digest)).digest()
-            return self._write(pk, profile_in, carry.RECEIPT, 0, session, 0, 0, carry.receipt_body(carry.STORED, session, counter, envelope), rnd=rnd)
+            return self._answer(pk, profile_in, carry.STORED, session, counter, envelope, seal_rnd)
 
         # Every message from a known partner counts, a copy too: a copy is answered with a receipt, and
         # A10 has no limit apart from this one on what that costs.
@@ -636,14 +717,28 @@ class CarryState:
                 raise CarryRefused("carry_binding_mismatch")
             if record is None:
                 if not profile_in["accept_unchallenged"]:
-                    raise CarryRefused("carry_session_unknown")
+                    # The sender is verified here, since the message is not bound to a challenge: answered with a
+                    # receipt of kind 4 within the limits (A7.1).
+                    refused = CarryRefused("carry_session_unknown")
+                    refused.answers = self._unknown(pk, profile_in, session, counter, envelope, mono, seal_rnd)
+                    raise refused
                 record = new = {"challenged": False, "nonce": None, "highest": 0, "closed": False,
                                 "deadline": deadline, "opened": None, "closed_at": None, "lifetime": None}
         if record["closed"]:
             raise CarryRefused("carry_session_closed")
         if record["challenged"]:
             t0 = self.anchors.get(pair)
-            if t0 is None or mono - t0 > min(record["lifetime"], profile_in["lifetime"]):
+            if t0 is None or mono - t0 > record["lifetime"]:
+                # Both reasons are final: an anchor lost at a restart never comes back, and a session past the lifetime it
+                # was opened with is over. The message is not stored and never will be, and a receipt of kind 3 says so,
+                # to every copy (A6.6 point 4, A7.1).
+                refused = CarryRefused("carry_session_expired")
+                refused.answers = [(pk, self._answer(pk, profile_in, carry.NOT_STORED, session, counter, envelope, seal_rnd))]
+                raise refused
+            if mono - t0 > profile_in["lifetime"]:
+                # Only the profile is shorter now: set back, it takes the same bytes, so nothing goes back. A receipt of
+                # kind 3 would have the sender send the content again in a new session while this copy may still be
+                # taken, under another mark, and the check for copies would see two messages.
                 raise CarryRefused("carry_session_expired")
         if counter <= record["highest"] - WINDOW:
             raise CarryRefused("carry_counter_too_old")

@@ -34,7 +34,10 @@ MODE_NAMES = {READABLE: "readable", SEALED: "sealed"}
 MESSAGE, RECEIPT, ASK, CHALLENGE, OPEN, CLOSE = 1, 2, 3, 4, 5, 6
 KINDS = (MESSAGE, RECEIPT, ASK, CHALLENGE, OPEN, CLOSE)
 BOUND = 0x01
-STORED, PROCESSED = 1, 2
+# The kinds of receipt (A5). 3 and 4 answer a refusal, decided 28 November 2026 (A7.1): not stored, for good, and a
+# session not known here now. A reader from before knows only 1 and 2 and refuses the others as carry_bad_content.
+STORED, PROCESSED, NOT_STORED, SESSION_UNKNOWN = 1, 2, 3, 4
+RECEIPT_KINDS = (STORED, PROCESSED, NOT_STORED, SESSION_UNKNOWN)
 
 READABLE_HEAD = 33
 SEALED_OUTER = 43
@@ -68,6 +71,11 @@ class CarryRefused(Exception):
     # What was read of the envelope when it was refused after its sender was verified, so the carrier can say who it
     # came from (A7). None for a refusal before that.
     reading = None
+    # A bound message in a session no candidate has a challenge for (A9 point 8): who the hint may be and what the
+    # frame said, though its signature could not be checked. None otherwise.
+    unplaced = None
+    # The receipts of kind 3 or 4 that go back for the refusal, (partner pk, envelope), in the order they were made (A7.1).
+    answers = ()
 
     def __init__(self, code, detail=""):
         super().__init__(code + (": " + detail if detail else ""))
@@ -86,6 +94,18 @@ class Reading:
     counter: int
     deadline: int
     content: bytes
+
+
+@dataclass(frozen=True)
+class Unplaced:
+    """A bound message refused as carry_session_unknown before its signature could be checked: the keys in the address
+    book its sender hint fits, at most CANDIDATES in its order, and its mode, kind, session and counter."""
+
+    mode: int
+    kind: int
+    session: bytes
+    counter: int
+    candidates: tuple
 
 
 def hint(pk):
@@ -253,8 +273,8 @@ def _content(kind, counter, deadline, content, session):
     if counter != 0 or deadline != 0:
         raise CarryRefused("carry_bad_content", "only a message has a counter or a deadline")
     if kind == RECEIPT:
-        if len(content) != RECEIPT_BODY or content[0] not in (STORED, PROCESSED) or content[1:9] != session:
-            raise CarryRefused("carry_bad_content", "a receipt is 45 bytes about a message in its own session")
+        if len(content) != RECEIPT_BODY or content[0] not in RECEIPT_KINDS or content[1:9] != session:
+            raise CarryRefused("carry_bad_content", "a receipt is 45 bytes of kind 1 to 4 about a message in its own session")
     elif kind in (CHALLENGE, OPEN):
         if len(content) != NONCE_BYTES:
             raise CarryRefused("carry_bad_content", "a challenge and an open carry the 16-byte nonce")
@@ -329,7 +349,11 @@ def read(envelope, keys, known, binding_for=None):
         pairs = [(pk, lookup(pk, session)) for pk in candidates]
         pairs = [(pk, binding) for pk, binding in pairs if binding is not None]
         if not pairs:
-            raise CarryRefused("carry_session_unknown")
+            # The signature is over N, and there is none here: the sender cannot be verified. Who it may be goes with the
+            # refusal, so the state can answer a message with a receipt of kind 4 (A7.1).
+            refused = CarryRefused("carry_session_unknown")
+            refused.unplaced = Unplaced(mode, kind, session, counter, tuple(candidates))
+            raise refused
     else:
         pairs = [(pk, None) for pk in candidates]
     me = keys.public_raw

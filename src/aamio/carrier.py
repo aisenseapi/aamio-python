@@ -54,8 +54,9 @@ JITTER = 0.5
 # has to be read before it is answered.
 SLACK = 2.0
 # A session a message went this many tries in without a receipt, with no later message in it confirmed, takes no new
-# message: the partner may have started again and taken it as expired (A6.8), and what it refuses is never answered over
-# the medium (A7), so every message after would be lost in it too. The next one asks for a new session.
+# message: the partner may have started again and taken it as expired (A6.8), and a partner from before 28 November 2026
+# answers no refusal over the medium (A7.1), so every message after would be lost in it too. The next one asks for a
+# new session. A partner that sends receipts of kind 3 and 4 closes the session sooner, with the first of them.
 UNANSWERED_TRIES = 3
 # The newest refusal codes kept for a test or a log to read: in a long aamio serve the list grew for as long as it ran.
 REFUSALS_KEPT = 1000
@@ -104,6 +105,10 @@ class Carrier:
         self.control = {}        # id -> {"envelope", "to", "pair", "kind", "next", "tries", "most"}: challenges and opens
         self.asks = {}           # (partner pk, session) -> {"next", "tries"}
         self.answered = {}       # (partner pk, session) this party may send in -> when its challenge came, in that order
+        # (partner pk, session) of this party's own that the partner answered before it asked for a new session of its own
+        # while the last it opened was young: taken as a restart there, so no new message goes in them (A7.2).
+        self.stale = set()
+        self.ended_said = set()  # (partner pk, session, kind, counter) of receipts of kind 3 and 4 said to the user
         # partner pk -> the transport address it was last heard from fresh, or the home kept from before
         self.addresses = dict(addresses or {})
         self.refused = []        # the newest codes, for a test or a log to read
@@ -219,12 +224,16 @@ class Carrier:
     def usable_session(self, partner_pk, seconds):
         """The newest session of this party's with the partner whose challenge came less than seconds ago, or None. None
         too when a message in it went UNANSWERED_TRIES tries without a receipt and nothing later in it was confirmed (A7):
-        the next message asks for a new session."""
+        the next message asks for a new session. Never one that is closed, by a close or by a receipt of kind 3 or 4
+        (A7.1), nor one the partner answered before it asked for a new session while its last was young (A7.2)."""
         found, now = None, self.clock()
         for (pk, session), at in self.answered.items():
             if pk == partner_pk and now - at < seconds:
                 found = session
-        if found is not None and self.state.unanswered(partner_pk, found, UNANSWERED_TRIES):
+        # Only the newest is a candidate: where it is closed or taken as lost at a restart, the older ones are too.
+        if found is None or (partner_pk, found) in self.stale or not self.state.sendable(partner_pk, found):
+            return None
+        if self.state.unanswered(partner_pk, found, UNANSWERED_TRIES):
             return None
         return found
 
@@ -306,8 +315,12 @@ class Carrier:
         try:
             result, reply, got = self.state.deliver(envelope, self.known, self.profile_of, now, int(self.wall()))
         except CarryRefused as refused:
-            # Refusals stay here (A7): said where the user sees it and counted, never answered over the medium.
-            self._refused(refused.code, refused.reading)
+            # A refusal stays here (A7): said where the user sees it and counted. Two are answered over the medium, a
+            # session not known with a receipt of kind 4 and one expired for good with a receipt of kind 3 (A7.1): they go
+            # back where the refused frames came from, as every receipt does, each sealed to its own partner.
+            for _pk, answer in refused.answers:
+                self._queue(answer, source)
+            self._refused(refused.code, refused.reading, answered=bool(refused.answers))
             return
         if source is not None and result == "accepted" and got.kind in (carry.CHALLENGE, carry.OPEN, carry.MESSAGE):
             # Fresh: a challenge answers an ask of ours, an open a challenge of ours, and a new message has a counter
@@ -337,10 +350,14 @@ class Carrier:
             self._opened(got.sender)
             return
         if got.kind == carry.RECEIPT:
-            self.messages.pop(carry_state.mark(got.sender, got.content[1:9], int.from_bytes(got.content[9:13], "big")), None)
+            key = carry_state.mark(got.sender, got.content[1:9], int.from_bytes(got.content[9:13], "big"))
+            self.messages.pop(key, None)
             self._settled(pair, "open")
+            if got.content[0] in (carry.NOT_STORED, carry.SESSION_UNKNOWN):
+                self._ended(pair, key, got.content[0])
             return
         if got.kind == carry.ASK:
+            self._young_ask(got.sender, now)
             # The challenge too is sent again with the same bytes until its open comes, or the window is gone; a try is
             # left out when the challenge and its open could no longer come through within it.
             window = self.profile_of(got.sender)["challenge_window"]
@@ -362,8 +379,9 @@ class Carrier:
         # A challenge goes again one turn after it went, a turn being as long as a challenge and its open take.
         return max(1, int(self.profile_of(pk)["challenge_window"] / max(self.retry_seconds, SLACK * self.frame_seconds * 2 * self._frames(ANSWER_BYTES))))
 
-    def _refused(self, code, reading=None):
-        """A refusal, kept here and never answered over the medium (A7), and said where the user sees it, as A7 asks.
+    def _refused(self, code, reading=None, answered=False):
+        """A refusal, kept here, and said where the user sees it, as A7 asks. answered says that a receipt of kind 3 or 4
+        went back for it (A7.1).
 
         Once the sender was verified, it is said once for each partner, session
         and code: a message in a session that has expired, as each session with
@@ -376,7 +394,8 @@ class Carrier:
         self.refused.append(code)
         del self.refused[:-REFUSALS_KEPT]
         if reading is None:
-            self.unverified[code] = self.unverified.get(code, 0) + 1
+            counted = code + (", answered with a receipt of kind 4" if answered else "")
+            self.unverified[counted] = self.unverified.get(counted, 0) + 1
             self._say_unverified()
             return
         said = (reading.sender, reading.session, code)
@@ -386,15 +405,61 @@ class Carrier:
             self.refusals_said.clear()
         self.refusals_said.add(said)
         who = self.name_of(reading.sender)
-        if code == "carry_session_expired":
+        if code == "carry_session_expired" and answered:
             self.attention("session_expired", "a message from %s came in a session this aamio can no longer take messages in, and was refused, so it "
                                               "was not stored: the session was opened before this aamio started again, when its age can no longer be "
-                                              "measured, or it has outlived its lifetime (contract 3, A6.8). Refusals are not answered over the medium, "
-                                              "so %s's aamio takes a new session after three tries without a receipt (A7), and what it sent in the old "
-                                              "session has to be sent again from there." % (who, who))
+                                              "measured, or it has outlived its lifetime (contract 3, A6.8). A receipt saying so went back (A7.1): "
+                                              "%s's aamio takes a new session when it reads it, or, if it is from before 28 November 2026, after three "
+                                              "tries without a receipt, and what it sent in the old session has to be sent again from there." % (who, who))
             return
-        self.log("transport %s: %s from %s was refused with %s, and refusals are not answered over the medium (contract 3, A7)"
-                 % (self.process.name, KIND_NAMES.get(reading.kind, "an envelope"), who, code))
+        if code == "carry_session_expired":
+            self.attention("session_expired", "a message from %s came in a session this aamio takes no messages in now, and was refused, so it was "
+                                              "not stored: the profile for %s gives a session a shorter lifetime now than this one was opened with "
+                                              "(contract 3, A6.6). Nothing went back, since with the profile set back the same bytes are taken; %s's "
+                                              "aamio takes a new session after three tries without a receipt (A7)." % (who, who, who))
+            return
+        self.log("transport %s: %s from %s was refused with %s, and %s (contract 3, A7.1)"
+                 % (self.process.name, KIND_NAMES.get(reading.kind, "an envelope"), who, code,
+                    "a receipt saying so went back" if answered else "nothing went back over the medium"))
+
+    def _ended(self, pair, key, kind):
+        """A receipt of kind 3 or 4 the state took (A7.1): this party's own session is closed, and what waited in it is
+        over by the kind, so none of it goes again. The user hears it once, since it is signed and no guess."""
+        pk, _session = pair
+        self.answered.pop(pair, None)
+        over = [other for other, entry in self.messages.items() if entry["pair"] == pair and self.state.outcome(other) != "waiting"]
+        for other in over:
+            # A try of it still queued is dropped in _flush, as for a message whose receipt came.
+            del self.messages[other]
+        said = (pk, pair[1], kind, key if kind == carry.NOT_STORED else None)
+        if said in self.ended_said:
+            return
+        if len(self.ended_said) >= SAID_KEPT:
+            self.ended_said.clear()
+        self.ended_said.add(said)
+        who = self.name_of(pk)
+        if kind == carry.NOT_STORED:
+            self.note("%s did not store %s: the session it went in had expired there, as after %s's aamio started again or past its "
+                      "lifetime, so it never will (contract 3, A7.1). It is not sent again, and its outcome stays unknown in the outbox: "
+                      "send it again as a new message. The next message to %s asks for a new session." % (who, key, who, who))
+            return
+        more = len(over)  # the receipt's own message left self.messages as the receipt was taken
+        self.note("%s did not know the session %s went in: it may have started again and forgotten it. %s not sent again, and the "
+                  "outcome is unknown, since a message may have arrived before it lost the session (contract 3, A7.1). The next message to %s "
+                  "asks for a new session." % (who, key, "It and %d more that waited in the session are" % more if more else "It is", who))
+
+    def _young_ask(self, pk, now):
+        """An ask from a partner whose newest session with this party is young: taken as a restart there, so no message of
+        this party's goes in a session of its own the partner answered before (A7.2). A guess, so it goes to the log."""
+        age = self.state.young(pk, now, self.profile_of(pk))
+        if age is None:
+            return
+        before = [pair for pair in self.answered if pair[0] == pk and pair not in self.stale]
+        if not before:
+            return
+        self.stale.update(before)
+        self.log("transport %s: %s asked for a new session %d s after opening one: taken as a restart, the next message to it goes in a new session"
+                 % (self.process.name, self.name_of(pk), int(age)))
 
     def _say_unverified(self):
         """What was turned away before a sender was known, counted by code, said at most once a minute (_refused)."""

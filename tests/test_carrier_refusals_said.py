@@ -1,4 +1,4 @@
-"""What a carrier refuses is said where the user sees it, and never answered over the medium.
+"""What a carrier refuses is said where the user sees it, and answered over the medium only as A7.1 says.
 
 Contract 3, A7: refusals stay with the receiver, and are logged and shown
 there. Until 22 November 2026 every refusal went into a list that only tests
@@ -8,6 +8,11 @@ refusal from a verified sender is now said once for each partner, session and
 code, one in an expired session goes to attention, and what was turned away
 before a sender was known is counted and said at most once a minute, since
 anyone in range can send it.
+
+From 28 November 2026 two refusals are answered (A7.1): a message in a session
+that expired for good gets a receipt of kind 3, not stored, and one in a session
+not known here a receipt of kind 4. The sender takes them, closes its own
+session, and the user there hears what became of what waited in it.
 """
 
 from aamio import carry, carry_state
@@ -74,7 +79,12 @@ def asked_and_challenged():
     return a, b, session, opening
 
 
-def test_a_message_in_a_session_that_expired_with_a_restart_goes_to_attention_once_and_nothing_is_answered():
+def queued(carrier):
+    """The envelopes waiting in the carrier's queue, whole, in order."""
+    return [carry.reassemble(item[0]) for item in carrier.queue]
+
+
+def test_a_message_in_a_session_that_expired_with_a_restart_goes_to_attention_once_and_is_answered_not_stored():
     a, b, session, opening = asked_and_challenged()
     assert b.deliver(opening, [A.public_raw], PROFILE, 0.0, NOW)[0] == "accepted"
     b.restart()
@@ -86,8 +96,12 @@ def test_a_message_in_a_session_that_expired_with_a_restart_goes_to_attention_on
     assert carrier.refused == ["carry_session_expired"]
     assert [state for state, _ in notes] == ["session_expired"], notes
     said = notes[0][1]
-    assert "alice" in said and "not stored" in said and "sent again" in said and "A6.8" in said, said
-    assert carrier.queue == [] and carrier.inbox == [], "nothing is answered over the medium, and nothing was taken"
+    assert "alice" in said and "not stored" in said and "sent again" in said and "A6.8" in said and "went back" in said, said
+    assert carrier.inbox == [], "nothing was taken"
+    answers = queued(carrier)
+    assert len(answers) == 1, "a receipt of kind 3 goes back, and nothing else"
+    reading = carry.read(answers[0], A, [B.public_raw])
+    assert (reading.kind, reading.content) == (carry.RECEIPT, carry.receipt_body(carry.NOT_STORED, session, 1, envelope))
 
     hear(carrier, medium, envelope)
     second = a.send(B.public_raw, session, b"igjen", PROFILE)
@@ -95,6 +109,39 @@ def test_a_message_in_a_session_that_expired_with_a_restart_goes_to_attention_on
 
     assert carrier.refused == ["carry_session_expired"] * 3
     assert len(notes) == 1, "a copy, and another message in the same session, are not said again: %s" % notes
+    answers = queued(carrier)
+    assert answers[1] == answers[0], "every copy gets the same receipt of kind 3, byte for byte (A7)"
+    assert carry.read(answers[2], A, [B.public_raw]).content == carry.receipt_body(carry.NOT_STORED, session, 2, second)
+
+    # At the sender: the message is over, its outcome unknown on disk, and the session takes nothing new.
+    key = carry_state.mark(B.public_raw, session, 1)
+    assert a.deliver(answers[0], [B.public_raw], PROFILE, 1.0, NOW)[0] == "accepted"
+    assert a.outcome(key) == "unknown" and a.outcome(carry_state.mark(B.public_raw, session, 2)) == "waiting"
+    assert not a.sendable(B.public_raw, session)
+    assert a.deliver(answers[0], [B.public_raw], PROFILE, 2.0, NOW)[0] == "accepted", "the same receipt again changes nothing"
+
+
+def test_a_profile_shorter_now_refuses_and_answers_nothing_since_the_same_bytes_may_be_taken_later():
+    """Only the two final reasons get kind 3 (A6.6 point 4): a profile set back takes the same bytes again."""
+    a, b, session, opening = asked_and_challenged()
+    assert b.deliver(opening, [A.public_raw], PROFILE, 0.0, NOW)[0] == "accepted"
+    shorter = carry_state.profile(mode="sealed", lifetime=100)
+    envelope = a.send(B.public_raw, session, b"hei", PROFILE)
+
+    try:
+        b.deliver(envelope, [A.public_raw], shorter, 200.0, NOW)
+    except carry.CarryRefused as refused:
+        assert refused.code == "carry_session_expired" and list(refused.answers) == []
+    else:
+        raise AssertionError("taken under the shorter profile")
+    assert b.deliver(envelope, [A.public_raw], PROFILE, 201.0, NOW)[0] == "accepted", "set back, the same bytes are taken"
+
+    try:
+        b.deliver(a.send(B.public_raw, session, b"sent", PROFILE), [A.public_raw], PROFILE, 601.0, NOW)
+    except carry.CarryRefused as refused:
+        assert refused.code == "carry_session_expired" and [pk for pk, _ in refused.answers] == [A.public_raw], "past its own lifetime: kind 3"
+    else:
+        raise AssertionError("taken past the session's own lifetime")
 
 
 def test_another_refusal_from_a_known_partner_is_logged_once_with_its_kind_and_code():
@@ -108,7 +155,7 @@ def test_another_refusal_from_a_known_partner_is_logged_once_with_its_kind_and_c
     assert carrier.refused == ["carry_nonce_unknown"] * 2
     said = [line for line in lines if "carry_nonce_unknown" in line]
     assert len(said) == 1, lines
-    assert "an open from alice" in said[0] and "not answered over the medium" in said[0] and "transport stub" in said[0], said
+    assert "an open from alice" in said[0] and "nothing went back over the medium" in said[0] and "transport stub" in said[0], said
     assert notes == [] and carrier.queue == []
 
 

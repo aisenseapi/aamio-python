@@ -32,6 +32,7 @@ def profile_of(row):
 
 @pytest.mark.parametrize("scenario", VECTORS["scenarios"], ids=lambda scenario: scenario["name"])
 def test_every_scenario_step_by_step(scenario, tmp_path):
+    name_of = {pk(name): name for name in PARTIES}
     parties = {}
     for row in scenario["parties"]:
         parties[row["name"]] = {
@@ -57,11 +58,21 @@ def test_every_scenario_step_by_step(scenario, tmp_path):
                                           rnd=bytes.fromhex(step["seal_rnd"]) if "seal_rnd" in step else None)
             assert envelope.hex() == step["envelope"], where
         elif op == "send":
-            envelope = state.send(pk(step["to"]), bytes.fromhex(step["session"]), bytes.fromhex(step["content"]), profile,
-                                  deadline=step["deadline"], rnd=bytes.fromhex(step["seal_rnd"]) if "seal_rnd" in step else None)
-            assert envelope.hex() == step["envelope"], where
+            try:
+                envelope = state.send(pk(step["to"]), bytes.fromhex(step["session"]), bytes.fromhex(step["content"]), profile,
+                                      deadline=step["deadline"], rnd=bytes.fromhex(step["seal_rnd"]) if "seal_rnd" in step else None)
+            except CarryRefused as refused:
+                # A session closed, by a close or by a receipt of kind 3 or 4, takes nothing new (A7.1).
+                assert ("refused", refused.code) == (step.get("result"), step.get("code")), where
+            else:
+                assert envelope.hex() == step["envelope"], where
         elif op == "sent":
             state.remember_sent(pk(step["to"]), bytes.fromhex(step["session"]), step["counter"], bytes.fromhex(step["envelope"]))
+        elif op == "outcome":
+            assert state.outcome(carry_state.mark(pk(step["to"]), bytes.fromhex(step["session"]), step["counter"])) == step["outcome"], where
+        elif op == "profile":
+            # The user changed the profile: what follows is taken under the new one (A6.6 point 4).
+            party["profile"] = profile_of(step)
         else:
             try:
                 result, reply, _ = state.deliver(bytes.fromhex(step["envelope"]), party["known"], profile, step["mono"], step["now"],
@@ -69,6 +80,9 @@ def test_every_scenario_step_by_step(scenario, tmp_path):
                                                  seal_rnd=bytes.fromhex(step["seal_rnd"]) if "seal_rnd" in step else None)
             except CarryRefused as refused:
                 assert ("refused", refused.code) == (step["result"], step.get("code")), where
+                # The receipts of kind 3 or 4 that go back for the refusal, each to its own party, byte for byte (A7.1).
+                answers = [{"to": name_of[answer_pk], "envelope": answer.hex()} for answer_pk, answer in refused.answers]
+                assert answers == step.get("replies", []), where
             else:
                 assert result == step["result"], where
                 assert (reply.hex() if reply is not None else None) == step.get("reply"), where

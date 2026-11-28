@@ -129,10 +129,55 @@ def test_a_message_that_came_and_was_not_read_is_read_after_a_restart(lan_env):
         b.close()
 
 
-def test_after_the_partner_started_again_the_next_message_goes_in_a_new_session(lan_env):
-    """Decided 17 November 2026. b started again takes a's session as expired (A6.8) and refuses what comes in it without a
-    word over the medium (A7): a's next message went in the same session and was lost as well. Once a message in it has
-    gone three tries without a receipt, a new message asks for a new session, and arrives."""
+def test_after_the_partner_started_again_its_receipt_of_kind_3_moves_the_next_message_to_a_new_session(lan_env):
+    """Decided 28 November 2026 (contract 3, A7.1). b started again takes a's session as expired (A6.8), and answers a's
+    next message in it with a receipt of kind 3, not stored. a takes it at once: the message ends as unknown after its
+    first try, the user hears that it was not stored, and the message after goes in a new session and arrives."""
+    port_a, port_b = free_ports(2)
+    a, b = homes(lan_env, (port_a, port_b))
+    try:
+        b.start(require_inbox=False)
+        first = a.send("b", "før omstarten")
+        assert first["status"] == "confirmed", first
+        assert [m["body"]["text"] for m in b.read(wait=5)] == ["før omstarten"]
+        b.close()
+        b = Runtime(home=str(lan_env / "b"), host=NOWHERE, archive=True)
+        b.transport_service().environ = dict(os.environ, **lan_variables(port_b, port_a))
+        b.start(require_inbox=False)
+        a.work_budget = 5
+        lost = a.send("b", "i den gamle økten")
+        assert lost["status"] == "unknown" and lost["mark"].split(":")[1] == first["mark"].split(":")[1], lost
+        outbox = a.transport_service().carry().durable["outbox"]
+        assert outbox[lost["mark"]]["tries"] <= 2 and outbox[lost["mark"]]["envelope"] is None, outbox[lost["mark"]]
+        said = [note for note in a.attention_taken() if note["state"] == "not_sent_again"]
+        assert len(said) == 1 and "b did not store %s" % lost["mark"] in said[0]["what"], said
+        a.work_budget = None
+        after = a.send("b", "etter omstarten")
+        assert after["status"] == "confirmed" and after["mark"].split(":")[1] != first["mark"].split(":")[1], after
+        assert [m["body"]["text"] for m in b.read(wait=5)] == ["etter omstarten"]
+    finally:
+        a.close()
+        b.close()
+
+
+class _NoAnswers:
+    """CarryRefused.answers as before 28 November 2026: whatever is set, nothing goes back for a refusal."""
+
+    def __get__(self, refused, owner):
+        return ()
+
+    def __set__(self, refused, value):
+        pass
+
+
+def test_after_a_partner_that_answers_no_refusal_started_again_the_next_message_goes_in_a_new_session(lan_env, monkeypatch):
+    """Decided 17 November 2026, and still the rule for a partner that sends no receipt of kind 3 or 4 (A7, A7.1). b started
+    again takes a's session as expired (A6.8) and refuses what comes in it without a word over the medium: a's next message
+    goes in the same session and is lost as well. Once a message in it has gone three tries without a receipt, a new
+    message asks for a new session, and arrives."""
+    from aamio import carry
+
+    monkeypatch.setattr(carry.CarryRefused, "answers", _NoAnswers())
     port_a, port_b = free_ports(2)
     a, b = homes(lan_env, (port_a, port_b))
     try:
