@@ -94,7 +94,8 @@ def doctor(path, probe):
                                   config.num_predict, config.temperature, config.keep_alive)
                 ok("the model answered a test question in %.1f s, %d bytes" % (time.monotonic() - began, len(text.encode("utf-8"))))
             except model.ModelError as failure:
-                bad("the model did not answer a test question: %s" % failure)
+                bad("the model did not answer a test question: %s%s" % (failure, ". Ollama's own log says why: a model that cannot load is one cause"
+                                                                       if failure.code.startswith("http_5") else ""))
 
     if os.path.isfile(config.jobs_path):
         jobs = Jobs(config.jobs_path)
@@ -157,9 +158,11 @@ def run(path):
         stop.set()
         _stamp("stopping after this turn; Ctrl+C again stops at once")
 
+    # SIGBREAK is Windows' Ctrl+Break, and what a service manager or a script sends a process group there to stop it.
     signal.signal(signal.SIGINT, on_signal)
-    if hasattr(signal, "SIGTERM"):
-        signal.signal(signal.SIGTERM, on_signal)
+    for name in ("SIGTERM", "SIGBREAK"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), on_signal)
     worker = Worker(config, log=_stamp)
     try:
         worker.open()

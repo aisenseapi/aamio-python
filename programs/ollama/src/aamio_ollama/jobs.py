@@ -9,7 +9,7 @@ One row per partner key and question id, and the row is the job:
                                            '-> failed (no sealed route, or the partner unreachable for too long)
 
 The same question under the same id is the same job: the model is not asked twice, and an answer made already goes
-again, at most once per resend_gap. The same id with another question is a conflict: the first question stands, and
+again, at most once per resend_gap; asked again sooner, it goes when the gap has passed. The same id with another question is a conflict: the first question stands, and
 the second is counted and never answered. Two partners may use the same id; the key tells them apart.
 
 The question's text is kept only until the model has answered it; after that its sha256 is enough to know it again.
@@ -136,7 +136,7 @@ class Jobs:
     # ------------------------------------------------------------------ what comes in
 
     def take(self, ask, max_pending, max_per_peer, resend_gap):
-        """An ask into the queue: new, same, resend, too_soon, conflict, full or peer_full, and the row it concerns."""
+        """An ask into the queue: new, same, resend, resend_later, conflict, full or peer_full, and the row it concerns."""
         now = self._now()
         with self._write():
             job = self._row(ask.peer, ask.request_id)
@@ -158,12 +158,12 @@ class Jobs:
             outcome = "same"
             if job["state"] in ("submitted", "delivered", "uncertain", "failed") and job["answer"] is not None:
                 # Asked again after the answer went, or after it could not go: the asker has not got it. It goes again,
-                # once per resend_gap, so a partner that repeats itself fast cannot make this one send without end.
-                if now - (job["last_sent_at"] or 0) >= resend_gap:
-                    fields.update(state="ready", next_try_at=now, note="asked again")
-                    outcome = "resend"
-                else:
-                    outcome = "too_soon"
+                # at most once per resend_gap, so a partner that repeats itself fast cannot make this one send without
+                # end. Asked again sooner, it goes when the gap has passed: dropped, the asker waited a whole round more
+                # (the first run with a real model, 29 November 2026).
+                due = (job["last_sent_at"] or 0) + resend_gap
+                fields.update(state="ready", next_try_at=max(now, due), note="asked again")
+                outcome = "resend" if due <= now else "resend_later"
             return outcome, self._set(job, **fields)
 
     def refused(self, reason):

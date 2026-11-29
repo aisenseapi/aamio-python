@@ -23,7 +23,10 @@ somebody using it.
 - **Receipts of kind 3 and 4:** after kind 3 the answer goes again at once in a
   new session. After kind 4, and after tries without a receipt, it waits until
   the question comes again.
-- **A stop:** the model's work is redone at the next start. An answer that was
-  being sent is uncertain until it is asked for.
+- **A stop:** Ctrl+C, SIGTERM and, on Windows, Ctrl+Break stop `run` after the
+  turn it is in. The model's work is redone at the next start. An answer that
+  was being sent is uncertain until it is asked for.
+- **Asked again soon:** a question asked again within `resend_gap` of its answer
+  gets it again when the gap has passed.
 - **What is kept:** the queue keeps a question's text only until the model has
   answered it. The log names no question and no answer.

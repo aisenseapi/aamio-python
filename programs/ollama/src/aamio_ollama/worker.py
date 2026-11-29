@@ -32,7 +32,7 @@ TAKEN = {
     "new": "queued for the model",
     "same": "asked again while it is being answered; nothing more to do",
     "resend": "asked again, and the answer made already goes again",
-    "too_soon": "asked again too soon after the answer went; it goes again on the next ask after resend_gap",
+    "resend_later": "asked again soon after the answer went; it goes again when resend_gap has passed",
     "conflict": "the same id with another question: the first question stands, this one is counted and not answered",
     "full": "the queue is full; not taken, and the asker can ask again",
     "peer_full": "this partner has as many questions waiting as it may; not taken, and it can ask again",

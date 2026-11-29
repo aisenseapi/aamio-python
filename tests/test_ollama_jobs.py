@@ -75,10 +75,18 @@ def test_the_same_question_again_is_the_same_job_and_its_answer_goes_again_once_
     assert outcome == "same" and job["asked"] == 2 and job["envelope_sha"] == "cd" * 32, "the answer names the newest ask"
     through_the_model(jobs)
     jobs.sent(jobs.claim_answer(), "confirmed", None, "m", 2)
-    assert take(jobs, ask())[0] == "too_soon"
+    sent_at = clock.now
+    clock.now += 10
+    outcome, job = take(jobs, ask())
+    assert outcome == "resend_later" and job["state"] == "ready" and job["next_try_at"] == sent_at + 30
+    assert jobs.claim_answer() is None, "not before the gap has passed"
+    clock.now = sent_at + 30
+    job = jobs.claim_answer()
+    assert job["answer"] == "Fire." and job["send_tries"] == 2
+    jobs.sent(job, "confirmed", None, "m2", 2)
     clock.now += 30
     outcome, job = take(jobs, ask())
-    assert outcome == "resend" and job["state"] == "ready" and job["answer"] == "Fire."
+    assert outcome == "resend" and job["state"] == "ready" and job["next_try_at"] == clock.now
     assert jobs.claim_question() is None, "the model is not asked again"
 
 

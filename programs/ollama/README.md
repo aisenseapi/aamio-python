@@ -196,6 +196,18 @@ An answer longer than its room is cut between characters, with an ellipsis.
 The room is `max_answer_bytes`, or less when the route's profile takes less.
 On a slow radio, set the profile's `--max-content` and a short `num_predict`.
 
+## When the model does not answer
+
+`doctor --probe` asks the model one test question. When Ollama answers HTTP
+500, its own log says why.
+
+A model that cannot load is one cause. Take a machine whose NVIDIA driver is
+older than the one Ollama's CUDA build needs: the model fails to load with a
+CUDA error such as "the provided PTX was compiled with an unsupported
+toolchain". Start the Ollama server with `CUDA_VISIBLE_DEVICES=-1`, and it runs
+the model on the processor instead. A small model such as `gemma3:1b` answers
+on a desktop processor too.
+
 ## What is kept
 
 The queue is `ollama/jobs.sqlite3` in the home:
