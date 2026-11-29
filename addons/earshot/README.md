@@ -90,11 +90,43 @@ with one, internet after it and the key has room for a name of two characters.
 QRcast 0.2.0 shows the same card as a QR code, and the two read each other's.
 
 The key and the address are public, but everyone within earshot hears who
-played the card, and a card is not signed: trust them only as far as you trust
-whoever was in the room. A listener that hears it is told how to bind a
+played the card, and a card alone is not signed: trust them only as far as you
+trust whoever was in the room. A listener that hears it is told how to bind a
 transport to it, `aamio partner add NAME KEY` and then `aamio transport bind
 NAME TRANSPORT --address ADDRESS`, and binds nothing itself. That is the
 user's choice, on the command line.
+
+## Signed cards
+
+In the source and not yet in a package. A card can come signed: `aamio scope
+card NAME` in the core makes the card of a scope made in that home, and a proof
+beside it signed with the home's key. Everything on the card is the home's own:
+the scope's write address, its public key, an end, and where this machine is
+reached on each medium you name.
+
+```text
+aamio scope card rom --name rom-42 --via lan
+aamio addon earshot broadcast-signed CARD PROOF
+```
+
+`broadcast-signed` plays the card in its mode, then, after a second, its proof
+in the band above: high after audible, ultrasound after high. A listener that
+takes the first band with a packet in it, as aisense does and as earshot did
+before signed cards, hears the card in its own band as before. Both
+take about 30 seconds, so listen for 40 from before the card starts. The sound
+is made on this machine. Many speakers and microphones lose the band above, and
+the card is then heard as unverified. A card in ultrasound has no band above
+it and is not played signed. Over MCP, `aamio_addon_earshot_broadcast_signed`
+plays only the runtime's own signed card.
+
+A card heard says whether it came signed: the band above the card's is read on
+this machine for the proof, whichever engine heard the card, so nothing more is
+sent. `signature` is `verified` when the proof fits the card, `invalid_proof`
+when it does not, and `unverified` without one, and `signed_by` names the key
+when it is verified. Verified says that whoever holds the key on the card made
+this card, with this address, this end and these routes. It does not say whose
+key that is: your address book or Domain Keys says that. Anyone can play a copy
+until it ends.
 
 ## Two engines
 
@@ -140,13 +172,15 @@ aamio_addon_earshot_listen, aamio_scope_add, aamio_board_post and aamio_read.
 ```text
 aamio addon earshot card ADDRESS [--name NAME] [--valid-for SECONDS] [--via MEDIA] [--key KEY]
 aamio addon earshot broadcast ADDRESS [--name NAME] [--valid-for SECONDS] [--via MEDIA] [--key KEY] [--mode MODE] [--repeat N] [--out FILE] [--engine ENGINE]
+aamio addon earshot broadcast-signed CARD PROOF [--mode MODE] [--repeat N] [--out FILE]
 aamio addon earshot listen [--seconds N] [--mode MODE] [--engine ENGINE]
 aamio addon earshot decode FILE [--mode MODE] [--engine ENGINE]
 ```
 
 `card` gives the text and touches neither the network nor the speaker.
 `broadcast` plays the card 1 to 3 times, or writes the sound to a new file with
-`--out`. `listen` records 30 seconds by default, 5 to 40, and `decode` reads a
+`--out`, and `broadcast-signed` does the same with a signed card and its proof.
+`listen` records 30 seconds by default, 5 to 40, and `decode` reads a
 WAV file: uncompressed 16-bit PCM at 44.1 or 48 kHz, at most 40 seconds and 8
 MiB. The mode is audible by default; high and ultrasound are experimental, and
 many speakers and microphones lose them. On 8 November a Windows laptop's own

@@ -100,7 +100,7 @@ def test_nothing_installed_is_said_and_the_core_is_whole(loaded, monkeypatch):
     said = json.loads(out)
 
     assert code == 0 and said["addons"] == [] and "No add-on is installed" in said["note"] and "aamio[domain-keys]" in said["note"]
-    assert mcp_server.tools() == mcp_server.TOOLS and len(mcp_server.TOOLS) == 24
+    assert mcp_server.tools() == mcp_server.TOOLS and len(mcp_server.TOOLS) == 25
     code, _, err = main(["addon", "domain", "list"], monkeypatch)
     assert code == 2 and "invalid choice: 'domain'" in err, "an add-on that is not installed is not a command"
 
@@ -263,7 +263,7 @@ def test_installed_is_not_enabled(site, monkeypatch):
     said = json.loads(out)
     assert code == 0 and said["addons"] == [{"name": "demo", "version": "0.0.1", "distribution": "demo-pkg", "enabled": False, "contract": 1, "fix": "aamio addon enable demo"}]
     assert "note" not in said and not ran.exists(), "listed from its metadata: nothing of it ran"
-    assert len(mcp_server.tools()) == 24, "and the local MCP has the core's tools and no more"
+    assert len(mcp_server.tools()) == 25, "and the local MCP has the core's tools and no more"
     code, _, err = main(["addon", "demo", "ping"], monkeypatch)
     assert code == 2 and "the add-on demo is installed and not enabled" in err and "aamio addon enable demo" in err and not ran.exists()
 
@@ -286,7 +286,7 @@ def test_enable_lets_it_run_and_disable_takes_it_out(site, monkeypatch, tmp_path
     code, out, _ = main(["addon", "disable", "demo"], monkeypatch)
     said = json.loads(out)
     assert code == 0 and said["addons"][0]["enabled"] is False and said["addons"][0]["fix"] == "aamio addon enable demo" and enabled_in(tmp_path) == {"enabled": []}
-    assert len(mcp_server.tools()) == 24
+    assert len(mcp_server.tools()) == 25
     code, out, _ = main(["addon", "disable", "demo"], monkeypatch)
     assert code == 0 and "demo was not enabled" in json.loads(out)["note"]
 
@@ -344,7 +344,7 @@ def test_enable_refuses_what_does_not_load(site, monkeypatch, tmp_path):
     code, _, err = main(["addon", "enable", "list-pkg"], monkeypatch)
     assert code == 2 and "cannot be called list: that is a command of aamio addon itself" in err
     assert not os.path.exists(str(tmp_path / "home" / "addons.json")), "none was recorded"
-    assert len(mcp_server.tools()) == 24
+    assert len(mcp_server.tools()) == 25
 
 
 def test_a_broken_enabled_add_on_is_listed_and_can_be_disabled(site, monkeypatch, tmp_path):
@@ -362,7 +362,7 @@ def test_a_broken_enabled_add_on_is_listed_and_can_be_disabled(site, monkeypatch
     assert code == 1 and said["addons"][0]["enabled"] is True and said["addons"][0]["loaded"] is False and "demo-pkg could not be loaded" in said["error"], "the list still answers, from the metadata"
     code, out, _ = main(["addon", "disable", "demo"], monkeypatch)
     assert code == 0 and json.loads(out)["addons"][0]["enabled"] is False and enabled_in(tmp_path) == {"enabled": []}
-    assert main(["addon", "list"], monkeypatch)[0] == 0 and len(mcp_server.tools()) == 24
+    assert main(["addon", "list"], monkeypatch)[0] == 0 and len(mcp_server.tools()) == 25
 
 
 def test_what_the_file_says_and_cannot_say(site, monkeypatch, tmp_path):
@@ -409,7 +409,7 @@ def test_the_server_uses_the_home_of_its_runtime(site, monkeypatch, tmp_path):
         listing = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
         call = {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "aamio_addon_demo_ping", "arguments": {}}}
         for _ in range(2):
-            assert len(mcp_server.handle(b, listing)["result"]["tools"]) == 24, "the server on b, where nothing is enabled, offers the core's tools"
+            assert len(mcp_server.handle(b, listing)["result"]["tools"]) == 25, "the server on b, where nothing is enabled, offers the core's tools"
             assert mcp_server.handle(a, listing)["result"]["tools"][-1]["name"] == "aamio_addon_demo_ping", "the server on a offers the add-on's, in alternation"
         assert mcp_server.handle(b, call)["error"]["code"] == -32602, "and a call through b is refused as a tool nobody has"
         assert mcp_server.handle(a, call)["result"]["structuredContent"] == {"pong": True}
@@ -476,7 +476,7 @@ def test_two_changes_at_once_keep_both(site, monkeypatch, tmp_path):
         assert first.returncode == 0 and second.returncode == 0, errors
         assert sorted(enabled_in(tmp_path)["enabled"]) == ["demo-pkg", "other-pkg"], "both changes stand"
     addons._cache.clear()
-    assert len(mcp_server.tools()) == 26
+    assert len(mcp_server.tools()) == 27
 
 
 def test_a_change_waits_for_another_and_says_so(site, monkeypatch, tmp_path):
@@ -503,7 +503,7 @@ def test_enable_refuses_an_add_on_whose_commands_do_not_build(site, monkeypatch,
     assert code == 2 and "the add-on twice_pkg could not build its commands: ArgumentError" in err and "aamio addon disable twice-pkg" in err
     assert not os.path.exists(str(tmp_path / "home" / "addons.json")), "nothing was recorded"
     code, out, _ = main(["addon", "list"], monkeypatch)
-    assert code == 0 and json.loads(out)["addons"][0]["enabled"] is False and len(mcp_server.tools()) == 24
+    assert code == 0 and json.loads(out)["addons"][0]["enabled"] is False and len(mcp_server.tools()) == 25
 
 
 def test_disable_says_when_the_environment_holds_the_add_on(site, monkeypatch, tmp_path):
@@ -677,7 +677,7 @@ def test_contract_two_is_listed_from_its_manifest_and_runs_nothing(process_site,
     said = json.loads(out)
     assert code == 0 and said["addons"] == [{"name": "demo2", "version": "0.0.2", "distribution": "demo2-pkg", "enabled": False, "contract": 2, "fix": "aamio addon enable demo2"}]
     assert not ran.exists() and not imported.exists(), "listed from the manifest: nothing of it ran, here or in a process of its own"
-    assert len(mcp_server.tools()) == 24
+    assert len(mcp_server.tools()) == 25
     code, _, err = main(["addon", "demo2", "ping"], monkeypatch)
     assert code == 2 and "the add-on demo2 is installed and not enabled" in err and not ran.exists()
 
@@ -757,7 +757,7 @@ def test_contract_two_timeout_crash_and_garbage_leave_the_server_standing(proces
         reply = mcp_server.handle(runtime, {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "aamio_addon_demo2_sleep", "arguments": {}}})
         assert reply["result"]["isError"] is True and reply["result"]["structuredContent"]["reason"] == "addon_timeout"
         listed = mcp_server.handle(runtime, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
-        assert len(listed["result"]["tools"]) == 27
+        assert len(listed["result"]["tools"]) == 28
         pong = mcp_server.handle(runtime, {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "aamio_addon_demo2_ping", "arguments": {}}})
         assert pong["result"]["isError"] is False and pong["result"]["structuredContent"]["pong"] is True
     finally:

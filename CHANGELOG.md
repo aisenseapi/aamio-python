@@ -6,6 +6,13 @@ not what moved in the source.
 
 ## Unreleased
 
+- **Signed cards:** `aamio scope card NAME` (`aamio_scope_card` over MCP) makes the card of a scope made in this home,
+  the card aamio-qrcast shows and aamio-earshot plays, and a proof beside it signed with the home's key, format 1:
+  `aamio:card-proof/1/` and 86 characters, 105 bytes. Everything on the card is the home's own: the scope's write
+  address, the public key, an end of 60 to 86400 seconds, an hour unless asked, and for each medium named, where this
+  machine's transport for it is reached. The media are named alone. `scope new` writes `made_here` in `scopes.json`,
+  and only such a scope is signed: one added from elsewhere, or made before this version, is refused with
+  `scope_not_made_here`. Earlier versions keep the field as it is.
 - The answer to a send over a transport says in a field of its own why the message ended, when a receipt of kind 3 or
   4 ended it: `ended` is `not_stored`, `session_unknown` or `session_unknown_other`. Until now only the note said it,
   in words, so a program that sends again after kind 3 and holds after kind 4 had to compare texts. A send that ended

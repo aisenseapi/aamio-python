@@ -5,6 +5,7 @@ in both add-ons and all three runtimes. The file is made from the reference here
 the file, and the other two editions follow it.
 """
 
+import base64
 import json
 import os
 import sys
@@ -47,6 +48,57 @@ def test_read(module, case):
         with pytest.raises(card.NotUnderstood) as why:
             card.read(case["text"])
         assert why.value.reason == case["not_understood"]
+
+
+PROOF = VECTORS["proof"]
+
+
+@pytest.mark.parametrize("module", sorted(CARDS))
+@pytest.mark.parametrize("case", PROOF["cases"], ids=[case["id"] for case in PROOF["cases"]])
+def test_check(module, case):
+    assert CARDS[module].check(case["card"], case["proof"], case["now"]) == case["status"]
+
+
+@pytest.mark.parametrize("module", sorted(CARDS))
+def test_the_format_is_the_one_the_vectors_name(module):
+    card = CARDS[module]
+    assert card.SIGNING_INPUT == bytes.fromhex(PROOF["signing_prefix_hex"]) and card.PROOF_PREFIX == PROOF["proof_prefix"]
+    assert card.PROOF_BYTES == PROOF["proof_bytes"] == len(card.PROOF_PREFIX) + 86
+    proofs = [case["proof"] for case in PROOF["cases"] if case["proof"]]
+    assert all(card.is_proof(proof) for proof in proofs)
+    # A proof given where the card goes is told apart as one, and is no card.
+    assert [case["id"] for case in PROOF["cases"] if card.is_proof(case["card"])] == ["proof_is_not_a_card"]
+
+
+def test_the_seed_signs_each_card_marked_reissue_into_exactly_its_proof():
+    from nacl.signing import SigningKey
+
+    signer = SigningKey(bytes.fromhex(PROOF["seed_hex"]))
+    assert base64.urlsafe_b64encode(bytes(signer.verify_key)).decode().rstrip("=") == PROOF["public_key"]
+    again = [case for case in PROOF["cases"] if case["reissue"]]
+    assert len(again) >= 5
+    for case in again:
+        signed = signer.sign(bytes.fromhex(PROOF["signing_prefix_hex"]) + case["card"].encode("ascii")).signature
+        assert PROOF["proof_prefix"] + base64.urlsafe_b64encode(signed).decode().rstrip("=") == case["proof"], case["id"]
+
+
+def test_the_proof_vectors_hold_every_status_and_the_encodings_libraries_differ_on():
+    statuses = {case["status"] for case in PROOF["cases"]}
+    assert statuses == {"invalid_card", "unverified", "invalid_proof", "expired", "verified"}
+    ids = {case["id"] for case in PROOF["cases"]}
+    assert ids >= {"s_plus_l", "s_plus_8l", "small_order_key_universal", "small_order_key_sign_bit", "noncanonical_key_p_plus_1",
+                   "key_off_curve", "small_order_r", "present_empty", "at_expiry", "exact_128_bytes", "129_bytes"}
+
+
+def test_a_card_reads_the_same_whatever_proof_came_beside_it():
+    for module in CARDS.values():
+        groups = {}
+        for case in PROOF["cases"]:
+            if case["legacy_group"] is not None:
+                groups.setdefault(case["legacy_group"], set()).add(case["card"])
+        assert groups and all(len(cards) == 1 for cards in groups.values()), "a group is one card with several proofs"
+        for (text,) in groups.values():
+            assert module.read(text)["key"] == PROOF["public_key"]
 
 
 def test_the_vectors_cover_where_a_medium_is_reached_both_ways():

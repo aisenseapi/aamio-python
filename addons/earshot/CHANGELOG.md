@@ -4,6 +4,16 @@ aamio-earshot, the add-on, called aamio-sound up to 0.2.0. Dates are the day the
 tagged on release, and the two are the same day. Every entry says what changed
 for somebody using it.
 
+## Unreleased
+
+- **Signed cards:** `broadcast-signed CARD PROOF` (`aamio_addon_earshot_broadcast_signed` over MCP) plays a card from
+  `aamio scope card`, then its proof in the band above the card's, made on this machine: about 30 seconds in all.
+  A listener that takes the first band with a packet in it hears the card in its band as before. A card heard says
+  whether it came signed, as qrcast's does: the band above the card's is read on this machine for the proof,
+  whichever engine heard the card. Many speakers and microphones lose the band above, and the card is then heard as
+  unverified. A card in ultrasound has no band above it and is not played signed. Over MCP only the runtime's own
+  signed card is played. Needs PyNaCl, which aamio needs already, to check the proof.
+
 ## 0.5.1 - 2026-11-27
 
 - The examples, the help and the manifest name the documentation address `00:00:5E:00:53:01` for Bluetooth

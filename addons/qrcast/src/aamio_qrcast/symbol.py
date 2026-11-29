@@ -15,7 +15,8 @@ PHP add-on has the same code and makes the same modules.
 
 A code is drawn three ways: PNG, one bit per pixel; SVG, the dark modules as
 one path; and text, two rows of modules to a line of block characters, with the
-light modules drawn so it reads on a terminal with a dark background.
+light modules drawn so it reads on a terminal with a dark background. A signed
+card is drawn as a pair: its code and its proof's, side by side.
 """
 
 import struct
@@ -419,40 +420,60 @@ def scanlines(symbol, scale, border=QUIET):
     return bytes(raw)
 
 
+class Pair:
+    """Two codes side by side, each in its own quiet zone, so a reader reads them as two: a signed card on the left and
+    its proof on the right. The smaller one is centred on the height of the larger. It draws as a code does."""
+
+    def __init__(self, left, right):
+        self.codes = (left, right)
+        self.size = max(left.size, right.size)
+
+    def rows(self, border=QUIET):
+        parts = [code.rows(border) for code in self.codes]
+        height = max(len(part) for part in parts)
+        out = [[] for _ in range(height)]
+        for part in parts:
+            above = (height - len(part)) // 2
+            light = [False] * len(part[0])
+            for y in range(height):
+                out[y].extend(part[y - above] if 0 <= y - above < len(part) else light)
+        return out
+
+
 def png(symbol, scale=10, border=QUIET):
-    side = (symbol.size + 2 * border) * scale
-    header = struct.pack(">IIBBBBB", side, side, 1, 0, 0, 0, 0)
+    rows = symbol.rows(border)
+    header = struct.pack(">IIBBBBB", len(rows[0]) * scale, len(rows) * scale, 1, 0, 0, 0, 0)
     return (b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", header)
             + _chunk(b"IDAT", zlib.compress(scanlines(symbol, scale, border), 9)) + _chunk(b"IEND", b""))
 
 
 def svg(symbol, border=QUIET):
     rows = symbol.rows(border)
-    side = len(rows)
+    width, height = len(rows[0]), len(rows)
     path = []
     for y, row in enumerate(rows):
         x = 0
-        while x < side:
+        while x < width:
             if row[x]:
                 start = x
-                while x < side and row[x]:
+                while x < width and row[x]:
                     x += 1
                 path.append("M%d %dh%dv1h-%dz" % (start, y, x - start, x - start))
             else:
                 x += 1
     return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="100%%" height="100%%" shape-rendering="crispEdges">'
-            '<rect width="%d" height="%d" fill="#fff"/><path fill="#000" d="%s"/></svg>\n') % (side, side, side, side, "".join(path))
+            '<rect width="%d" height="%d" fill="#fff"/><path fill="#000" d="%s"/></svg>\n') % (width, height, width, height, "".join(path))
 
 
 def text(symbol, border=QUIET):
     rows = symbol.rows(border)
-    side = len(rows)
+    width, height = len(rows[0]), len(rows)
     lines = []
-    for y in range(0, side, 2):
+    for y in range(0, height, 2):
         top = rows[y]
-        bottom = rows[y + 1] if y + 1 < side else None
+        bottom = rows[y + 1] if y + 1 < height else None
         line = []
-        for x in range(side):
+        for x in range(width):
             upper = not top[x]
             lower = bottom is not None and not bottom[x]
             line.append(TEXT_FULL if upper and lower else TEXT_UPPER if upper else TEXT_LOWER if lower else TEXT_EMPTY)

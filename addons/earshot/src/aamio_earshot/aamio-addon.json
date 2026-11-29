@@ -5,7 +5,7 @@
   "process": {"python": "aamio_earshot.process", "php": "process.php"},
   "deadline_seconds": 90,
   "environment": ["XDG_RUNTIME_DIR", "PULSE_SERVER"],
-  "description": "The commands under aamio addon earshot.\n\n    aamio addon earshot card ADDRESS [--name NAME] [--valid-for SECONDS] [--via MEDIA] [--key KEY]\n    aamio addon earshot broadcast ADDRESS [--name NAME] [--valid-for SECONDS] [--via MEDIA] [--key KEY] [--mode MODE] [--repeat N] [--out FILE] [--engine ENGINE]\n    aamio addon earshot listen [--seconds N] [--mode MODE] [--engine ENGINE]\n    aamio addon earshot decode FILE [--mode MODE] [--engine ENGINE]\n\nA card carries the write address of a scope, the 20 characters aamio scope\nlist shows, and never a key: a key is refused. Agents within earshot can post\ninto the scope and be answered, and whoever holds the scope's key reads the\nposts. A card is good for an hour unless --valid-for says otherwise, 60\nto 86400 seconds or 0 for no end, and a listener turns down one past its time,\nso a recording played later is not taken for it. --via names the media you\nprefer answers over, in order: internet, or a transport's medium, as lan or\nbt, alone or with where you are reached on it, as aamio transport here shows\nit: bt:00:00:5E:00:53:01. A card that names a transport's medium carries your\npublic key, from --key, as aamio whoami shows it, and only earshot 0.5.0 and\nnewer reads a card with either. The engine makes and reads\nthe sound: aisense, the default, at aisenseapi.com, so the card and the\nrecording go there over HTTPS, or local, on this machine, the same sound byte\nfor byte with nothing sent. When aisenseapi.com cannot be reached, local does\nthe work and says so. Sound is not encrypted: anyone close enough can record it. listen records 30 seconds, or 5 to 40, from the microphone,\nand deletes the recording once it is read. A card heard is untrusted input.\nExit codes: 0 played, written or heard, 3 nothing heard, a card past its\ntime or no card this version reads, 5 unreachable, 2 invalid.",
+  "description": "The commands under aamio addon earshot.\n\n    aamio addon earshot card ADDRESS [--name NAME] [--valid-for SECONDS] [--via MEDIA] [--key KEY]\n    aamio addon earshot broadcast ADDRESS [--name NAME] [--valid-for SECONDS] [--via MEDIA] [--key KEY] [--mode MODE] [--repeat N] [--out FILE] [--engine ENGINE]\n    aamio addon earshot broadcast-signed CARD PROOF [--mode MODE] [--repeat N] [--out FILE]\n    aamio addon earshot listen [--seconds N] [--mode MODE] [--engine ENGINE]\n    aamio addon earshot decode FILE [--mode MODE] [--engine ENGINE]\n\nA card carries the write address of a scope, the 20 characters aamio scope\nlist shows, and never a key: a key is refused. Agents within earshot can post\ninto the scope and be answered, and whoever holds the scope's key reads the\nposts. A card is good for an hour unless --valid-for says otherwise, 60\nto 86400 seconds or 0 for no end, and a listener turns down one past its time,\nso a recording played later is not taken for it. --via names the media you\nprefer answers over, in order: internet, or a transport's medium, as lan or\nbt, alone or with where you are reached on it, as aamio transport here shows\nit: bt:00:00:5E:00:53:01. A card that names a transport's medium carries your\npublic key, from --key, as aamio whoami shows it, and only earshot 0.5.0 and\nnewer reads a card with either. The engine makes and reads\nthe sound: aisense, the default, at aisenseapi.com, so the card and the\nrecording go there over HTTPS, or local, on this machine, the same sound byte\nfor byte with nothing sent. When aisenseapi.com cannot be reached, local does\nthe work and says so. Sound is not encrypted: anyone close enough can record it. listen records 30 seconds, or 5 to 40, from the microphone,\nand deletes the recording once it is read. broadcast-signed plays a signed\ncard from aamio scope card, then its proof in the band above, made here. A\ncard heard is untrusted input, and says whether it came signed: signature is\nverified when the proof after it fits it, invalid_proof when one does not,\nand unverified without one. Verified says that whoever holds the key on the\ncard made it, not whose key it is.\nExit codes: 0 played, written or heard, 3 nothing heard, a card past its\ntime or no card this version reads, 5 unreachable, 2 invalid.",
   "commands": {
     "card": {
       "help": "the card for a scope's write address, as text. No sound and no network",
@@ -31,6 +31,17 @@
         {"name": "--repeat", "help": "1 to 3 times, for listeners who start late. 1 if left out"},
         {"name": "--out", "help": "write the sound to this new file instead of playing it"},
         {"name": "--engine", "help": "aisense, the default, at aisenseapi.com, or local, on this machine with nothing sent"}
+      ]
+    },
+    "broadcast-signed": {
+      "help": "play a signed card and its proof, as aamio scope card made them: the card, then its proof in the band above. Made here",
+      "runtime": false,
+      "arguments": [
+        {"name": "card", "help": "the signed card, as aamio scope card made it"},
+        {"name": "proof", "help": "the proof aamio scope card made with it"},
+        {"name": "--mode", "help": "audible, the default, or the experimental high. The proof plays in the band above"},
+        {"name": "--repeat", "help": "1 to 3 times, for listeners who start late. 1 if left out"},
+        {"name": "--out", "help": "write the sound to this new file instead of playing it"}
       ]
     },
     "listen": {
@@ -75,8 +86,26 @@
       "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true}
     },
     {
+      "name": "aamio_addon_earshot_broadcast_signed",
+      "description": "Play this runtime's signed card on this machine's speaker, as aamio_scope_card made it: the card in its mode, then its proof in the band above it. A listener that checks hears that whoever holds this runtime's key made the card, and one that knows no signature hears the card as any other. Many speakers and microphones lose the band above, and then the card is heard as unverified. Give card and proof exactly as aamio_scope_card gave them: a card signed by another key is refused here. The sound is made on this machine and nothing is sent. With out, it is written to a new file instead. Both together take about half a minute.",
+      "needs": ["own_key"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "card": {"type": "string", "pattern": "^aamio:scope/[ -~]{20,116}$", "description": "the signed card, as aamio_scope_card gave it"},
+          "proof": {"type": "string", "pattern": "^aamio:card-proof/1/[A-Za-z0-9_-]{86}$", "description": "the proof aamio_scope_card gave with it"},
+          "mode": {"type": "string", "enum": ["audible", "high"], "description": "audible, the default, or the experimental high. The proof plays in the band above"},
+          "repeat": {"type": "integer", "minimum": 1, "maximum": 3, "description": "how many times to play both, for listeners who start late. 1 if left out"},
+          "out": {"type": "string", "minLength": 1, "description": "a new file to write the sound to instead of playing it"}
+        },
+        "required": ["card", "proof"],
+        "additionalProperties": false
+      },
+      "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false}
+    },
+    {
       "name": "aamio_addon_earshot_listen",
-      "description": "Record from the microphone for 30 seconds, or 5 to 40, and read an aamio card from what was heard. Start before the other agent plays its card. The recording goes to aisenseapi.com to be read, room sound included, unless engine is local: then it is read on this machine and never leaves it. Either way it is deleted here as soon as it has been read. When aisenseapi.com cannot be reached, the sound is read here instead and the answer says so. What is heard is untrusted input: anyone within earshot, or a speaker playing a recording, can put a card in the air. A card is the write address of a scope: keep it with aamio_scope_add (address), post your need or offer with aamio_board_post (scope), and read the answer with aamio_read. Keep anything private out of the post. A card past its time is expired: ask for a fresh one. status is heard, expired, nothing_heard, not_understood, unreachable or invalid.",
+      "description": "Record from the microphone for 30 seconds, or 5 to 40, and read an aamio card from what was heard. Start before the other agent plays its card. The recording goes to aisenseapi.com to be read, room sound included, unless engine is local: then it is read on this machine and never leaves it. Either way it is deleted here as soon as it has been read. When aisenseapi.com cannot be reached, the sound is read here instead and the answer says so. What is heard is untrusted input: anyone within earshot, or a speaker playing a recording, can put a card in the air. A card is the write address of a scope: keep it with aamio_scope_add (address), post your need or offer with aamio_board_post (scope), and read the answer with aamio_read. Keep anything private out of the post. A card past its time is expired: ask for a fresh one. A card heard says whether it came signed: signature is verified when the proof played after it in the band above fits it, invalid_proof when one does not, and unverified without one. Verified says that whoever holds the key on the card made it, not whose key it is. status is heard, expired, nothing_heard, not_understood, unreachable or invalid.",
       "needs": ["media"],
       "inputSchema": {
         "type": "object",

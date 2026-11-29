@@ -787,7 +787,8 @@ def test_the_core_lists_qrcast_from_its_manifest_without_running_it(real_addon, 
     code, out, _ = command(capsys, str(tmp_path / "home"), "addon", "list")
     row = json.loads(out)["addons"][0]
     assert code == 0 and row["name"] == "qrcast" and row["contract"] == 2 and row["version"] == ADDON_VERSION and row["named_in"] == "AAMIO_ADDONS"
-    assert row["commands"] == ["card", "read", "scan", "show"] and row["mcp_tools"] == ["aamio_addon_qrcast_show", "aamio_addon_qrcast_read", "aamio_addon_qrcast_scan"]
+    assert row["commands"] == ["card", "read", "scan", "show", "show-signed"]
+    assert row["mcp_tools"] == ["aamio_addon_qrcast_show", "aamio_addon_qrcast_show_signed", "aamio_addon_qrcast_read", "aamio_addon_qrcast_scan"]
     assert row["environment"] == ["DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "XAUTHORITY"]
     tools = {tool["name"]: tool for tool in mcp_server.tools()}
     assert tools["aamio_addon_qrcast_show"]["inputSchema"]["properties"]["address"]["pattern"] == "^[a-z2-7]{20}$" and "never a key" in tools["aamio_addon_qrcast_show"]["description"]
@@ -935,3 +936,132 @@ def test_a_bad_address_is_said_before_a_bad_via_as_before_0_2_0():
     for kind, call in (("command", "card"), ("tool", "aamio_addon_qrcast_show")):
         said = run(request(kind, call, address="not-an-address", via="x y", key=KEY))
         assert said["exit_code"] == 2 and said["result"]["reason"] == "not_a_write_address", (kind, said)
+
+
+# ----------------------------------------------------------------- signed cards
+
+with open(os.path.join(HERE, "card_vectors.json"), encoding="utf-8") as handle:
+    PROOFS = json.load(handle)["proof"]
+SIGNED = next(case for case in PROOFS["cases"] if case["id"] == "valid")
+WRONG = next(case for case in PROOFS["cases"] if case["id"] == "wrong_signer")["proof"]
+SIGNER = PROOFS["public_key"]
+
+
+def signed_request(kind, own_key=SIGNER, **arguments):
+    asked = request(kind, "show-signed" if kind == "command" else "aamio_addon_qrcast_show_signed", **arguments)
+    asked["own_key"] = own_key if kind == "tool" else None
+    return asked
+
+
+class Ticking:
+    """A clock that moves on by step at each look, as a camera's frames come."""
+
+    def __init__(self, start, step):
+        self.now = start
+        self.step = step
+
+    def __call__(self):
+        self.now += self.step
+        return self.now
+
+
+def test_a_signed_card_is_drawn_here_as_two_codes_side_by_side_and_read_back_as_signed(tmp_path):
+    pytest.importorskip("zxingcpp")
+    pytest.importorskip("PIL")
+    out = tmp_path / "signed.png"
+    said = run(signed_request("command", card=SIGNED["card"], proof=SIGNED["proof"], out=str(out)))
+    result = said["result"]
+    assert said["exit_code"] == 0 and result["status"] == "written" and result["engine"] == "local"
+    assert result["card"] == SIGNED["card"] and result["proof"] == SIGNED["proof"] and result["signed_by"] == SIGNER
+    assert result["code"]["modules"] and result["code"]["proof_modules"] and "the one on the right its signature" in result["note"]
+    assert sorted(reader.read(out.read_bytes())) == sorted([SIGNED["card"], SIGNED["proof"]]), "two codes, each read as it is"
+    seen = run(request("command", "read", file=str(out)), local=reader.read)["result"]
+    assert seen["status"] == "seen" and seen["signature"] == "verified" and seen["signed_by"] == SIGNER
+    assert "signed by the key it carries" in seen["bind"] and "does not say whose key it is" in seen["bind"]
+    for ending in ("svg", "txt"):
+        written = run(signed_request("command", card=SIGNED["card"], proof=SIGNED["proof"], out=str(tmp_path / ("signed." + ending))))
+        assert written["exit_code"] == 0 and written["result"]["format"] == ("svg" if ending == "svg" else "text")
+
+
+def test_over_mcp_only_this_runtimes_own_signed_card_is_shown():
+    screen_ = Screen()
+    said = run(signed_request("tool", card=SIGNED["card"], proof=SIGNED["proof"]), display=screen_)
+    assert said["exit_code"] == 0 and said["result"]["status"] == "shown" and len(screen_.shown) == 1
+    said = run(signed_request("tool", own_key=KEY, card=SIGNED["card"], proof=SIGNED["proof"]))
+    assert said["exit_code"] == 2 and said["result"]["reason"] == "not_this_runtimes_card"
+
+
+@pytest.mark.parametrize("arguments, reason", [
+    ({"proof": SIGNED["proof"]}, "no_card"),
+    ({"card": SIGNED["card"]}, "no_proof"),
+    ({"card": SIGNED["card"], "proof": WRONG}, "invalid_proof"),
+    ({"card": SIGNED["card"], "proof": SIGNED["proof"] + "\n"}, "invalid_proof"),
+    ({"card": SIGNED["card"] + "\n", "proof": SIGNED["proof"]}, "invalid_card"),
+    ({"card": "aamio:scope/" + ADDRESS, "proof": SIGNED["proof"]}, "invalid_proof"),
+], ids=["no card", "no proof", "another key's", "a line ending", "a changed card", "a card without a key"])
+def test_a_signed_card_is_shown_only_whole_and_fitting(arguments, reason):
+    screen_ = Screen()
+    said = run(signed_request("command", **arguments), display=screen_)
+    assert said["exit_code"] == 2 and said["result"]["reason"] == reason and screen_.shown == []
+
+
+def test_a_signed_card_past_its_end_is_not_shown():
+    said = run(signed_request("command", card=SIGNED["card"], proof=SIGNED["proof"]), now=2000000000)
+    assert said["exit_code"] == 2 and said["result"]["reason"] == "card_expired"
+
+
+def test_what_a_proof_seen_says_of_the_card(tmp_path):
+    path = picture(tmp_path)
+
+    def read(texts):
+        return run(request("command", "read", file=path), local=Local(texts))
+
+    assert read([SIGNED["card"], SIGNED["proof"]])["result"]["signature"] == "verified"
+    assert read([SIGNED["proof"], SIGNED["card"]])["result"]["signature"] == "verified", "in either order"
+    lone = read([SIGNED["card"]])["result"]
+    assert lone["signature"] == "unverified" and "signed_by" not in lone and "came without a signature" in lone["bind"]
+    bad = read([SIGNED["card"], WRONG])["result"]
+    assert bad["signature"] == "invalid_proof" and "does not fit it" in bad["bind"] and "does not fit it" in bad["note"]
+    plain = read([CARD])["result"]
+    assert plain["signature"] == "unverified" and "bind" not in plain, "a card without a key reads as before"
+    two = read([SIGNED["card"], "aamio:scope/%s?n=kjokken" % OTHER, WRONG])["result"]
+    assert two["signature"] == "unverified", "with two cards seen, a proof that fits neither is not pinned on the first"
+    turned = next(case for case in PROOFS["cases"] if case["id"] == "signed_nonstandard_field_order")
+    same = read([SIGNED["card"], turned["card"], turned["proof"]])["result"]
+    assert same["signature"] == "verified" and "also_seen" not in same, "one card written two ways: the proof fits the bytes it was made for"
+    alone = read([SIGNED["proof"]])
+    assert alone["exit_code"] == 3 and alone["result"]["reason"] == "signature_without_card"
+
+
+def scan_with(frames, clock):
+    return process.handle(request("command", "scan", seconds="20"), read_local=Local(), display=Screen(), frames=frames, read_frame=frames.read, clock=clock)
+
+
+def test_scan_looks_a_moment_longer_for_the_proof_of_a_card_with_a_key():
+    frames = Camera([(640, 480, "card")] * 2 + [(640, 480, "both"), (640, 480, "never")], seen={"card": [SIGNED["card"]], "both": [SIGNED["card"], SIGNED["proof"]]})
+    said = scan_with(frames, Ticking(NOW, 0.25))
+    assert said["result"]["signature"] == "verified" and said["result"]["frames"] == 3 and frames.closed is True
+    frames = Camera([(640, 480, "card")] * 40, seen={"card": [SIGNED["card"]]})
+    said = scan_with(frames, Ticking(NOW, 0.25))
+    assert said["exit_code"] == 0 and said["result"]["signature"] == "unverified" and said["result"]["frames"] < 10, "%d frames" % said["result"]["frames"]
+    frames = Camera([(640, 480, "proof"), (640, 480, "card")], seen={"proof": [SIGNED["proof"]], "card": [SIGNED["card"]]})
+    said = scan_with(frames, Ticking(NOW, 0.25))
+    assert said["result"]["signature"] == "verified" and said["result"]["frames"] == 2, "a proof seen before its card counts"
+    frames = Camera([(640, 480, "plain"), (640, 480, "never")], seen={"plain": [CARD]})
+    assert scan_with(frames, Ticking(NOW, 0.25))["result"]["frames"] == 1, "a card without a key is said at once, as before"
+
+
+def test_a_card_signed_by_the_core_shows_and_reads_back_through_the_core(real_addon, tmp_path, capsys):
+    pytest.importorskip("zxingcpp")
+    pytest.importorskip("PIL")
+    home = str(tmp_path / "home")
+    code, said, _ = command(capsys, home, "scope", "new", "stue")
+    assert code in (0, None)
+    code, said, _ = command(capsys, home, "scope", "card", "stue", "--name", "stue-tv")
+    signed = json.loads(said)
+    out = tmp_path / "signed.png"
+    code, said, _ = command(capsys, home, "addon", "qrcast", "show-signed", signed["card"], signed["proof"], "--out", str(out))
+    assert code == 0 and json.loads(said)["status"] == "written"
+    code, said, _ = command(capsys, home, "addon", "qrcast", "read", str(out))
+    seen = json.loads(said)
+    assert code == 0 and seen["signature"] == "verified" and seen["signed_by"] == signed["key"] and seen["card"]["name"] == "stue-tv"

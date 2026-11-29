@@ -5,6 +5,7 @@ State lives under AAMIO_HOME (default ~/.aamio):
     key              32-byte seed, hex, mode 600. The runtime's identity.
     partners.json    [{"name": ..., "key": ...}] from the contract. Keys, not addresses.
     scopes.json      [{"name": ..., "key": ..., "address": ...}], mode 600. Scope keys stay here.
+                     A scope made here also has "made_here": true, and only its card is signed.
     state.json       open channels (read keys, mode 600), learned peers, tags.
     archive/*.jsonl  decrypted messages and receipts, per channel. The party's own record.
 
@@ -23,7 +24,7 @@ import re
 import threading
 import time
 
-from . import storage
+from . import cards, storage
 from .client import AamioClient, DEFAULT_HOST, is_scope_address, is_scope_key, make_scope_key, normalize_allow, scope_address
 from .gate import GateStop, board_advised_bits, describe as describe_seconds, plan as gate_plan, solve as gate_solve, solve_board
 from .errors import CodedLookupError, CodedRuntimeError, CodedValueError, SecretInReadable
@@ -2161,15 +2162,59 @@ class Runtime:
             raise CodedValueError("invalid_scope", "a scope name is 1 to 64 letters, digits, dots, dashes and underscores, starting with a letter or a digit")
 
     def scope_new(self, name):
-        """A new scope, its key from the system's secure generator. The key stays here."""
+        """A new scope, its key from the system's secure generator. The key stays here.
+
+        made_here says the scope was made in this home, as only such a scope has its card signed (scope_card). Earlier
+        versions keep the field as it is, and a scope added from elsewhere never has it."""
         self._scope_name_ok(name)
         with self.lock:
             if self._scope(name) is not None:
                 raise CodedValueError("scope_exists", "there is a scope called %s already" % name)
             key = make_scope_key()
-            entry = {"name": name, "key": key, "address": scope_address(key)}
+            entry = {"name": name, "key": key, "address": scope_address(key), "made_here": True}
             self._save_scopes(self.scopes + [entry])
         return self._scope_view(entry)
+
+    def scope_card(self, name, card_name=None, valid_for=None, via=None):
+        """The signed card of a scope made in this home, and its proof, for aamio-qrcast to show and aamio-earshot to play.
+
+        Everything on the card is this home's own: the scope's write address, this home's public key, an end, and for
+        each medium asked for where this machine's transport for it says it is reached (cards.py). Nothing else is ever
+        signed, so a caller over MCP cannot have the key vouch for an address or a route of somebody else's."""
+        entry = self._scope_named(name)
+        if not entry.get("key") or entry.get("made_here") is not True:
+            raise CodedValueError("scope_not_made_here", "only a scope made in this home has its card signed, and %s was added here, or made before scope new kept "
+                                  "that it was. Make one with aamio scope new NAME (aamio_scope_new) and sign that one's card" % entry["name"])
+        if card_name is not None and card_name != "" and (not isinstance(card_name, str) or cards.NAME.fullmatch(card_name) is None):
+            raise CodedValueError("invalid_name", "the card's name is a hint the readers may keep the scope under: 1 to 32 letters, digits, dots, underscores and "
+                                  "dashes, starting with a letter or a digit. It can be left out")
+        if valid_for is None:
+            valid_for = cards.VALID_FOR_DEFAULT
+        if not isinstance(valid_for, int) or isinstance(valid_for, bool) or not cards.VALID_FOR_MIN <= valid_for <= cards.VALID_FOR_MAX:
+            raise CodedValueError("invalid_valid_for", "valid_for is how many seconds the signed card is good: %d to %d, %d if left out. A signed card always has an "
+                                  "end, as anyone can show a copy of it until then" % (cards.VALID_FOR_MIN, cards.VALID_FOR_MAX, cards.VALID_FOR_DEFAULT))
+        try:
+            asked = cards.media(via)
+        except ValueError as error:
+            raise CodedValueError("invalid_via", str(error)) from None
+        entries = None
+        if asked is not None:
+            service = self.transport_service()
+            try:
+                entries = cards.routes(asked, service.media_for_addons() if service else [], service.here_for_addons() if service else [])
+            except LookupError as missing:
+                raise CodedValueError("medium_not_here", "no transport enabled here carries %s, so the card cannot say where you are reached on it. aamio transport "
+                                      "list shows the transports this machine has" % missing.args[0]) from None
+        expires = int(time.time()) + valid_for
+        text = cards.text(entry["address"], self.keys.public, expires, card_name or None, entries)
+        if len(text) > cards.MAX_BYTES:
+            raise CodedValueError("card_too_long", "the card would be %d bytes, and a card is at most %d, as one sound carries: shorten the name or leave it out, "
+                                  "or name fewer media" % (len(text), cards.MAX_BYTES))
+        return {"scope": entry["name"], "card": text, "proof": cards.proof(self.keys, text), "key": self.keys.public, "bytes": len(text), "expires_at": expires,
+                "note": ("Signed with this home's key. Show both with aamio addon qrcast show-signed CARD PROOF, or play them with aamio addon earshot "
+                         "broadcast-signed CARD PROOF (aamio_addon_qrcast_show_signed and aamio_addon_earshot_broadcast_signed over MCP). "
+                         "A reader that checks sees that whoever holds this key made this card, and not whose key it is: the partner list or Domain Keys says that. Anyone can show a copy until it ends, and the scope's address does "
+                         "not end, so use a new scope for the next room or occasion.")}
 
     def scope_add(self, name, key=None, address=None):
         """A scope made elsewhere: the key, to read and post, or the address, to post only."""

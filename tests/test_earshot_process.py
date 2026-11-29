@@ -6,6 +6,7 @@ aisenseapi.com and the same sound read back there, with no speaker and no
 microphone. Nothing here plays a sound or opens a microphone.
 """
 
+import hashlib
 import io
 import json
 import os
@@ -407,7 +408,7 @@ def test_a_card_heard_with_media_and_a_key_says_how_to_bind_and_binds_nothing():
     result = said["result"]
     assert said["exit_code"] == 0 and result["status"] == "heard" and result["card"]["via"] == ["lan", "internet"] and result["card"]["key"] == KEY
     assert "aamio partner add rom-42 %s" % KEY in result["bind"] and "aamio transport bind rom-42 TRANSPORT" in result["bind"] and "the medium lan" in result["bind"]
-    assert "not signed" in result["bind"] and "aamio scope add rom-42" in result["next"], "the scope is still the way to answer"
+    assert "came without a signature" in result["bind"] and result["signature"] == "unverified" and "aamio scope add rom-42" in result["next"], "the scope is still the way to answer"
     said = run(request("tool", "aamio_addon_earshot_listen"), Aisense(text="aamio:scope/%s?n=rom-42&v=lan" % ADDRESS), microphone=Microphone())
     assert "carries no key" in said["result"]["bind"], "a card that names a medium and carries no key binds nothing"
     said = run(request("tool", "aamio_addon_earshot_listen"), Aisense(text="aamio:scope/%s?n=rom-42" % ADDRESS), microphone=Microphone())
@@ -882,7 +883,8 @@ def test_the_core_lists_earshot_from_its_manifest_without_running_it(real_addon,
     code, out, _ = command(capsys, str(tmp_path / "home"), "addon", "list")
     row = json.loads(out)["addons"][0]
     assert code == 0 and row["name"] == "earshot" and row["contract"] == 2 and row["version"] == ADDON_VERSION and row["named_in"] == "AAMIO_ADDONS"
-    assert row["commands"] == ["broadcast", "card", "decode", "listen"] and row["mcp_tools"] == ["aamio_addon_earshot_broadcast", "aamio_addon_earshot_listen", "aamio_addon_earshot_decode"]
+    assert row["commands"] == ["broadcast", "broadcast-signed", "card", "decode", "listen"]
+    assert row["mcp_tools"] == ["aamio_addon_earshot_broadcast", "aamio_addon_earshot_broadcast_signed", "aamio_addon_earshot_listen", "aamio_addon_earshot_decode"]
     assert row["environment"] == ["XDG_RUNTIME_DIR", "PULSE_SERVER"]
     tools = {tool["name"]: tool for tool in mcp_server.tools()}
     broadcast = tools["aamio_addon_earshot_broadcast"]
@@ -1095,3 +1097,120 @@ def test_a_bad_address_is_said_before_a_bad_via_as_before_0_5_0():
     for kind, call in (("command", "card"), ("tool", "aamio_addon_earshot_broadcast")):
         said = run(request(kind, call, address="not-an-address", via="x y", key=KEY))
         assert said["exit_code"] == 2 and said["result"]["reason"] == "not_a_write_address", (kind, said)
+
+
+# ----------------------------------------------------------------- signed cards
+
+with open(os.path.join(HERE, "card_vectors.json"), encoding="utf-8") as handle:
+    PROOFS = json.load(handle)["proof"]
+SIGNED = next(case for case in PROOFS["cases"] if case["id"] == "valid")
+WRONG = next(case for case in PROOFS["cases"] if case["id"] == "wrong_signer")["proof"]
+SIGNER = PROOFS["public_key"]
+# The sound of the valid signed card, the card in its band and the proof after it in the band above, as the PHP and Node
+# add-ons make it too: sha256 of the WAV for a card played in audible, and in high.
+SIGNED_SOUND = {"audible": "cc3a2155f2deddb64b3801330b98b8ad5a16a412aa8861d321feb2d45697a27f",
+                "high": "5688ef732b71e4921b7d210da87a0ccaf7e8c17b987d96946c151c86ae4ded23"}
+
+
+def signed_request(kind, own_key=SIGNER, **arguments):
+    asked = request(kind, "broadcast-signed" if kind == "command" else "aamio_addon_earshot_broadcast_signed", **arguments)
+    asked["own_key"] = own_key if kind == "tool" else None
+    return asked
+
+
+def signed_sound(mode="audible"):
+    return codec.encode_after(SIGNED["card"].encode(), SIGNED["proof"].encode(), mode, process.PAUSE)
+
+
+def test_a_signed_card_plays_the_card_and_then_its_proof_in_the_band_above():
+    for mode, above in (("audible", "high"), ("high", "ultrasound")):
+        sound = signed_sound(mode)
+        assert hashlib.sha256(sound).hexdigest() == SIGNED_SOUND[mode]
+        assert codec.decode(sound)["data"].decode() == SIGNED["card"], "a listener that knows no proof hears the card, as before"
+        assert codec.decode(sound, mode)["data"].decode() == SIGNED["card"] and codec.decode(sound, above)["data"].decode() == SIGNED["proof"]
+        assert codec.band_after(mode) == above
+    assert codec.band_after("ultrasound") is None
+    with pytest.raises(ValueError):
+        codec.encode_after(b"a", b"b", "ultrasound")
+
+
+def test_broadcast_signed_plays_both_made_here_and_nothing_goes_to_aisense():
+    aisense, speaker, pauses = Aisense(), Speaker(), []
+    said = run(signed_request("tool", card=SIGNED["card"], proof=SIGNED["proof"], repeat=2), aisense, speaker, pauses=pauses)
+    result = said["result"]
+    assert said["exit_code"] == 0 and result["status"] == "played" and result["engine"] == "local" and aisense.encoded == []
+    assert result["mode"] == "audible" and result["proof_mode"] == "high" and result["signed_by"] == SIGNER and result["proof"] == SIGNED["proof"]
+    assert speaker.sounds == [signed_sound()] * 2 and pauses == [process.PAUSE] and result["duration_seconds"] == 30.3
+    assert "its signature after it in high, which many speakers and microphones lose" in result["note"]
+
+
+def test_broadcast_signed_to_a_file_is_heard_back_as_signed(tmp_path):
+    out = tmp_path / "signed.wav"
+    said = run(signed_request("command", card=SIGNED["card"], proof=SIGNED["proof"], mode="high", out=str(out)))
+    assert said["exit_code"] == 0 and said["result"]["status"] == "written" and out.read_bytes() == signed_sound("high")
+    heard = run(request("command", "decode", file=str(out), engine="local"))["result"]
+    assert heard["status"] == "heard" and heard["mode"] == "high" and heard["signature"] == "verified" and heard["signed_by"] == SIGNER
+    assert "signed by the key it carries" in heard["bind"]
+    # The fake aisense hears the card in audible, as it says of every sound.
+    audible = tmp_path / "signed-audible.wav"
+    audible.write_bytes(signed_sound("audible"))
+    aisense = Aisense(text=SIGNED["card"])
+    heard = run(request("command", "decode", file=str(audible)), aisense)["result"]
+    assert heard["engine"] == "aisense" and heard["signature"] == "verified", "the proof is read here from the same recording whichever engine heard the card"
+    assert len(aisense.decoded) == 1, "and nothing more went to aisense"
+
+
+@pytest.mark.parametrize("arguments, reason", [
+    ({"proof": SIGNED["proof"]}, "no_card"),
+    ({"card": SIGNED["card"]}, "no_proof"),
+    ({"card": SIGNED["card"], "proof": WRONG}, "invalid_proof"),
+    ({"card": SIGNED["card"] + "\n", "proof": SIGNED["proof"]}, "invalid_card"),
+    ({"card": SIGNED["card"], "proof": SIGNED["proof"], "mode": "ultrasound"}, "no_band_above_ultrasound"),
+    ({"card": SIGNED["card"], "proof": SIGNED["proof"], "mode": "loud"}, "invalid_mode"),
+    ({"card": SIGNED["card"], "proof": SIGNED["proof"], "repeat": "4"}, "invalid_repeat"),
+], ids=["no card", "no proof", "another key's", "a changed card", "ultrasound", "no such mode", "four times"])
+def test_a_signed_card_is_played_only_whole_and_fitting(arguments, reason):
+    speaker = Speaker()
+    said = run(signed_request("command", **arguments), speaker=speaker)
+    assert said["exit_code"] == 2 and said["result"]["reason"] == reason and speaker.played == []
+
+
+def test_over_mcp_only_this_runtimes_own_signed_card_is_played_and_none_past_its_end():
+    said = run(signed_request("tool", own_key=KEY, card=SIGNED["card"], proof=SIGNED["proof"]))
+    assert said["exit_code"] == 2 and said["result"]["reason"] == "not_this_runtimes_card"
+    said = run(signed_request("command", card=SIGNED["card"], proof=SIGNED["proof"]), now=2000000000)
+    assert said["result"]["reason"] == "card_expired"
+
+
+def test_what_a_listener_hears_of_a_signed_card_and_of_one_without_its_proof(tmp_path):
+    def heard(sound):
+        path = tmp_path / ("heard-%d.wav" % len(os.listdir(tmp_path)))
+        path.write_bytes(sound)
+        return run(request("command", "decode", file=str(path), engine="local"))
+
+    alone = heard(codec.encode(SIGNED["card"].encode(), "audible"))["result"]
+    assert alone["signature"] == "unverified" and "signed_by" not in alone and "came without a signature" in alone["bind"]
+    other = codec.encode_after(SIGNED["card"].encode(), WRONG.encode(), "audible", process.PAUSE)
+    bad = heard(other)["result"]
+    assert bad["signature"] == "invalid_proof" and "does not fit it" in bad["note"] and "does not fit it" in bad["bind"]
+    proof_only = heard(codec.encode(SIGNED["proof"].encode(), "audible"))
+    assert proof_only["exit_code"] == 3 and proof_only["result"]["reason"] == "signature_without_card"
+    # The card in high and its proof in audible, as no earshot plays it: the bands above the proof's are looked through for the card.
+    upside = codec.encode_after(SIGNED["proof"].encode(), SIGNED["card"].encode(), "audible", process.PAUSE)
+    turned = heard(upside)["result"]
+    assert turned["status"] == "heard" and turned["mode"] == "high" and turned["signature"] == "verified"
+    plain = heard(codec.encode(TIMED, "audible"))["result"]
+    assert plain["signature"] == "unverified" and "bind" not in plain, "a card without a key is heard as before"
+
+
+def test_a_card_signed_by_the_core_plays_and_is_heard_back_through_the_core(real_addon, tmp_path, capsys):
+    home = str(tmp_path / "home")
+    assert command(capsys, home, "scope", "new", "rom")[0] in (0, None)
+    code, said, _ = command(capsys, home, "scope", "card", "rom", "--name", "rom-42")
+    signed = json.loads(said)
+    out = tmp_path / "signed.wav"
+    code, said, _ = command(capsys, home, "addon", "earshot", "broadcast-signed", signed["card"], signed["proof"], "--out", str(out))
+    assert code == 0 and json.loads(said)["status"] == "written"
+    code, said, _ = command(capsys, home, "addon", "earshot", "decode", str(out), "--engine", "local")
+    heard = json.loads(said)
+    assert code == 0 and heard["signature"] == "verified" and heard["signed_by"] == signed["key"] and heard["card"]["name"] == "rom-42"

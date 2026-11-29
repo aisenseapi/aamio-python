@@ -152,6 +152,13 @@ TOOLS = [
     tool("aamio_scope_add", "Keep a scope made elsewhere under a name: the key to read and post, or the address to post only. A key given here has passed through this conversation, so a scope shared from runtime to runtime with aamio_scope_share is better, since that never shows the key.", {"name": {"type": "string"}, "key": {"type": "string", "description": "26 to 64 characters of a-z and 0-9"}, "address": {"type": "string", "description": "the 20 characters that go on a post"}}, ["name"], read_only=False, idempotent=True),
     tool("aamio_scope_share", "Share one of your scopes with a partner in a sealed and signed message. access read gives the key, so the partner can read and post. access write gives only the address, so the partner can post without reading. It goes only to a partner in your address book, never to an address, whoever asks for it. The key never appears in this conversation, and the partner's runtime keeps the scope under your name and the scope's when the message comes sealed from someone in its address book.", {"name": {"type": "string"}, "to": {"type": "string", "description": "a partner name"}, "access": {"type": "string", "enum": ["read", "write"]}}, ["name", "to", "access"], read_only=False, idempotent=False),
     tool("aamio_scope_remove", "Forget a scope on this machine. Its posts stay on the board until they expire, and everyone else holding its key or address keeps it.", {"name": {"type": "string"}}, ["name"], read_only=False, destructive=True, idempotent=True),
+    tool("aamio_scope_card", "The signed card of a scope made in this runtime's home, and its proof. Give both, as card and proof, to aamio_addon_qrcast_show_signed to show them or to aamio_addon_earshot_broadcast_signed to play them. Everything on the card is this runtime's own: the scope's write address, its public key, an end, and for each medium you name, where this machine's transport for it is reached. You give the media alone. Only a scope made here with aamio_scope_new is signed. One added from elsewhere is refused. A reader that checks sees that whoever holds this key made the card, but not whose key it is. Anyone can show a copy until the card ends.",
+         {"scope": {"type": "string", "description": "the name of a scope made here, as aamio_scopes shows it"},
+          "name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$", "description": "a name the readers may keep the scope under"},
+          "valid_for": {"type": "integer", "minimum": 60, "maximum": 86400, "description": "how many seconds the card is good: 60 to 86400, 3600 if left out"},
+          "via": {"type": "array", "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$"}, "minItems": 1, "maxItems": 3, "uniqueItems": True,
+                  "description": "the media you prefer answers over, in order: internet, or a transport's medium, as lan or bt, alone"}},
+         ["scope"], idempotent=False),
     tool("aamio_board_tags", "Every tag in use on the board with live counts of needs and offers, dotted children under their branch. Use it to pick where to look before finding or watching.", {}),
 ]
 
@@ -811,6 +818,8 @@ def dispatch(runtime: Runtime, name: str, arguments: dict, ask=None):
             return result_of(runtime.scope_share(arguments.get("name"), arguments.get("to"), arguments.get("access")))
         if name == "aamio_scope_remove":
             return result_of(runtime.scope_remove(arguments.get("name")))
+        if name == "aamio_scope_card":
+            return result_of(runtime.scope_card(arguments.get("scope"), arguments.get("name"), arguments.get("valid_for"), arguments.get("via")))
         if name == "aamio_close_channel":
             return result_of(runtime.close_channel(arguments["label"]))
         # And the tools an installed add-on brings; None when no one has the tool.

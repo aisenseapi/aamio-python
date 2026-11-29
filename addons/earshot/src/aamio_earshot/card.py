@@ -10,9 +10,10 @@ key and a thread's read key are 26 to 64 characters of a-z and 0-9, and a card
 is made from exactly 20 characters of a-z and 2-7 and nothing else. n is a name
 to keep the scope under, a hint the listener may take or leave, and t the Unix
 time the card stops being good, so a recording played again later is turned
-down. t is not signed: whoever recorded the sound can read it, change t and
-make a new sound, so it stops a recording played as it is, and a new scope for
-each occasion is still what stops the rest.
+down. On a card alone t is not signed: whoever recorded the sound can read it,
+change t and make a new sound, so it stops a recording played as it is, and a
+new scope for each occasion is still what stops the rest. A signed card, at the
+end, signs it.
 
 A card this version does not read, with a parameter it does not know, is not
 understood rather than read in part: a later card may name another service,
@@ -41,10 +42,27 @@ one does not know is still read. Such a card is up to 128 bytes, and only
 earshot 0.5.0 and newer reads it. A public key is public, and a scope's key or
 a thread's read key never takes its place: k refuses their shape as the
 address does. The same card goes in a QR code, and aamio-qrcast reads it.
+
+A signed card, format 1, is such a card unchanged, with a proof beside it in a
+sound of its own: aamio:card-proof/1/ and 86 characters of base64url, 105 bytes.
+The proof is an Ed25519 signature by the key in the card's k over
+aamio:card-proof/1, a zero byte and the card's bytes, so the address, n, t and
+v are all signed, and a card changed in any byte no longer fits it. aamio scope
+card makes one, for a scope made in that home, with its own key and routes.
+check says what a card and a proof are: invalid_card, unverified when no proof
+came with it, invalid_proof, expired, or verified. Verified says that whoever
+holds the key on the card made this card. It does not say whose key that is:
+the partner list or Domain Keys says that. Anyone can play a copy until t, and
+a card played without its proof reads as unverified, as every card did before.
+The proof plays after the card in the band above the card's, so a listener
+that knows no proof hears the card in the card's band as before.
 """
 
 import base64
 import re
+
+from nacl.exceptions import CryptoError
+from nacl.signing import VerifyKey
 
 PREFIX = "aamio:scope/"
 ADDRESS = re.compile(r"[a-z2-7]{20}")
@@ -62,6 +80,13 @@ INTERNET = "internet"
 VIA_MOST = 3
 # A public key as aamio prints it: 32 bytes of Ed25519 in base64url without padding.
 PUBLIC_KEY = re.compile(r"[A-Za-z0-9_-]{43}")
+# A signed card, format 1: the start every proof has, the one of format 1, its length, and what the key signs.
+PROOF_KIND = "aamio:card-proof/"
+PROOF_PREFIX = PROOF_KIND + "1/"
+PROOF_BYTES = 105
+SIGNING_INPUT = b"aamio:card-proof/1\x00"
+SIGNATURE = re.compile(r"[A-Za-z0-9_-]{86}")
+PRINTABLE = re.compile(r"[ -~]+")
 VIA_FIX = ("via is the media you prefer answers over, in order, at most three and each once: internet, the scope over aamio.at, "
            "or the medium of a transport, as lan or bt, alone or with where you are reached on it as aamio transport here shows it, "
            "as bt:00:00:5E:00:53:01. As text they are separated by commas, as bt:00:00:5E:00:53:01,internet.")
@@ -208,3 +233,47 @@ def read(text):
     if found["k"] is not None:
         heard["key"] = found["k"]
     return heard
+
+
+def is_proof(text):
+    """Whether what was heard is the proof of a card, as its start says, rather than a card or anything else."""
+    return isinstance(text, str) and text.startswith(PROOF_KIND)
+
+
+def signature(text, proof):
+    """verified when proof is the signature over the card text by the key it carries, and invalid_proof otherwise.
+
+    text is a card read takes. The rules are libsodium's, as PyNaCl verifies: the key canonical and not of small
+    order, S below L, and R not of small order. Encodings that other libraries let through are in the vectors."""
+    key = read(text).get("key")
+    if key is None or not isinstance(proof, str) or len(proof) != PROOF_BYTES or not proof.startswith(PROOF_PREFIX):
+        return "invalid_proof"
+    encoded = proof[len(PROOF_PREFIX):]
+    if SIGNATURE.fullmatch(encoded) is None:
+        return "invalid_proof"
+    raw = base64.urlsafe_b64decode(encoded + "==")
+    if base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=") != encoded:
+        return "invalid_proof"
+    try:
+        VerifyKey(base64.urlsafe_b64decode(key + "=")).verify(SIGNING_INPUT + text.encode("ascii"), raw)
+    except (CryptoError, ValueError, TypeError):
+        return "invalid_proof"
+    return "verified"
+
+
+def check(text, proof, now):
+    """What a card and the proof beside it are in format 1, the first that applies: invalid_card, unverified when proof
+    is None, invalid_proof, expired when now is at or past t, or verified. The shared vectors hold every edition to it."""
+    if not isinstance(text, str) or len(text) > MAX_BYTES or PRINTABLE.fullmatch(text) is None:
+        return "invalid_card"
+    try:
+        found = read(text)
+    except NotUnderstood:
+        return "invalid_card"
+    if proof is None:
+        return "unverified"
+    if signature(text, proof) != "verified":
+        return "invalid_proof"
+    if found["expires_at"] is not None and now >= found["expires_at"]:
+        return "expired"
+    return "verified"

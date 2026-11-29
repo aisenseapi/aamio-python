@@ -428,5 +428,375 @@
    "text": "aamio:scope/k7rq2m4xw5tbz3yd6en",
    "not_understood": "not_a_write_address"
   }
- ]
+ ],
+ "proof": {
+  "about": "Signed cards, format 1: a detached proof beside an unchanged card. The proof is aamio:card-proof/1/ and the 86 characters of canonical base64url of an Ed25519 signature, 105 bytes, by the key in the card's k, over aamio:card-proof/1, one zero byte and the card's bytes. check(card, proof, now) gives the first that applies: invalid_card, unverified (no proof), invalid_proof, expired (now >= t), verified. A proof of an empty string is a proof, and an invalid one. reissue: signing the card with seed_hex gives exactly this proof. The key is the public test key of RFC 8032, section 7.1, test 1: for tests only. The cases from s_plus_l on are Ed25519 encodings libraries treat differently, all invalid under libsodium's rules.",
+  "signing_prefix_hex": "61616d696f3a636172642d70726f6f662f3100",
+  "proof_prefix": "aamio:card-proof/1/",
+  "proof_bytes": 105,
+  "seed_hex": "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+  "public_key": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+  "cases": [
+   {
+    "id": "valid",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+    "now": 1800000000,
+    "status": "verified",
+    "reissue": true,
+    "legacy_group": "field"
+   },
+   {
+    "id": "missing",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": null,
+    "now": 1800000000,
+    "status": "unverified",
+    "reissue": false,
+    "legacy_group": "field"
+   },
+   {
+    "id": "present_empty",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": "",
+    "now": 1800000000,
+    "status": "invalid_proof",
+    "reissue": false,
+    "legacy_group": "field"
+   },
+   {
+    "id": "wrong_signer",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": "aamio:card-proof/1/_E43cRFsqeXoeZwjzU4k7aDmkXYVdFT6kHa-okdudXXOF3_CkafmkDvUY6uGTx0ChPJiO9oUmG8hQ9bqfW_qBQ",
+    "now": 1800000000,
+    "status": "invalid_proof",
+    "reissue": false,
+    "legacy_group": "field"
+   },
+   {
+    "id": "modified_name",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=shed&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+    "now": 1800000000,
+    "status": "invalid_proof",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "modified_scope",
+    "card": "aamio:scope/x7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+    "now": 1800000000,
+    "status": "invalid_proof",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "modified_route",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=bt&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+    "now": 1800000000,
+    "status": "invalid_proof",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "modified_expiry",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000001&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+    "now": 1800000000,
+    "status": "invalid_proof",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "modified_key",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw",
+    "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+    "now": 1800000000,
+    "status": "invalid_proof",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "same_fields_different_bytes",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?t=2000000000&n=field&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+    "now": 1800000000,
+    "status": "invalid_proof",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "signed_nonstandard_field_order",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?t=2000000000&n=field&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": "aamio:card-proof/1/Zaydfb0EuAQkF-OkKGK0KA4kyVjgAOjKzYn0pySl7Z1O-k-YsALKHKzVn2DlMTtiLYtOiWgJUH28H_k5pOIXDg",
+    "now": 1800000000,
+    "status": "verified",
+    "reissue": true,
+    "legacy_group": null
+   },
+   {
+    "id": "before_expiry",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+    "now": 1999999999,
+    "status": "verified",
+    "reissue": true,
+    "legacy_group": null
+   },
+   {
+    "id": "at_expiry",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+    "now": 2000000000,
+    "status": "expired",
+    "reissue": true,
+    "legacy_group": null
+   },
+   {
+    "id": "after_expiry",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+    "now": 2000000001,
+    "status": "expired",
+    "reissue": true,
+    "legacy_group": null
+   },
+   {
+    "id": "missing_even_if_elapsed",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": null,
+    "now": 2000000000,
+    "status": "unverified",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "bad_proof_even_if_elapsed",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": "aamio:card-proof/1/_E43cRFsqeXoeZwjzU4k7aDmkXYVdFT6kHa-okdudXXOF3_CkafmkDvUY6uGTx0ChPJiO9oUmG8hQ9bqfW_qBQ",
+    "now": 2000000000,
+    "status": "invalid_proof",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "original_keyless_card",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena",
+    "proof": null,
+    "now": 1800000000,
+    "status": "unverified",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "proof_attached_to_keyless_card",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena",
+    "proof": "aamio:card-proof/1/o0IhPKEmTL7jjL_9jopMg_wSo5hs8aZowgrmOGmdnzN6jn0rxTG7Y9Dt2npRbwF2XSnRFWw_vVbFsFhzLSwRDg",
+    "now": 1800000000,
+    "status": "invalid_proof",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "valid_without_expiry",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": "aamio:card-proof/1/IOFgxsAa8o7kiovJvVhTZbsH2HakqkRxlWyFT3syzoLCzqU6H77xTSlz1FeO_nkTHdKSfRYPWdqFpPhthr2qDw",
+    "now": 1800000000,
+    "status": "verified",
+    "reissue": true,
+    "legacy_group": null
+   },
+   {
+    "id": "signed_without_type_prefix",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": "aamio:card-proof/1/fKI9oR3aprS787nNJ_UgPgAX4GqI4Zdn9FYuK7GMTfbBxrIbSAL57bkRuZWI9n34xmYEiGzNKa8lnO8ak0ncCg",
+    "now": 1800000000,
+    "status": "invalid_proof",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "other_version",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": "aamio:card-proof/2/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+    "now": 1800000000,
+    "status": "invalid_proof",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "padded_signature",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ==",
+    "now": 1800000000,
+    "status": "invalid_proof",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "duplicate_sig_byte_encoding",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBR",
+    "now": 1800000000,
+    "status": "invalid_proof",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "extra_proof_newline",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ\n",
+    "now": 1800000000,
+    "status": "invalid_proof",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "truncated_proof",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygB",
+    "now": 1800000000,
+    "status": "invalid_proof",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "malformed_card_wins_over_missing",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=one&n=two",
+    "proof": null,
+    "now": 1800000000,
+    "status": "invalid_card",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "inline_signature_field",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo&sig=x",
+    "proof": null,
+    "now": 1800000000,
+    "status": "invalid_card",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "card_line_ending",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\r\n",
+    "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+    "now": 1800000000,
+    "status": "invalid_card",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "non_ascii",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=felt\u00f8&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+    "now": 1800000000,
+    "status": "invalid_card",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "noncanonical_key_encoding",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURp",
+    "proof": null,
+    "now": 1800000000,
+    "status": "invalid_card",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "exact_128_bytes",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=xxxxxxxxxxxxxxxxxxxxxxxxxxxx&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": "aamio:card-proof/1/bi8OLHbRkKPXM_C9_ihw6_Wke71Y3dZkLzKExvaSwt2s4WvxlvG9KIm01h7l4Ni1kZ09SxqlgwDUL7d_3YkmDw",
+    "now": 1800000000,
+    "status": "verified",
+    "reissue": true,
+    "legacy_group": null
+   },
+   {
+    "id": "129_bytes",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=xxxxxxxxxxxxxxxxxxxxxxxxxxxxx&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": "aamio:card-proof/1/1rNkL4OfBB5fBvV2o2UN46tX9dkjJMIvTh3jWRJpx9YR_aF1r1hZ0j3UlI8o8yOABg-7e5wk-GwvkZd4vuclAw",
+    "now": 1800000000,
+    "status": "invalid_card",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "proof_is_not_a_card",
+    "card": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+    "proof": null,
+    "now": 1800000000,
+    "status": "invalid_card",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "s_plus_l",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5RfnKwIi-RA6Y4-gO2OJNXPRf2mErcNZiHYS4iuOvfrygFQ",
+    "now": 1800000000,
+    "status": "invalid_proof",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "s_plus_8l",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5RflFjEFJ_cMYTMVYnVdkMQ3y2mErcNZiHYS4iuOvfryghQ",
+    "now": 1800000000,
+    "status": "invalid_proof",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "small_order_key_universal",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "proof": "aamio:card-proof/1/AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "now": 1800000000,
+    "status": "invalid_proof",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "small_order_key_sign_bit",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIA",
+    "proof": "aamio:card-proof/1/AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "now": 1800000000,
+    "status": "invalid_proof",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "noncanonical_key_p_plus_1",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=7v_______________________________________38",
+    "proof": "aamio:card-proof/1/AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "now": 1800000000,
+    "status": "invalid_proof",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "key_off_curve",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=AgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+    "now": 1800000000,
+    "status": "invalid_proof",
+    "reissue": false,
+    "legacy_group": null
+   },
+   {
+    "id": "small_order_r",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "proof": "aamio:card-proof/1/AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+    "now": 1800000000,
+    "status": "invalid_proof",
+    "reissue": false,
+    "legacy_group": null
+   }
+  ]
+ }
 }

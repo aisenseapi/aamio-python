@@ -58,6 +58,51 @@ def test_the_drawings_are_the_ones_both_runtimes_make():
     assert sha(symbol.text(code)) == DRAWINGS["text"]
 
 
+# A signed card and its proof, the valid case of the proof vectors in card_vectors.json, drawn as the pair the PHP and
+# Node add-ons draw too: both codes, side by side in their quiet zones, and each drawing's sha256.
+SIGNED_CARD = "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+SIGNED_PROOF = "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ"
+PAIR = {
+    "card": (6, 2, "71e0dfc42303f6aefcbf8684ce8016da1612690b93878105bff26d67e6ddc47b"),
+    "proof": (6, 6, "931ed3cb37a197ea1b1e9dacea29ca2778c19d9b80516fa01c2e9d14ad9e5f8f"),
+    "rows": (49, 98),
+    "scale": 20,
+    "scanlines": "38c3b5b3309cbad65ef189a742a013905858c8216fded591bca87115ca7a79da",
+    "svg": "8ac1c8fed82a97b4e6ee16f428904c9aaf121d14b00c07144f3a6455210b61b4",
+    "text": "49fe63f1a4ce5676d939e3ab4116e949140683a25ccc6c6fa82b2ad9a7933cad",
+}
+
+
+def test_a_signed_card_is_drawn_as_the_pair_every_runtime_draws():
+    left, right = symbol.encode(SIGNED_CARD), symbol.encode(SIGNED_PROOF)
+    assert (left.version, left.mask, sha(symbol.fingerprint(left))) == PAIR["card"]
+    assert (right.version, right.mask, sha(symbol.fingerprint(right))) == PAIR["proof"]
+    pair = symbol.Pair(left, right)
+    rows = pair.rows()
+    assert (len(rows), len(rows[0])) == PAIR["rows"] and all(len(row) == PAIR["rows"][1] for row in rows)
+    scale = max(4, process.PICTURE_PIXELS // (pair.size + 2 * symbol.QUIET))
+    assert scale == PAIR["scale"]
+    assert sha(symbol.scanlines(pair, scale)) == PAIR["scanlines"]
+    assert sha(symbol.svg(pair)) == PAIR["svg"] and sha(symbol.text(pair)) == PAIR["text"]
+    # The PNG holds those rows, deflated. Each runtime's zlib deflates the same rows to other bytes, so the rows are
+    # what is held, not the file's hash.
+    picture = symbol.png(pair, scale)
+    assert struct.unpack(">II", picture[16:24]) == (98 * scale, 49 * scale), "a picture twice as wide as it is high"
+    length = struct.unpack(">I", picture[33:37])[0]
+    assert picture[37:41] == b"IDAT" and sha(zlib.decompress(picture[41:41 + length])) == PAIR["scanlines"]
+
+
+def test_of_two_codes_of_different_size_the_smaller_is_centred_on_the_larger():
+    small, large = symbol.encode("aamio:scope/k7rq2m4xw5tbz3yd6ena"), symbol.encode(SIGNED_PROOF)
+    rows = symbol.Pair(small, large).rows()
+    width = small.size + 2 * symbol.QUIET
+    above = (large.size - small.size) // 2
+    assert len(rows) == large.size + 2 * symbol.QUIET and len(rows[0]) == width + large.size + 2 * symbol.QUIET
+    assert [row[:width] for row in rows[above:above + width]] == small.rows()
+    assert not any(any(row[:width]) for row in rows[:above] + rows[above + width:]), "light above and below the smaller one"
+    assert [row[width:] for row in rows] == large.rows()
+
+
 def test_one_byte_is_the_codewords_of_the_standard():
     # Mode 0100, count 00000001, "a", the terminator, then 0xEC and 0x11 by turns.
     assert symbol.data_codewords(b"a", 1) == [64, 22, 16] + [236, 17] * 6 + [236]

@@ -13,8 +13,8 @@ the core, passed as own_key and here, so a model never puts another key or
 another machine's address on a card.
 
     kind    command | tool | probe
-    name    card | show | read | scan
-            aamio_addon_qrcast_show | aamio_addon_qrcast_read | aamio_addon_qrcast_scan
+    name    card | show | show-signed | read | scan
+            aamio_addon_qrcast_show | aamio_addon_qrcast_show_signed | aamio_addon_qrcast_read | aamio_addon_qrcast_scan
 
 An answer is {"result": …, "exit_code": n, "is_error": bool}. A picture never
 goes into an answer, and a frame from the camera never touches the disk.
@@ -65,6 +65,11 @@ NOT_UNDERSTOOD = "A code was seen that is not a card this version reads. It is u
 NOTHING_HERE = ("No QR code was found in the picture. Send a sharper, larger or straighter picture with the whole code and its white margin in it, "
                 "or read it with engine aisense, which uses another decoder and sends the picture to aisenseapi.com.")
 SAYS_MORE = "Only qrcast 0.2.0 and earshot 0.5.0 and newer read a card with via or a key: a reader with an older one sees nothing it can use."
+SIGNED = ("The code on the left is the card and the one on the right its signature: show them together. A reader that checks sees that "
+          "whoever holds the key on the card made it, not whose key that is. A reader that knows no signature reads the card and passes "
+          "the signature by.")
+# After a card with a key is seen without a proof that fits it, how many more seconds the camera looks for the proof.
+PROOF_GRACE = 3
 
 
 def answer(result):
@@ -211,6 +216,45 @@ def _draw(text, fmt):
     return data, {"version": code.version, "modules": code.size, "error_correction": symbol.LEVEL, "quiet_zone": symbol.QUIET}
 
 
+def _draw_signed(text, proof, fmt):
+    """A signed card as one picture: its code on the left and its proof's on the right, made here."""
+    left, right = symbol.encode(text), symbol.encode(proof)
+    pair = symbol.Pair(left, right)
+    if fmt == "svg":
+        data = symbol.svg(pair).encode("utf-8")
+    elif fmt == "text":
+        data = symbol.text(pair).encode("utf-8")
+    else:
+        data = symbol.png(pair, max(4, PICTURE_PIXELS // (pair.size + 2 * symbol.QUIET)))
+    return data, {"version": left.version, "modules": left.size, "proof_version": right.version, "proof_modules": right.size,
+                  "error_correction": symbol.LEVEL, "quiet_zone": symbol.QUIET}
+
+
+def _signed_of(arguments, kind, own_key, now):
+    """The signed card and proof given to show, checked, as (text, proof, expires), or Refused.
+
+    Over MCP only this runtime's own card is shown: the one aamio_scope_card made with its key, so a model never shows a
+    card signed by somebody else as this machine's. On the command line the two must fit each other and be good, whoever's
+    key it is: a person there can show any card."""
+    given, proof = arguments.get("card"), arguments.get("proof")
+    made = _by(kind, "aamio scope card", "aamio_scope_card")
+    if not isinstance(given, str) or given == "":
+        raise card.Refused("no_card", "Give the signed card as %s made it." % made)
+    if not isinstance(proof, str) or proof == "":
+        raise card.Refused("no_proof", "Give the proof %s made with the card: a card without its proof is shown with %s." % (made, _by(kind, "aamio addon qrcast show", "aamio_addon_qrcast_show")))
+    status = card.check(given, proof, int(now))
+    if status == "invalid_card":
+        raise card.Refused("invalid_card", "That is not a card this version reads: give the card %s made, as it is." % made)
+    if status == "invalid_proof":
+        raise card.Refused("invalid_proof", "The proof does not fit the card: it was made for another card, or one of the two was changed. Give the two that %s made together." % made)
+    found = card.read(given)
+    if status == "expired":
+        raise card.Refused("card_expired", "The signed card ended at %s. Make a fresh one with %s." % (_when(found["expires_at"]), made))
+    if kind == "tool" and found.get("key") != own_key:
+        raise card.Refused("not_this_runtimes_card", "Over MCP only this runtime's own signed card is shown: make it with aamio_scope_card, which signs it with this runtime's key.")
+    return given, proof, found["expires_at"]
+
+
 def _picture(text, fmt, engine, encode):
     """The code for a card, from the engine asked for, or here when aisense cannot be reached."""
     if engine == "local":
@@ -313,6 +357,10 @@ def card_text(arguments, now):
             "note": "This is the text the code carries, and the earshot add-on carries the same card. aamio addon qrcast show shows it." + _says_more(text) + _unreached(unknown, "command")}
 
 
+def _signed_note(proof):
+    return " " + SIGNED if proof is not None else ""
+
+
 def _good(expires):
     if expires:
         return "A reader turns the card down after %s, so a photo of it is not taken for a fresh card later; the address itself does not expire, so use a new scope for the next room or occasion." % _when(expires)
@@ -335,7 +383,23 @@ def show(arguments, kind, encode, display, now, own_key=None, here=None):
     said = {"card": text, "expires_at": expires, "engine": used}
     if code is not None:
         said["code"] = code
-    said = _fallback(said, error, "made")
+    return _present(_fallback(said, error, "made"), picture, text, None, expires, unknown, silent, out, fmt, kind, display)
+
+
+def show_signed(arguments, kind, display, now, own_key=None):
+    """A signed card and its proof, as aamio scope card made them, drawn here side by side and shown or written."""
+    try:
+        text, proof, expires = _signed_of(arguments, kind, own_key, now)
+        out, fmt = _out(arguments.get("out"))
+    except card.Refused as error:
+        return refused(error.reason, error.fix)
+    picture, code = _draw_signed(text, proof, fmt or "png")
+    said = {"card": text, "proof": proof, "signed_by": card.read(text)["key"], "expires_at": expires, "engine": "local", "code": code}
+    return _present(said, picture, text, proof, expires, [], [], out, fmt, kind, display)
+
+
+def _present(said, picture, text, proof, expires, unknown, silent, out, fmt, kind, display):
+    """The picture written to the new file asked for, or shown on this machine's screen, and what was done, said."""
     if out is not None:
         reason, failure = _write_new(out, picture)
         if reason == "out_exists":
@@ -345,7 +409,7 @@ def show(arguments, kind, encode, display, now, own_key=None, here=None):
         how = ("Drawn as text, it reads on a terminal with a dark background; on a light one, use .png or .svg. " if fmt == "text" else "")
         return dict(said, status="written", file=out, format=fmt, bytes=len(picture),
                     note="Nothing was shown. %sShow the whole code with its white margin where the agents with a camera can see it: a cropped or squeezed code may not be read.%s%s"
-                         % (how, _says_more(text), _unreached(unknown, kind, silent)))
+                         % (how, _says_more(text), _unreached(unknown, kind, silent)) + _signed_note(proof))
     try:
         folder = tempfile.mkdtemp(prefix="aamio-qrcast-")
     except OSError as failure:
@@ -363,7 +427,8 @@ def show(arguments, kind, encode, display, now, own_key=None, here=None):
     read_posts = _by(kind, "aamio board find --scope NAME --wait 25", "aamio_board_find with scope and wait")
     return dict(said, status="shown", file=path, viewer=viewer,
                 note="Shown on this machine's screen, from %s, which stays there for the viewer. Agents whose camera sees it can now post into the scope: read their posts with %s, and answer one with %s. %s%s%s" % (
-                    path, read_posts, _by(kind, "aamio board answer POST TEXT --scope NAME", "aamio_board_answer"), _good(expires), _says_more(text), _unreached(unknown, kind, silent)))
+                    path, read_posts, _by(kind, "aamio board answer POST TEXT --scope NAME", "aamio_board_answer"), _good(expires), _says_more(text), _unreached(unknown, kind, silent))
+                + _signed_note(proof))
 
 
 def _ours(media):
@@ -376,7 +441,26 @@ def _ours(media):
                                               for field in ("transport", "medium"))]
 
 
-def _bind(found, name, media=None):
+TRUST = {
+    "verified": ("The card is signed by the key it carries, so its address, its time and its routes are that key's. The signature does not say "
+                 "whose key it is, and anyone can show a copy until the card ends. If you trust that key, "),
+    "invalid_proof": ("A signature was seen with the card, and it does not fit it: the card may have been changed after it was signed. Take it as "
+                      "unsigned: anyone who can put a code in front of the camera could have shown it. If you trust whoever showed it all the same, "),
+    "unverified": ("The card carries a public key and came without a signature: anyone who can put a code in front of the camera could have shown it. "
+                   "If you trust whoever showed it, "),
+}
+
+
+def _signature(texts, proofs, alone):
+    """What the proofs seen say of one card, seen as any of texts: verified when one fits it, invalid_proof when it is the
+    only card seen and none of them fits, and unverified otherwise. Which card a proof that fits none was made for cannot
+    be told."""
+    if any(card.signature(text, proof) == "verified" for text in texts for proof in proofs):
+        return "verified"
+    return "invalid_proof" if proofs and alone else "unverified"
+
+
+def _bind(found, name, media=None, signature="unverified"):
     """What a card that names media or carries a key lets a reader do, said and never done: binding is the user's choice.
 
     With media, what the core said of this machine's transports over MCP, the first medium on the card that one of them
@@ -387,8 +471,7 @@ def _bind(found, name, media=None):
         return None
     if entries and "key" not in found:
         return ("The card asks for answers over %s, and carries no key to bind one to: answer in the scope, over aamio.at." % ", ".join(entries))
-    trust = ("The card carries a public key, and a card is not signed: anyone who can put a code in front of the camera could have shown it. "
-             "If you trust whoever showed it, ")
+    trust = TRUST[signature]
     if not entries:
         return trust + "aamio partner add %s %s keeps the key in your address book. The card names no medium beside internet: answer in the scope." % (name, found["key"])
     ours = _ours(media)
@@ -417,8 +500,15 @@ def _bind(found, name, media=None):
 
 
 def _cards_seen(texts, kind, now, media=None):
-    fresh, old, other = [], [], []
+    """What the codes seen in one picture or frame are. A card's proof, a code of its own, is told apart from the cards
+    and from what is not understood, and says whether the card was signed: the card's own time still decides whether it
+    is good, with the same leeway for a clock as before."""
+    fresh, old, other, proofs, seen_as = [], [], [], [], []
     for text in texts:
+        if card.is_proof(text):
+            if text not in proofs:
+                proofs.append(text)
+            continue
         try:
             found = card.read(text)
         except card.NotUnderstood as why:
@@ -431,15 +521,24 @@ def _cards_seen(texts, kind, now, media=None):
                 old.append(found)
         elif found not in fresh:
             fresh.append(found)
+            seen_as.append([text])
+        elif text not in seen_as[fresh.index(found)]:
+            # The same card written another way, its parameters in another order: a proof fits the bytes it was made for.
+            seen_as[fresh.index(found)].append(text)
     if fresh:
         found = fresh[0]
+        signature = _signature(seen_as[0], proofs, len(fresh) + len(old) == 1)
         name = found["name"] or "seen-" + found["address"][:6]
         steps = _by(kind,
                     "aamio scope add %s --address %s, then aamio board post offer TITLE TEXT --scope %s (or need). The post opens an inbox of its own, and an answer to it comes there: read it with aamio read." % (name, found["address"], name),
                     "aamio_scope_add with name %s and address %s, then aamio_board_post with scope %s. The post opens an inbox of its own, and an answer to it comes there: read it with aamio_read." % (name, found["address"], name))
         age = (" It is good until %s." % _when(found["expires_at"])) if found["expires_at"] is not None else " It says no time it stops being good, so it may be a photo of any age."
-        said = {"status": "seen", "card": found, "note": SEEN + age, "next": steps}
-        bind = _bind(found, name, media)
+        said = {"status": "seen", "card": found, "signature": signature, "note": SEEN + age, "next": steps}
+        if signature == "verified":
+            said["signed_by"] = found["key"]
+        elif signature == "invalid_proof":
+            said["note"] += " A signature came with it that does not fit it."
+        bind = _bind(found, name, media, signature)
         if bind:
             said["bind"] = bind
         if len(fresh) > 1:
@@ -448,6 +547,9 @@ def _cards_seen(texts, kind, now, media=None):
     if old:
         return {"status": "expired", "reason": "card_expired", "card": old[0],
                 "fix": "This card stopped being good at %s, so it may be a photo of an old code. Ask whoever holds the scope to show a fresh one." % _when(old[0]["expires_at"])}
+    if proofs and not other:
+        return {"status": "not_understood", "reason": "signature_without_card", "seen": [{"text": proof[:SEEN_CHARS], "reason": "signature_without_card"} for proof in proofs[:SEEN_KEPT]],
+                "note": "The signature of a card was seen, and not the card it signs: the whole picture, with the card's code beside it, is needed to read it."}
     return {"status": "not_understood", "reason": other[0]["reason"], "seen": other[:SEEN_KEPT], "note": NOT_UNDERSTOOD}
 
 
@@ -502,13 +604,19 @@ def read_file(arguments, kind, decode, read_local, clock, media=None):
 
 def scan(arguments, kind, frames, read_frame, clock, media=None):
     """Frames from the camera until a card is read in one. A scan lasts up to a minute, so each frame's codes are
-    judged by the clock when that frame was read: a card that runs out halfway through is turned down."""
+    judged by the clock when that frame was read: a card that runs out halfway through is turned down.
+
+    A card's proof seen in any frame counts for a card seen in another. A card with a key seen without a proof that fits
+    it is held for PROOF_GRACE seconds more while the camera looks for one, so a signed card held up a little crooked is
+    still read as signed, and a card without a key is said at once, as before."""
     try:
         seconds = _whole(arguments.get("seconds"), SECONDS_MIN, SECONDS_MAX, SECONDS_DEFAULT, "seconds")
         chosen = _camera(arguments.get("camera"))
     except card.Refused as error:
         return refused(error.reason, error.fix)
     other = []
+    proofs = []
+    held = None
     count = 0
     stream = frames(seconds, chosen)
     try:
@@ -518,20 +626,27 @@ def scan(arguments, kind, frames, read_frame, clock, media=None):
                 texts = read_frame(width, height, gray)
             except reader.Unreadable as error:
                 return unreachable(error.reason, error.fix, engine="local")
-            if not texts:
-                continue
-            said = _cards_seen(texts, kind, clock(), media)
-            if said["status"] in ("seen", "expired"):
-                return dict(said, engine="local", frames=count, frame_size=[width, height])
-            for item in said["seen"]:
-                if item not in other:
-                    other.append(item)
+            proofs.extend(text for text in texts if card.is_proof(text) and text not in proofs)
+            if texts:
+                said = _cards_seen([text for text in texts if not card.is_proof(text)] + proofs, kind, clock(), media)
+                if said["status"] == "expired" or (said["status"] == "seen" and (said["signature"] == "verified" or "key" not in said["card"])):
+                    return dict(said, engine="local", frames=count, frame_size=[width, height])
+                if said["status"] == "seen":
+                    held = {"said": said, "until": held["until"] if held else clock() + PROOF_GRACE, "size": [width, height]}
+                else:
+                    for item in said["seen"]:
+                        if item not in other:
+                            other.append(item)
+            if held is not None and clock() >= held["until"]:
+                return dict(held["said"], engine="local", frames=count, frame_size=held["size"])
     except camera.Unavailable as error:
         return unreachable(error.reason, error.fix, engine="local")
     finally:
         close = getattr(stream, "close", None)
         if close is not None:
             close()
+    if held is not None:
+        return dict(held["said"], engine="local", frames=count, frame_size=held["size"])
     if other:
         return {"status": "not_understood", "reason": other[0]["reason"], "seen": other[:SEEN_KEPT], "engine": "local", "frames": count, "note": NOT_UNDERSTOOD}
     return {"status": "nothing_seen", "reason": "nothing_seen", "engine": "local", "frames": count,
@@ -560,6 +675,8 @@ def handle(request, encode=None, decode=None, read_local=None, display=None, fra
         return answer(card_text(arguments, now))
     if short == "show":
         return answer(show(arguments, kind, encode, display, now, request.get("own_key"), request.get("here")))
+    if (kind == "command" and short == "show-signed") or (kind == "tool" and short == "show_signed"):
+        return answer(show_signed(arguments, kind, display, now, request.get("own_key")))
     if short == "read":
         return answer(read_file(arguments, kind, decode, read_local, clock, request.get("media")))
     if short == "scan":

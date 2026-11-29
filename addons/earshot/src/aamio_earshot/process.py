@@ -15,8 +15,8 @@ never puts another machine's address on a card either. Nothing here knows a
 medium: any transport that says where it is reached is carried the same way.
 
     kind    command | tool | probe
-    name    card | broadcast | listen | decode
-            aamio_addon_earshot_broadcast | aamio_addon_earshot_listen | aamio_addon_earshot_decode
+    name    card | broadcast | broadcast-signed | listen | decode
+            aamio_addon_earshot_broadcast | aamio_addon_earshot_broadcast_signed | aamio_addon_earshot_listen | aamio_addon_earshot_decode
 
 An answer is {"result": …, "exit_code": n, "is_error": bool}. The sound itself
 never goes into an answer: the longest card is a WAV of a megabyte, over what an
@@ -307,23 +307,27 @@ def card_text(arguments, now):
             "note": "This is the text the sound carries, and it fits a QR code as well. aamio addon earshot broadcast plays it." + _says_more(text) + _unreached(unknown, "command")}
 
 
+def _out_file(value):
+    """The new file to write the sound to, as an absolute path, or None to play it. Refused for one already there."""
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str):
+        raise card.Refused("invalid_out", "out is the name of a new file to write the sound to.")
+    out = os.path.abspath(value)
+    if os.path.exists(out):
+        raise card.Refused("out_exists", "%s is there already and was left as it is. Give the name of a new file." % out)
+    if not os.path.isdir(os.path.dirname(out)):
+        raise card.Refused("out_folder_missing", "The folder for %s does not exist. Give a file in a folder that does." % out)
+    return out
+
+
 def broadcast(arguments, kind, encode, play, pause, now, own_key=None, here=None):
     try:
         text, expires, unknown, silent = _card_of(arguments, kind, own_key, here, now)
         mode = _mode(arguments.get("mode"), service.MODES, "audible")
         repeat = _whole(arguments.get("repeat"), 1, REPEAT_MAX, 1, "repeat")
         engine = _engine(arguments.get("engine"))
-        out = arguments.get("out")
-        if out is not None and out != "":
-            if not isinstance(out, str):
-                raise card.Refused("invalid_out", "out is the name of a new file to write the sound to.")
-            out = os.path.abspath(out)
-            if os.path.exists(out):
-                raise card.Refused("out_exists", "%s is there already and was left as it is. Give the name of a new file." % out)
-            if not os.path.isdir(os.path.dirname(out)):
-                raise card.Refused("out_folder_missing", "The folder for %s does not exist. Give a file in a folder that does." % out)
-        else:
-            out = None
+        out = _out_file(arguments.get("out"))
     except card.Refused as error:
         return refused(error.reason, error.fix)
     try:
@@ -331,6 +335,64 @@ def broadcast(arguments, kind, encode, play, pause, now, own_key=None, here=None
     except service.Refused as error:
         return refused(error.reason, error.fix)
     said = _fallback({"card": text, "mode": mode, "duration_seconds": _seconds_of(sound), "expires_at": expires, "engine": used}, error, "made")
+    return _sound_out(said, sound, out, repeat, play, pause, kind, text, expires, unknown, silent, None)
+
+
+def _signed_of(arguments, kind, own_key, now):
+    """The signed card and proof given to play, checked, as (text, proof, expires), or Refused.
+
+    Over MCP only this runtime's own card is played: the one aamio_scope_card made with its key, so a model never plays a
+    card signed by somebody else as this machine's. On the command line the two must fit each other and be good, whoever's
+    key it is: a person there can play any card."""
+    given, proof = arguments.get("card"), arguments.get("proof")
+    made = _by(kind, "aamio scope card", "aamio_scope_card")
+    if not isinstance(given, str) or given == "":
+        raise card.Refused("no_card", "Give the signed card as %s made it." % made)
+    if not isinstance(proof, str) or proof == "":
+        raise card.Refused("no_proof", "Give the proof %s made with the card: a card without its proof is played with %s." % (made, _by(kind, "aamio addon earshot broadcast", "aamio_addon_earshot_broadcast")))
+    status = card.check(given, proof, int(now))
+    if status == "invalid_card":
+        raise card.Refused("invalid_card", "That is not a card this version reads: give the card %s made, as it is." % made)
+    if status == "invalid_proof":
+        raise card.Refused("invalid_proof", "The proof does not fit the card: it was made for another card, or one of the two was changed. Give the two that %s made together." % made)
+    found = card.read(given)
+    if status == "expired":
+        raise card.Refused("card_expired", "The signed card ended at %s. Make a fresh one with %s." % (_when(found["expires_at"]), made))
+    if kind == "tool" and found.get("key") != own_key:
+        raise card.Refused("not_this_runtimes_card", "Over MCP only this runtime's own signed card is played: make it with aamio_scope_card, which signs it with this runtime's key.")
+    return given, proof, found["expires_at"]
+
+
+def broadcast_signed(arguments, kind, play, pause, now, own_key=None):
+    """A signed card and its proof, as aamio scope card made them: the card in its mode, then its proof in the band above
+    it, made here as one sound, and played or written."""
+    try:
+        text, proof, expires = _signed_of(arguments, kind, own_key, now)
+        if arguments.get("mode") == "ultrasound":
+            raise card.Refused("no_band_above_ultrasound", "The proof plays in the band above the card's, so that a listener that knows no proof hears the card as before, "
+                                                           "and ultrasound has none above it. Play a signed card in audible, or in high.")
+        mode = _mode(arguments.get("mode"), ("audible", "high"), "audible")
+        repeat = _whole(arguments.get("repeat"), 1, REPEAT_MAX, 1, "repeat")
+        out = _out_file(arguments.get("out"))
+    except card.Refused as error:
+        return refused(error.reason, error.fix)
+    sound = codec.encode_after(text.encode("ascii"), proof.encode("ascii"), mode, PAUSE)
+    said = {"card": text, "proof": proof, "signed_by": card.read(text)["key"], "mode": mode, "proof_mode": codec.band_after(mode),
+            "duration_seconds": _seconds_of(sound), "expires_at": expires, "engine": "local"}
+    return _sound_out(said, sound, out, repeat, play, pause, kind, text, expires, [], [], proof)
+
+
+def _signed_note(said):
+    """What a listener hears of a signed card's sound, or an empty string for a card played alone."""
+    if "proof" not in said:
+        return ""
+    return (" The card plays in %s, and its signature after it in %s, which many speakers and microphones lose: a listener then hears the card "
+            "as unverified. A listener that checks hears that whoever holds the key on the card made it, not whose key it is, and one that knows "
+            "no signature hears the card as before. Both together take %s seconds: listen for 40 from before it starts." % (said["mode"], said["proof_mode"], said["duration_seconds"]))
+
+
+def _sound_out(said, sound, out, repeat, play, pause, kind, text, expires, unknown, silent, proof):
+    """The sound written to the new file asked for, or played repeat times on this machine's speaker, and what was done, said."""
     if out is not None:
         reason, failure = _write_new(out, sound)
         if reason == "out_exists":
@@ -338,7 +400,7 @@ def broadcast(arguments, kind, encode, play, pause, now, own_key=None, here=None
         if reason is not None:
             return refused("out_not_written", "%s could not be written whole: %s. Nothing was left there, so the same name can be given again." % (out, _why(failure)))
         return dict(said, status="written", file=out, bytes=len(sound),
-                    note="Nothing was played. Play the whole file, at its own speed, near the agents that listen: a speed change or a lossy conversion damages it." + _unreached(unknown, kind, silent))
+                    note="Nothing was played. Play the whole file, at its own speed, near the agents that listen: a speed change or a lossy conversion damages it." + _unreached(unknown, kind, silent) + _signed_note(said))
     with tempfile.TemporaryDirectory(prefix="aamio-earshot-", ignore_cleanup_errors=True) as folder:
         path = os.path.join(folder, "card.wav")
         reason, failure = _write_new(path, sound)
@@ -354,7 +416,8 @@ def broadcast(arguments, kind, encode, play, pause, now, own_key=None, here=None
     read_posts = _by(kind, "aamio board find --scope NAME --wait 25", "aamio_board_find with scope and wait")
     good = ("A listener turns the card down after %s, so a recording played later is not taken for it; the address itself does not expire, so use a new scope for the next room or occasion." % _when(expires)) if expires else "The card has no end, and neither does the address: use a new scope for the next room or occasion."
     return dict(said, status="played", repeat=repeat, player=player,
-                note="Played on this machine's speaker. Agents within earshot that were listening can now post into the scope: read their posts with %s, and answer one with %s. %s%s%s" % (read_posts, _by(kind, "aamio board answer POST TEXT --scope NAME", "aamio_board_answer"), good, _says_more(text), _unreached(unknown, kind, silent)))
+                note="Played on this machine's speaker. Agents within earshot that were listening can now post into the scope: read their posts with %s, and answer one with %s. %s%s%s" % (read_posts, _by(kind, "aamio board answer POST TEXT --scope NAME", "aamio_board_answer"), good, _says_more(text), _unreached(unknown, kind, silent))
+                + _signed_note(said))
 
 
 def _heard(sound, mode, kind, decode, now, engine, media=None):
@@ -376,11 +439,62 @@ def _heard(sound, mode, kind, decode, now, engine, media=None):
         return _fallback({"status": "nothing_heard", "reason": "nothing_heard", "fix": heard.fix, "engine": used}, reserve, "read")
     except service.Refused as error:
         return _fallback(refused(error.reason, error.fix, engine=used), reserve, "read")
-    return _fallback(dict(_card_heard(said, kind, now, media), engine=used), reserve, "read")
+    said, proofs = _with_proofs(sound, said)
+    return _fallback(dict(_card_heard(said, kind, now, media, proofs), engine=used), reserve, "read")
 
 
-def _card_heard(said, kind, now, media=None):
+def _band_heard(sound, mode):
+    """The packet this machine's decoder hears in one band of a recording, in the shape aisense answers in, or None."""
+    try:
+        return _local_decode(sound, mode)
+    except (service.NothingHeard, service.Refused):
+        return None
+
+
+def _with_proofs(sound, said):
+    """The packet heard that is a card, if one is, and the proofs heard with it.
+
+    A signed card plays its proof after it in the band above its own, where a listener that takes the first band with a
+    packet in it never comes while the card's band has one. So for a card with a key the band above is read here, from
+    the same recording, whichever engine heard the card: nothing more is sent. A proof heard first, as when a card plays
+    in a band above it, has the bands above looked through for the card."""
     text = said.get("text") if isinstance(said.get("text"), str) else None
+    band = said.get("mode") if said.get("mode") in codec.MODES else None
+    if card.is_proof(text):
+        proofs = [text]
+        while band is not None and codec.band_after(band) is not None:
+            band = codec.band_after(band)
+            other = _band_heard(sound, band)
+            other_text = other.get("text") if other is not None else None
+            if card.is_proof(other_text):
+                proofs.append(other_text)
+            elif other is not None:
+                return other, proofs
+        return said, proofs
+    try:
+        found = card.read(text)
+    except card.NotUnderstood:
+        return said, []
+    above = codec.band_after(band) if band is not None and "key" in found else None
+    other = _band_heard(sound, above) if above is not None else None
+    if other is not None and card.is_proof(other.get("text")):
+        return said, [other["text"]]
+    return said, []
+
+
+def _signature(text, proofs):
+    """What the proofs heard say of the card: verified when one fits it, invalid_proof when none does, and unverified without one."""
+    if any(card.signature(text, proof) == "verified" for proof in proofs):
+        return "verified"
+    return "invalid_proof" if proofs else "unverified"
+
+
+def _card_heard(said, kind, now, media=None, proofs=()):
+    text = said.get("text") if isinstance(said.get("text"), str) else None
+    if card.is_proof(text):
+        return {"status": "not_understood", "reason": "signature_without_card", "heard": {"text": text, "data_base64": said.get("data_base64"), "byte_length": said.get("byte_length")},
+                "protocol": said.get("protocol"),
+                "note": "The signature of a card was heard, and not the card it signs. Listen from before the card starts, for 40 seconds, to hear both."}
     try:
         found = card.read(text)
     except card.NotUnderstood as why:
@@ -394,9 +508,14 @@ def _card_heard(said, kind, now, media=None):
                 "aamio scope add %s --address %s, then aamio board post offer TITLE TEXT --scope %s (or need). The post opens an inbox of its own, and an answer to it comes there: read it with aamio read." % (name, found["address"], name),
                 "aamio_scope_add with name %s and address %s, then aamio_board_post with scope %s. The post opens an inbox of its own, and an answer to it comes there: read it with aamio_read." % (name, found["address"], name))
     age = (" It is good until %s." % _when(found["expires_at"])) if found["expires_at"] is not None else " It says no time it stops being good, so it may be a recording of any age."
-    heard = {"status": "heard", "card": found, "protocol": said.get("protocol"), "corrected_bits": said.get("corrected_bits"), "mode": said.get("mode"),
+    signature = _signature(text, proofs)
+    heard = {"status": "heard", "card": found, "signature": signature, "protocol": said.get("protocol"), "corrected_bits": said.get("corrected_bits"), "mode": said.get("mode"),
              "note": HEARD + age, "next": steps}
-    bind = _bind(found, name, media)
+    if signature == "verified":
+        heard["signed_by"] = found["key"]
+    elif signature == "invalid_proof":
+        heard["note"] += " A signature came with it that does not fit it."
+    bind = _bind(found, name, media, signature)
     if bind:
         heard["bind"] = bind
     return heard
@@ -412,7 +531,17 @@ def _ours(media):
                                               for field in ("transport", "medium"))]
 
 
-def _bind(found, name, media=None):
+TRUST = {
+    "verified": ("The card is signed by the key it carries, so its address, its time and its routes are that key's. The signature does not say "
+                 "whose key it is, and anyone can play a copy until the card ends. If you trust that key, "),
+    "invalid_proof": ("A signature was heard with the card, and it does not fit it: the card may have been changed after it was signed. Take it as "
+                      "unsigned: anyone within earshot could have played it. If you trust whoever played it all the same, "),
+    "unverified": ("The card carries a public key and came without a signature, which a signed card plays after it in the band above its own: "
+                   "anyone within earshot could have played it. If you trust whoever played it, "),
+}
+
+
+def _bind(found, name, media=None, signature="unverified"):
     """What a card that names media or carries a key lets a listener do, said and never done: binding is the user's choice.
 
     With media, what the core said of this machine's transports over MCP, the first medium on the card that one of them
@@ -423,8 +552,7 @@ def _bind(found, name, media=None):
         return None
     if entries and "key" not in found:
         return ("The card asks for answers over %s, and carries no key to bind one to: answer in the scope, over aamio.at." % ", ".join(entries))
-    trust = ("The card carries a public key, and a card is not signed: anyone within earshot could have played it. "
-             "If you trust whoever played it, ")
+    trust = TRUST[signature]
     if not entries:
         return trust + "aamio partner add %s %s keeps the key in your address book. The card names no medium beside internet: answer in the scope." % (name, found["key"])
     ours = _ours(media)
@@ -525,6 +653,8 @@ def handle(request, encode=None, decode=None, play=None, record=None, pause=None
         return answer(card_text(arguments, now))
     if short == "broadcast":
         return answer(broadcast(arguments, kind, encode, play, pause, now, request.get("own_key"), request.get("here")))
+    if (kind == "command" and short == "broadcast-signed") or (kind == "tool" and short == "broadcast_signed"):
+        return answer(broadcast_signed(arguments, kind, play, pause, now, request.get("own_key")))
     if short == "listen":
         return answer(listen(arguments, kind, decode, record, clock, request.get("media")))
     if short == "decode":

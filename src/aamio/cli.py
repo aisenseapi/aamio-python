@@ -15,6 +15,8 @@
     aamio scope key NAME           the key, to pass on by hand
     aamio scope share NAME PARTNER --access read|write
     aamio scope remove NAME
+    aamio scope card NAME [--name CARD] [--valid-for SECONDS] [--via MEDIA]
+                                   the signed card of a scope made here, and its proof
     aamio addon list               the add-ons installed beside aamio, and which of them run here
     aamio addon enable NAME        let an installed add-on run here; disable takes it out again
     aamio addon NAME ...           an add-on's commands: aamio addon domain --help with Domain Keys
@@ -364,7 +366,7 @@ def check_usage(args):
                 raise Usage("board channel takes a key, or a partner's name.")
     elif command == "scope":
         sub = args.scope_command
-        if sub in ("new", "key", "share", "remove"):
+        if sub in ("new", "key", "share", "remove", "card"):
             _as_usage(check_scope_name, args.name)
         elif sub == "add":
             _as_usage(check_scope_add, args.name, args.key, args.address)
@@ -522,6 +524,11 @@ def main(argv=None):
     sh.add_argument("--access", choices=["read", "write"], required=True)
     sr = ss.add_parser("remove")
     sr.add_argument("name")
+    sc = ss.add_parser("card")
+    sc.add_argument("name")
+    sc.add_argument("--name", dest="card_name", help="a name the readers may keep the scope under: 1 to 32 letters, digits, dots, underscores and dashes")
+    sc.add_argument("--valid-for", type=int, help="how many seconds the signed card is good: 60 to 86400, 3600 if left out")
+    sc.add_argument("--via", help="the media you prefer answers over, alone and in order, separated by commas, as lan,internet: where you are reached on each comes from this machine's transports")
 
     p = sub.add_parser("outbox")
     os_ = p.add_subparsers(dest="outbox_command", required=True)
@@ -797,6 +804,8 @@ def run(args, runtime):
             out(runtime.scope_key(args.name))
         elif args.scope_command == "share":
             out(runtime.scope_share(args.name, args.partner, args.access))
+        elif args.scope_command == "card":
+            out(runtime.scope_card(args.name, args.card_name, args.valid_for, args.via))
         else:
             out(runtime.scope_remove(args.name))
     elif args.command == "addon":

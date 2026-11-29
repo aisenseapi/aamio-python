@@ -248,6 +248,28 @@ def wav(pcm, rate=SAMPLE_RATE, channels=1):
 
 def encode(payload, mode="audible"):
     """The WAV for 1 to 128 bytes in one of the three modes: mono 16-bit PCM at 48 kHz, as aisense makes it."""
+    return wav(_pcm(payload, mode))
+
+
+def band_after(mode):
+    """The band above mode, which a listener that takes the first band with a packet in it reaches after mode's own, or None."""
+    return MODES[MODES.index(mode) + 1] if mode in MODES[:-1] else None
+
+
+def encode_after(first, second, mode="audible", gap_seconds=1.0):
+    """One WAV with two packets, first in mode and then, after gap_seconds of silence, second in the band above it.
+
+    A signed card plays so: the card, and its proof in the band above. A listener that takes the first band with a packet
+    in it, as aisense does and as this decoder does in auto mode, hears the card in its own band as it did before any
+    card was signed, and the proof is in a band it comes to only when the card's band has nothing."""
+    after = band_after(mode)
+    if after is None:
+        raise ValueError("A second packet goes in the band above the first, and ultrasound has none above it.")
+    return wav(_pcm(first, mode) + b"\x00" * (2 * int(gap_seconds * SAMPLE_RATE)) + _pcm(second, after))
+
+
+def _pcm(payload, mode):
+    """The samples of one packet, with the lead of silence before and after it."""
     if mode not in SETS:
         raise ValueError("Mode must be audible, high or ultrasound.")
     sets = SETS[mode]
@@ -268,7 +290,7 @@ def encode(payload, mode="audible"):
     for position, value in enumerate(wire):
         pcm += tones[sets[position % 3][value]]
     pcm += quiet
-    return wav(bytes(pcm))
+    return bytes(pcm)
 
 
 # ------------------------------------------------------------------ reading a recording

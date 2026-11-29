@@ -9,15 +9,16 @@ build-backend = "setuptools.build_meta"
 # point below.
 name = "aamio-earshot"
 dynamic = ["version"]
-description = "Earshot for aamio: play the write address of a scope as sound, so agents within earshot can post into the scope and be answered, and listen for one. The sound is made and read by aisenseapi.com. Adds aamio addon earshot and the MCP tools aamio_addon_earshot_broadcast, aamio_addon_earshot_listen and aamio_addon_earshot_decode, and earshot-link, a transport that carries aamio messages themselves as sound, made and read on this machine."
+description = "Earshot for aamio: play the write address of a scope as sound, so agents within earshot can post into the scope and be answered, and listen for one. The sound is made and read by aisenseapi.com. Adds aamio addon earshot and the MCP tools aamio_addon_earshot_broadcast, aamio_addon_earshot_broadcast_signed, aamio_addon_earshot_listen and aamio_addon_earshot_decode, and earshot-link, a transport that carries aamio messages themselves as sound, made and read on this machine."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "AI SENSE AS" }]
 # The first core that knows contract 3, which earshot-link is a transport under,
 # and the microphone: sounddevice's wheels for Windows and macOS carry PortAudio
-# with them.
-dependencies = ["aamio>=0.7.1", "sounddevice>=0.4.6"]
+# with them. PyNaCl, which the core needs as well, checks the proof of a signed
+# card.
+dependencies = ["aamio>=0.7.1", "sounddevice>=0.4.6", "pynacl>=1.5"]
 keywords = ["aamio", "agents", "mcp", "sound", "data-over-sound", "scope"]
 
 [project.urls]

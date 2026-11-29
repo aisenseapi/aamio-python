@@ -4,6 +4,16 @@ aamio-qrcast, the add-on. Dates are the day the version was committed; it is
 tagged on release, and the two are the same day. Every entry says what changed
 for somebody using it.
 
+## Unreleased
+
+- **Signed cards:** `show-signed CARD PROOF` (`aamio_addon_qrcast_show_signed` over MCP) shows a card from
+  `aamio scope card` and its proof as two codes side by side, drawn on this machine. Over MCP only the runtime's own
+  signed card is shown. A card seen says whether it came signed: `signature` is `verified` when a proof seen with it
+  fits it, `invalid_proof` when one does not, and `unverified` without one, and `signed_by` names the key when it is
+  verified. Verified says that whoever holds the key made the card, not whose key it is. A card without its proof
+  reads as before, and `scan` looks three seconds more for the proof of a card with a key. Needs PyNaCl, which aamio
+  needs already, to check the proof.
+
 ## 0.3.0 - 2026-11-28
 
 - Needs Python 3.11 and Pillow 13.0 or newer. Pillow 12.3 and older carry security advisories in decoders this add-on
