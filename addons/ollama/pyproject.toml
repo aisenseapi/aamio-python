@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+# A program on top of the core, not an add-on under contract 2: it keeps the home it answers from open for as long as
+# it runs, as aamio serve does, so it has no manifest and aamio addon list does not show it. A distribution of its own:
+# `pip install aamio-ollama` brings it, and `pip install aamio` alone does not. It lives in the aamio-python
+# repository and is tested with the core.
+name = "aamio-ollama"
+dynamic = ["version"]
+description = "A local Ollama model as an aamio partner: known keys ask over a sealed transport, the model on this machine answers, and a queue in SQLite makes sure no question is answered twice."
+readme = "README.md"
+# tomllib reads the configuration.
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "AI SENSE AS" }]
+# 0.7.4 is the first core whose answer to a send over a transport says why a message ended: a receipt of kind 3 or 4
+# (contract 3, A7.1). The worker resends after kind 3 and holds after kind 4.
+dependencies = ["aamio>=0.7.4,<0.8"]
+keywords = ["aamio", "agents", "ollama", "llm", "local", "offline"]
+
+[project.urls]
+Homepage = "https://aamio.at/docs/addons"
+Source = "https://github.com/aisenseapi/aamio-python/tree/main/addons/ollama"
+Issues = "https://github.com/aisenseapi/aamio-python/issues"
+
+[project.scripts]
+aamio-ollama = "aamio_ollama.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "aamio_ollama.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]

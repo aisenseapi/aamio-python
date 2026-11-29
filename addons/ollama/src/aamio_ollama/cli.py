@@ -1,0 +1,236 @@
+"""aamio-ollama on the command line: doctor, run and ask.
+
+    aamio-ollama doctor --config partner.toml [--probe]
+    aamio-ollama run --config partner.toml
+    aamio-ollama ask --home ASKING_HOME PARTNER "question" [--id ID] [--wait 120] [--json]
+"""
+
+import argparse
+import json
+import os
+import signal
+import sys
+import threading
+import time
+
+from aamio.errors import code_of
+from aamio.runtime import Runtime
+
+from . import __version__, client, model, protocol
+from .config import ConfigError, load
+from .jobs import Jobs
+from .worker import Worker
+
+PROBE = "Reply with one word: ready?"
+
+
+def _stamp(line):
+    print("%s %s" % (time.strftime("%H:%M:%S"), line), file=sys.stderr, flush=True)
+
+
+def _config(path):
+    try:
+        return load(path), None
+    except ConfigError as error:
+        return None, error
+
+
+def doctor(path, probe):
+    """Every check, one line each: ok, or !! with what to do. 0 when nothing needs doing, else 1."""
+    problems = []
+
+    def ok(line):
+        print("ok    " + line)
+
+    def bad(line):
+        problems.append(line)
+        print("!!    " + line)
+
+    def info(line):
+        print("      " + line)
+
+    config, error = _config(path)
+    if config is None:
+        for problem in error.problems:
+            bad("configuration: " + problem)
+        return 1
+    ok("configuration %s" % path)
+
+    home = config.home
+    if not os.path.isfile(os.path.join(home, "key")):
+        bad('%s is not an aamio home with an identity: make it with aamio --home "%s" init, and add the partners there' % (home, home))
+    else:
+        try:
+            rt = Runtime(home=home, host=config.host)
+        except Exception as failure:
+            rt = None
+            if code_of(failure) == "home_in_use":
+                info("the home is in use, as by aamio-ollama run: its partners and routes are checked when it is stopped")
+            else:
+                bad("the home could not be opened: %s" % failure)
+        if rt is not None:
+            try:
+                ok("home %s, identity %s" % (home, rt.keys.public))
+                _check_partners(rt, config, ok, bad)
+            finally:
+                rt.close()
+
+    try:
+        names = model.installed(config.ollama_port)
+    except model.ModelError as failure:
+        names = None
+        bad("Ollama does not answer on 127.0.0.1:%d (%s): start it, or set ollama_port" % (config.ollama_port, failure.code))
+    if names is not None:
+        ok("Ollama answers on 127.0.0.1:%d with %d model(s)" % (config.ollama_port, len(names)))
+        if config.model in names:
+            ok("the model %s is installed" % config.model)
+        else:
+            bad("the model %s is not installed here%s: set model to the exact name Ollama lists, or fetch it with ollama pull %s"
+                % (config.model, " (installed: %s)" % ", ".join(names) if names else "", config.model))
+        if probe and config.model in names:
+            began = time.monotonic()
+            try:
+                text = model.chat(config.ollama_port, config.model, config.system, PROBE, config.model_timeout,
+                                  config.num_predict, config.temperature, config.keep_alive)
+                ok("the model answered a test question in %.1f s, %d bytes" % (time.monotonic() - began, len(text.encode("utf-8"))))
+            except model.ModelError as failure:
+                bad("the model did not answer a test question: %s" % failure)
+
+    if os.path.isfile(config.jobs_path):
+        jobs = Jobs(config.jobs_path)
+        try:
+            summary = jobs.summary()
+            states = summary["states"]
+            ok("queue: %d waiting for the model, %d to send, %d carried by a transport; %d delivered, %d uncertain, %d failed"
+               % (states["received"] + states["generating"], states["ready"] + states["sending"], states["submitted"],
+                  states["delivered"], states["uncertain"], states["failed"]))
+            if summary["oldest_waiting_seconds"] is not None:
+                info("the oldest question has waited %d s" % summary["oldest_waiting_seconds"])
+            if summary["conflicts"]:
+                info("%d question(s) came under an id already used for another question, and were not answered" % summary["conflicts"])
+            if summary["refused"]:
+                info("not answered since the queue was made: " + ", ".join("%s %d" % item for item in summary["refused"].items()))
+            for job in jobs.uncertain()[:10]:
+                info("%s %s for key %s...: %s" % (job["state"], job["request_id"][:8], job["peer"][:8], job["note"] or job["transport_outcome"] or ""))
+        finally:
+            jobs.close()
+    else:
+        info("no queue yet: it is made at the first run")
+
+    return 1 if problems else 0
+
+
+def _check_partners(rt, config, ok, bad):
+    if not config.allowed_keys:
+        bad("allowed_keys is empty, so nobody may ask: add the keys of the partners that may")
+        return
+    worker = Worker(config)
+    worker.rt = rt
+    for key in config.allowed_keys:
+        if key == rt.keys.public:
+            bad("allowed_keys names this home's own key")
+            continue
+        partner = rt.partner_by_key(key)
+        if partner is None:
+            bad('key %s may ask, but is no partner in the home: aamio --home "%s" partner add NAME %s' % (key, config.home, key))
+            continue
+        problem, limit = worker.route(key)
+        if problem == "no_route":
+            bad('%s has no transport, and allow_https is false: aamio --home "%s" transport bind %s lan' % (partner["name"], config.home, partner["name"]))
+        elif problem is not None:
+            bad("%s may ask, but no answer can go to it: %s" % (partner["name"], problem))
+        else:
+            ok("%s may ask%s" % (partner["name"], ", over a sealed transport that takes %d bytes" % limit if limit else ", over the aamio service"))
+
+
+def run(path):
+    config, error = _config(path)
+    if config is None:
+        for problem in error.problems:
+            print("configuration: " + problem, file=sys.stderr)
+        return 2
+    stop = threading.Event()
+
+    def on_signal(signum, frame):
+        if stop.is_set():
+            raise KeyboardInterrupt
+        stop.set()
+        _stamp("stopping after this turn; Ctrl+C again stops at once")
+
+    signal.signal(signal.SIGINT, on_signal)
+    if hasattr(signal, "SIGTERM"):
+        signal.signal(signal.SIGTERM, on_signal)
+    worker = Worker(config, log=_stamp)
+    try:
+        worker.open()
+    except Exception as failure:
+        _stamp("could not start: %s" % failure)
+        return 1
+    _stamp("aamio-ollama %s answers as %s with %s on 127.0.0.1:%d, for %d key(s). Ctrl+C stops."
+           % (__version__, worker.rt.keys.public, config.model, config.ollama_port, len(config.allowed_keys)))
+    try:
+        worker.run(stop)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        worker.close()
+        _stamp("stopped")
+    return 0
+
+
+def ask(args):
+    try:
+        rt = Runtime(home=args.home, host=args.host)
+    except Exception as failure:
+        print("the asking home could not be opened: %s" % failure, file=sys.stderr)
+        return 2
+    rt.work_budget = max(1, min(30, args.wait))
+    request_id = args.id or protocol.new_id()
+    try:
+        _stamp("asking %s as %s" % (args.partner, request_id))
+        reply = client.ask(rt, args.partner, args.question, request_id=request_id, wait=args.wait, every=args.every,
+                           log=_stamp if args.verbose else None)
+    except ValueError as failure:
+        print(str(failure), file=sys.stderr)
+        return 2
+    finally:
+        rt.close()
+    if reply is None:
+        print("no answer within %d s. Ask again with --id %s: the partner answers a question once, and the same id gets "
+              "the answer it made." % (args.wait, request_id), file=sys.stderr)
+        return 4
+    if args.json:
+        print(json.dumps(reply, ensure_ascii=False))
+    else:
+        print(reply["text"] if reply["kind"] == "answer" else "error %s: %s" % (reply["code"], reply["text"]))
+    return 0 if reply["kind"] == "answer" else 3
+
+
+def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
+    parser = argparse.ArgumentParser(prog="aamio-ollama", description="A local Ollama model as an aamio partner.")
+    parser.add_argument("--version", action="version", version="aamio-ollama %s" % __version__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    checked = commands.add_parser("doctor", help="check the configuration, the home, its partners and routes, Ollama and the queue")
+    checked.add_argument("--config", required=True)
+    checked.add_argument("--probe", action="store_true", help="ask the model one short test question and time it")
+    running = commands.add_parser("run", help="answer the partners' questions until stopped")
+    running.add_argument("--config", required=True)
+    asking = commands.add_parser("ask", help="ask a model partner one question and wait for its answer")
+    asking.add_argument("partner", help="the model partner's name in the asking home, or its key")
+    asking.add_argument("question")
+    asking.add_argument("--home", help="the asking home (default: AAMIO_HOME, or aamio's own default)")
+    asking.add_argument("--host", help="the aamio service (default: aamio.at)")
+    asking.add_argument("--id", help="the id of a question asked before, to get its answer again")
+    asking.add_argument("--wait", type=int, default=120, help="seconds to wait for the answer (default 120)")
+    asking.add_argument("--every", type=int, default=45, help="seconds between asks under the same id (default 45)")
+    asking.add_argument("--json", action="store_true", help="the whole answer as JSON")
+    asking.add_argument("--verbose", action="store_true", help="say each ask")
+    args = parser.parse_args(argv)
+    if args.command == "doctor":
+        return doctor(args.config, args.probe)
+    if args.command == "run":
+        return run(args.config)
+    return ask(args)
