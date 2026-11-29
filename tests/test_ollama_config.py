@@ -1,4 +1,4 @@
-"""aamio-ollama's configuration (addons/ollama, config.py): every key checked, and an unknown one refused.
+"""aamio-ollama's configuration (programs/ollama, config.py): every key checked, and an unknown one refused.
 
 A misspelt limit must never fall back to its default without a word, so every problem in a file is said at once.
 """
@@ -11,7 +11,7 @@ import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
-sys.path.insert(0, str(ROOT / "addons" / "ollama" / "src"))
+sys.path.insert(0, str(ROOT / "programs" / "ollama" / "src"))
 
 from aamio.crypto import Keys
 from aamio_ollama.config import DEFAULT_SYSTEM, ConfigError, load, parse

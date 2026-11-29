@@ -1,4 +1,4 @@
-"""aamio-ollama end to end (addons/ollama): an asking home and the model partner over the lan transport on 127.0.0.1.
+"""aamio-ollama end to end (programs/ollama): an asking home and the model partner over the lan transport on 127.0.0.1.
 
 The lan transport from addons/lan runs on 127.0.0.1, each home on a UDP port of its own with the other named as its
 peer and broadcast off, and the aamio service is at http://127.0.0.1:9, where nobody answers. Ollama is a stand-in on
@@ -24,7 +24,7 @@ import pytest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
 LAN = ROOT / "addons" / "lan" / "src"
-OLLAMA = ROOT / "addons" / "ollama" / "src"
+OLLAMA = ROOT / "programs" / "ollama" / "src"
 sys.path.insert(0, str(SRC))
 sys.path.insert(0, str(LAN))
 sys.path.insert(0, str(OLLAMA))

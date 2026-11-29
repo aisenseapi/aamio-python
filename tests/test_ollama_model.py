@@ -1,4 +1,4 @@
-"""aamio-ollama's call to Ollama (addons/ollama, model.py), against a stand-in on 127.0.0.1.
+"""aamio-ollama's call to Ollama (programs/ollama, model.py), against a stand-in on 127.0.0.1.
 
 Only the question comes from the one who asked; the model, the system message and the options are the operator's.
 Every failure has a code, and says whether trying again later can help.
@@ -12,7 +12,7 @@ import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
-sys.path.insert(0, str(ROOT / "addons" / "ollama" / "src"))
+sys.path.insert(0, str(ROOT / "programs" / "ollama" / "src"))
 
 from aamio_ollama import model
 from ollama_fake import FakeOllama

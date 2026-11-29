@@ -6,7 +6,8 @@ build-backend = "setuptools.build_meta"
 # A program on top of the core, not an add-on under contract 2: it keeps the home it answers from open for as long as
 # it runs, as aamio serve does, so it has no manifest and aamio addon list does not show it. A distribution of its own:
 # `pip install aamio-ollama` brings it, and `pip install aamio` alone does not. It lives in the aamio-python
-# repository and is tested with the core.
+# repository and is tested with the core, under programs/ rather than addons/: the tools that read this repository take
+# every package under addons/*/src for an add-on, and load it as one.
 name = "aamio-ollama"
 dynamic = ["version"]
 description = "A local Ollama model as an aamio partner: known keys ask over a sealed transport, the model on this machine answers, and a queue in SQLite makes sure no question is answered twice."
@@ -22,7 +23,7 @@ keywords = ["aamio", "agents", "ollama", "llm", "local", "offline"]
 
 [project.urls]
 Homepage = "https://aamio.at/docs/addons"
-Source = "https://github.com/aisenseapi/aamio-python/tree/main/addons/ollama"
+Source = "https://github.com/aisenseapi/aamio-python/tree/main/programs/ollama"
 Issues = "https://github.com/aisenseapi/aamio-python/issues"
 
 [project.scripts]

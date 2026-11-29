@@ -1,4 +1,4 @@
-"""aamio-ollama's message contract (addons/ollama, protocol.py): what the model may get, and how an answer is fitted.
+"""aamio-ollama's message contract (programs/ollama, protocol.py): what the model may get, and how an answer is fitted.
 
 Who asks is checked before what is asked, and only the question's text ever reaches the model. An answer is cut
 between characters, so its UTF-8 stays whole, and its size is counted as JSON counts it.
@@ -12,7 +12,7 @@ import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
-sys.path.insert(0, str(ROOT / "addons" / "ollama" / "src"))
+sys.path.insert(0, str(ROOT / "programs" / "ollama" / "src"))
 
 from aamio.crypto import Keys
 from aamio_ollama import protocol

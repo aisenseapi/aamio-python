@@ -1,4 +1,4 @@
-"""aamio-ollama's queue (addons/ollama, jobs.py): one job per partner and question id, through every state.
+"""aamio-ollama's queue (programs/ollama, jobs.py): one job per partner and question id, through every state.
 
 A question asked again under its id is the same job, and the model is not asked twice. Another question under the
 same id is a conflict and never answered. After a receipt of kind 3 an answer goes again, since it was never stored;
@@ -14,7 +14,7 @@ import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
-sys.path.insert(0, str(ROOT / "addons" / "ollama" / "src"))
+sys.path.insert(0, str(ROOT / "programs" / "ollama" / "src"))
 
 from aamio_ollama import protocol
 from aamio_ollama.jobs import Jobs, JobsError
