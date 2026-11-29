@@ -62,6 +62,8 @@ ERROR_TEXTS = {
     "unreachable": "The model is not running on the partner's machine right now. Ask again later.",
     "timeout": "The model took too long to answer this question.",
     "no_model": "The model this partner is set up with is not installed on its machine.",
+    "cloud": "The model this partner is set up with runs outside its machine, and the partner answers only with its own.",
+    "not_local": "The partner's machine does not have the weights of the model it is set up with, so it was not asked.",
     "empty": "The model gave no answer to this question.",
     "interrupted": "The partner stopped while the model was answering, more times than it tries.",
 }

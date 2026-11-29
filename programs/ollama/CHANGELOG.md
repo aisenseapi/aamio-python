@@ -30,3 +30,7 @@ somebody using it.
   gets it again when the gap has passed.
 - **What is kept:** the queue keeps a question's text only until the model has
   answered it. The log names no question and no answer.
+- **Only a model on this machine:** before each question Ollama must say that
+  the model's weights are here. A model Ollama runs in its cloud is never
+  asked, and the asker gets the error `cloud`. `run` does not start with one,
+  and `doctor` says so.

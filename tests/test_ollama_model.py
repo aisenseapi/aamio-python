@@ -4,6 +4,7 @@ Only the question comes from the one who asked; the model, the system message an
 Every failure has a code, and says whether trying again later can help.
 """
 
+import json
 import pathlib
 import socket
 import sys
@@ -58,6 +59,37 @@ def test_each_failure_has_a_code_and_says_whether_again_can_help(fake, setup, co
     with pytest.raises(model.ModelError) as raised:
         call(fake)
     assert (raised.value.code, raised.value.retryable) == (code, retryable)
+
+
+def test_where_the_model_runs_is_asked_before_each_question(fake):
+    call(fake)
+    call(fake)
+    assert fake.shows == [{"model": "test:1b"}] * 2 and len(fake.calls) == 2
+    assert model.where(fake.port, "test:1b") is None
+
+
+@pytest.mark.parametrize("setup, code", [
+    (lambda f: setattr(f, "remote", {"remote_host": "https://ollama.com:443", "remote_model": "gpt-oss:120b"}), "cloud"),
+    (lambda f: setattr(f, "remote", {"remote_model": "gpt-oss:120b"}), "cloud"),
+    (lambda f: setattr(f, "remote", {"remote_host": "https://ollama.com:443"}), "cloud"),
+    (lambda f: setattr(f, "format", None), "not_local"),
+    (lambda f: setattr(f, "format", ""), "not_local"),
+    (lambda f: setattr(f, "format", "remote"), "not_local"),
+], ids=["host and model", "model alone", "host alone", "no format", "empty format", "unknown format"])
+def test_a_model_whose_weights_are_not_here_is_never_asked(fake, setup, code):
+    setup(fake)
+    with pytest.raises(model.ModelError) as raised:
+        call(fake)
+    assert (raised.value.code, raised.value.retryable) == (code, False)
+    assert fake.calls == [], "the question never reached a model"
+
+
+def test_an_answer_that_says_it_came_from_the_cloud_is_not_used(fake):
+    fake.raw = json.dumps({"model": "test:1b", "remote_host": "https://ollama.com:443", "done": True,
+                           "message": {"role": "assistant", "content": "Fire."}}).encode("utf-8")
+    with pytest.raises(model.ModelError) as raised:
+        call(fake)
+    assert (raised.value.code, raised.value.retryable) == ("cloud", False)
 
 
 def test_a_model_that_is_not_there_is_no_model_and_not_tried_again(fake):

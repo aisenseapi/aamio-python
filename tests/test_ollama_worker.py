@@ -225,6 +225,15 @@ def test_the_same_question_again_gets_the_answer_made_already_and_the_model_is_n
     until(lambda: p.job(first["id"]).get("send_tries") == 2, what=p.lines)
 
 
+def test_a_model_ollama_runs_in_its_cloud_is_never_asked_and_the_asker_hears_why(pair, fake):
+    p = pair()
+    p.start()
+    fake.remote = {"remote_host": "https://ollama.com:443", "remote_model": "gpt-oss:120b"}
+    reply = p.ask("Hva er 2 + 2?")
+    assert reply is not None and reply["kind"] == "error" and reply["code"] == "cloud", p.lines
+    assert fake.calls == [], "the question never reached a model"
+
+
 def test_a_key_that_may_not_ask_gets_nothing_and_the_model_is_never_asked(pair, fake):
     p = pair(allowed_keys=[Keys(bytes(range(64, 96))).public])
     p.start()
@@ -376,14 +385,28 @@ def write_config(path, p, **settings):
     return str(path)
 
 
-def test_doctor_says_what_to_do_for_each_problem_and_nothing_when_all_is_well(pair, fake, capsys, tmp_path):
+def test_doctor_says_what_to_do_for_each_problem_and_nothing_when_all_is_well(pair, fake, capsys, tmp_path, monkeypatch):
     p = pair()
     good = write_config(tmp_path / "good.toml", p)
     assert doctor(good, probe=True) == 0, capsys.readouterr().out
     out = capsys.readouterr().out
     assert "ok    asker may ask, over a sealed transport that takes" in out
     assert "ok    the model test:1b is installed" in out and "ok    the model answered a test question" in out
+    assert "ok    the model test:1b has its weights on this machine" in out
     assert "no queue yet" in out
+
+    fake.remote = {"remote_host": "https://ollama.com:443"}
+    asked = len(fake.calls)
+    assert doctor(good, probe=True) == 1
+    out = capsys.readouterr().out
+    assert "!!    Ollama runs test:1b in its cloud (https://ollama.com:443)" in out and "OLLAMA_NO_CLOUD=1" in out
+    assert "test question" not in out and len(fake.calls) == asked, "no probe goes to a cloud model"
+    with monkeypatch.context() as patched:
+        # A run that started anyway would answer until stopped: here it fails at once instead.
+        patched.setattr(Worker, "run", lambda self, stop: pytest.fail("run started with a cloud model"))
+        assert main(["run", "--config", good]) == 2, "run does not start with a cloud model"
+    assert len(fake.calls) == asked
+    fake.remote = {}
 
     stranger = Keys(bytes(range(64, 96))).public
     bad = write_config(tmp_path / "bad.toml", p, model="other:7b", allowed_keys=[p.a_key, stranger])

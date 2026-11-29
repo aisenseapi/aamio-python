@@ -99,7 +99,7 @@ The answer goes back to the key that asked:
   again gets the same answer, without the model.
 - **Conflicts:** the same id with another question is never answered.
 - **Errors:** `kind` is `error` when the model could not answer. A `code` says
-  why, such as `unreachable`, `timeout` or `no_model`.
+  why, such as `unreachable`, `timeout`, `no_model` or `cloud`.
 - **The program mark:** `auto` marks the answer as sent by a program. aamio-ollama
   never answers a message with that mark, so two partners that both answer by
   themselves do not keep each other going.
@@ -218,9 +218,13 @@ The queue is `ollama/jobs.sqlite3` in the home:
 The log names ids and partners, never a question or an answer. The home's own
 archive, when it is on, keeps messages as aamio does.
 
-A loopback address says where Ollama listens, not where it runs a model. When
-the questions must stay on the machine, start the Ollama server with
-`OLLAMA_NO_CLOUD=1`.
+A loopback address says where Ollama listens, not where it runs a model:
+Ollama can run a model in its cloud. Before each question the worker asks
+Ollama about the model (`/api/show`), and the question goes only to a model
+whose weights are on this machine. A model Ollama runs in its cloud is never
+asked, and the asker gets the error `cloud`. `run` does not start with one,
+and `doctor` says so. Starting the Ollama server with `OLLAMA_NO_CLOUD=1`
+refuses cloud models there as well.
 
 ## The home is the worker's own
 

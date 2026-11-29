@@ -1,7 +1,9 @@
 """A stand-in for Ollama on 127.0.0.1, for the aamio-ollama tests.
 
 It answers /api/chat and /api/tags with the answer, status and delay a test sets, and keeps every chat request it got,
-so a test can count how often the model was asked and see exactly what reached it. Nothing leaves 127.0.0.1.
+so a test can count how often the model was asked and see exactly what reached it. /api/show says where a model's
+weights are, as Ollama 0.40 does: a format of local weights, and remote_host and remote_model only for a model it runs
+in its cloud. Nothing leaves 127.0.0.1.
 """
 
 import json
@@ -27,6 +29,10 @@ class FakeOllama:
         self.done = True
         self.delay = 0.0
         self.calls = []
+        # What /api/show says about an installed model, and every show request it got.
+        self.format = "gguf"
+        self.remote = {}
+        self.shows = []
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -50,6 +56,12 @@ class FakeOllama:
             def do_POST(self):
                 length = int(self.headers.get("Content-Length") or 0)
                 payload = json.loads(self.rfile.read(length) or b"{}")
+                if self.path == "/api/show":
+                    fake.shows.append(payload)
+                    if payload.get("model") not in fake.models:
+                        return self._send(404, {"error": "model '%s' not found" % payload.get("model")})
+                    details = {"family": "test"} if fake.format is None else {"family": "test", "format": fake.format}
+                    return self._send(200, dict({"modelfile": "FROM test", "details": details}, **fake.remote))
                 fake.calls.append(payload)
                 if fake.delay:
                     time.sleep(fake.delay)

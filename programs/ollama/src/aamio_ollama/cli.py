@@ -82,12 +82,14 @@ def doctor(path, probe):
         bad("Ollama does not answer on 127.0.0.1:%d (%s): start it, or set ollama_port" % (config.ollama_port, failure.code))
     if names is not None:
         ok("Ollama answers on 127.0.0.1:%d with %d model(s)" % (config.ollama_port, len(names)))
+        local = False
         if config.model in names:
             ok("the model %s is installed" % config.model)
+            local = _check_local(config, ok, bad)
         else:
             bad("the model %s is not installed here%s: set model to the exact name Ollama lists, or fetch it with ollama pull %s"
                 % (config.model, " (installed: %s)" % ", ".join(names) if names else "", config.model))
-        if probe and config.model in names:
+        if probe and local:
             began = time.monotonic()
             try:
                 text = model.chat(config.ollama_port, config.model, config.system, PROBE, config.model_timeout,
@@ -121,6 +123,23 @@ def doctor(path, probe):
     return 1 if problems else 0
 
 
+def _check_local(config, ok, bad):
+    """Whether Ollama says the model's weights are on this machine, said as a line either way."""
+    try:
+        model.where(config.ollama_port, config.model)
+    except model.ModelError as failure:
+        if failure.code == "cloud":
+            bad("%s: no question goes to it. Set model to one whose weights are here. OLLAMA_NO_CLOUD=1 on the Ollama "
+                "server refuses cloud models there as well" % failure)
+        elif failure.code == "not_local":
+            bad("%s: no question goes to it. Set model to one ollama pull has fetched" % failure)
+        else:
+            bad("Ollama could not say where the model %s runs (%s): %s" % (config.model, failure.code, failure))
+        return False
+    ok("the model %s has its weights on this machine" % config.model)
+    return True
+
+
 def _check_partners(rt, config, ok, bad):
     if not config.allowed_keys:
         bad("allowed_keys is empty, so nobody may ask: add the keys of the partners that may")
@@ -150,6 +169,14 @@ def run(path):
         for problem in error.problems:
             print("configuration: " + problem, file=sys.stderr)
         return 2
+    try:
+        model.where(config.ollama_port, config.model)
+    except model.ModelError as failure:
+        if failure.code in ("cloud", "not_local"):
+            _stamp("will not start: %s. Set model to one whose weights are on this machine" % failure)
+            return 2
+        # Ollama may start later, or fetch the model: each question is checked before the model gets it.
+        _stamp("Ollama could not say yet where %s runs (%s): each question is checked before the model is asked" % (config.model, failure.code))
     stop = threading.Event()
 
     def on_signal(signum, frame):
