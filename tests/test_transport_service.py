@@ -149,6 +149,8 @@ def test_after_the_partner_started_again_its_receipt_of_kind_3_moves_the_next_me
         assert lost["status"] == "unknown" and lost["mark"].split(":")[1] == first["mark"].split(":")[1], lost
         # The answer says why: not that no receipt came, as it did until the review of 28 November 2026.
         assert "did not store it" in lost["note"] and "No receipt came" not in lost["note"], lost["note"]
+        # And in a field a program reads, from the request of 29 November 2026; a send that was confirmed has none.
+        assert lost["ended"] == "not_stored" and "ended" not in first, (lost, first)
         outbox = a.transport_service().carry().durable["outbox"]
         assert outbox[lost["mark"]]["tries"] <= 2 and outbox[lost["mark"]]["envelope"] is None, outbox[lost["mark"]]
         said = [note for note in a.attention_taken() if note["state"] == "not_sent_again"]
@@ -183,6 +185,7 @@ def test_after_the_partner_lost_its_state_its_receipt_of_kind_4_ends_the_message
         lost = a.send("b", "i den glemte økten")
         assert lost["status"] == "unknown" and lost["mark"].split(":")[1] == first["mark"].split(":")[1], lost
         assert "no longer knows the session" in lost["note"] and "No receipt came" not in lost["note"], lost["note"]
+        assert lost["ended"] == "session_unknown", lost
         assert a.transport_service().carry().durable["outbox"][lost["mark"]]["tries"] <= 2
         a.work_budget = None
         after = a.send("b", "etter omstarten")

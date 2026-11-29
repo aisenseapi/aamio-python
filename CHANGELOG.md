@@ -4,6 +4,13 @@ Dates are the day the version was committed; this project tags on release and
 the two are the same day. Every entry says what changed for somebody using it,
 not what moved in the source.
 
+## Unreleased
+
+- The answer to a send over a transport says in a field of its own why the message ended, when a receipt of kind 3 or
+  4 ended it: `ended` is `not_stored`, `session_unknown` or `session_unknown_other`. Until now only the note said it,
+  in words, so a program that sends again after kind 3 and holds after kind 4 had to compare texts. A send that ended
+  any other way has no `ended`.
+
 ## 0.7.4 - 2026-11-28
 
 - A message over a transport in a session the receiver does not know now is answered with a receipt of kind 4, and one

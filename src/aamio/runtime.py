@@ -5845,6 +5845,11 @@ class Runtime:
         sent = {"to": partner["name"]}
         sent.update((field, result[field]) for field in ("via", "profile", "mark", "sha256", "status"))
         why = result.get("ended") if result["status"] == "unknown" else None
+        # Why it ended, in a field a program reads beside the note a person reads, when a receipt of kind 3 or 4 ended it
+        # (A7.1). Only the note said it until the request of 29 November 2026, so a program that would send again after
+        # kind 3 and hold after kind 4 had to compare texts.
+        if why is not None:
+            sent["ended"] = why
         sent["note"] = self.CARRIED_NOTES[why or result["status"]] % {"via": result["via"], "wait": result.get("waited", wait)}
         archive_error = self._archive_sent({"kind": "sent", "at": time.time(), "to": partner["name"], "via": result["via"], "profile": result["profile"],
                                             "mark": result["mark"], "status": result["status"],
