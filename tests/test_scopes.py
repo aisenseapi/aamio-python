@@ -662,3 +662,32 @@ def test_an_invitation_taken_by_an_earlier_version_is_not_known_by_its_scope_and
     readme = " ".join(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "README.md"), encoding="utf-8").read().split())
     assert "taken by 0.6.31 or earlier is not recorded with its scope" in readme
     assert "the 256 newest removed invitations" in readme
+
+
+def test_a_scope_that_cannot_be_written_down_is_not_made_kept_or_removed_and_the_answer_is_not_saved(home):
+    # The release check of 30 November 2026: scope new, scope add and scope remove answered with the system's own
+    # error, such as PermissionError, where aamio-php and the Node runtime answer not_saved and say nothing changed.
+    runtime = build(home)
+    made = runtime.scope_new("team")
+    before = open(os.path.join(home, "scopes.json"), "rb").read()
+    real = runtime._save_json
+
+    def full_disk(name, value, private=False):
+        raise OSError(28, "No space left on device")
+
+    runtime._save_json = full_disk
+    for act, tool, arguments, unchanged in (
+            (lambda: runtime.scope_new("second"), "aamio_scope_new", {"name": "second"}, "scope second was not made"),
+            (lambda: runtime.scope_add("other", address=VECTOR_ADDRESS), "aamio_scope_add", {"name": "other", "address": VECTOR_ADDRESS}, "scope other was not kept"),
+            (lambda: runtime.scope_remove("team"), "aamio_scope_remove", {"name": "team"}, "scope team is still held")):
+        with pytest.raises(RuntimeError) as refused:
+            act()
+        assert getattr(refused.value, "error_code", None) == "not_saved", refused.value
+        assert str(refused.value) == "scopes.json could not be written (ENOSPC), so %s. Free the disk, then do it again." % unchanged
+        answer = dispatch(runtime, tool, arguments)
+        assert answer["isError"] is True and answer["structuredContent"].get("error_code") == "not_saved", answer
+        assert answer["structuredContent"].get("error") == str(refused.value), "and the same words over MCP"
+    assert runtime.scope_list() == [made], "nothing is held that was not written"
+    assert open(os.path.join(home, "scopes.json"), "rb").read() == before, "and the file is as it was"
+    runtime._save_json = real
+    assert restarted(home).scope_list() == [made], "a new process sees the same"

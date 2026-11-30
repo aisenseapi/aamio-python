@@ -2141,6 +2141,16 @@ class Runtime:
             self.scopes = scopes
             self.scopes_aside = aside
 
+    def _keep_scopes(self, scopes, unchanged, aside=None):
+        """The same for a caller that asked for the change: what went wrong, and that nothing changed, in the words
+        aamio-php and the Node runtime use. It was the system's own error, such as PermissionError (the release check
+        of 30 November 2026)."""
+        try:
+            self._save_scopes(scopes, aside)
+        except OSError as error:
+            raise CodedRuntimeError("not_saved", "scopes.json could not be written (%s), so %s. Free the disk, then do it again."
+                                    % (errno.errorcode.get(error.errno, error.__class__.__name__), unchanged)) from None
+
     def _scope(self, name):
         for entry in self.scopes:
             if entry["name"].lower() == str(name).lower():
@@ -2172,7 +2182,7 @@ class Runtime:
                 raise CodedValueError("scope_exists", "there is a scope called %s already" % name)
             key = make_scope_key()
             entry = {"name": name, "key": key, "address": scope_address(key), "made_here": True}
-            self._save_scopes(self.scopes + [entry])
+            self._keep_scopes(self.scopes + [entry], "scope %s was not made" % name)
         return self._scope_view(entry)
 
     def scope_card(self, name, card_name=None, valid_for=None, via=None):
@@ -2221,7 +2231,7 @@ class Runtime:
         with self.lock:
             held, keep = self._scope_add_plan(name, key=key, address=address)
             if keep is not None:
-                self._save_scopes(keep)
+                self._keep_scopes(keep, "scope %s was not kept" % name)
         return self._scope_view(held)
 
     def _scope_add_plan(self, name, key=None, address=None):
@@ -2272,7 +2282,7 @@ class Runtime:
             if len(held) > self.SCOPE_REMOVED_KEEP:
                 dropped = held[: len(held) - self.SCOPE_REMOVED_KEEP]
                 aside = [item for item in aside if not any(item is old for old in dropped)]
-            self._save_scopes([s for s in self.scopes if s is not entry], aside)
+            self._keep_scopes([s for s in self.scopes if s is not entry], "scope %s is still held" % entry["name"], aside)
         return {"removed": entry["name"]}
 
     def scope_key(self, name):
