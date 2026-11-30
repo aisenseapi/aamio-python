@@ -13,6 +13,9 @@ for somebody using it.
   whichever engine heard the card. Many speakers and microphones lose the band above, and the card is then heard as
   unverified. A card in ultrasound has no band above it and is not played signed. Over MCP only the runtime's own
   signed card is played. Needs PyNaCl, which aamio needs already, to check the proof.
+- **`listen` records 40 seconds by default, up from 30:** a signed card and its proof take about 30 seconds, so a
+  listener that started more than a few seconds before them heard the card alone. `--seconds` (`seconds` over MCP)
+  still takes 5 to 40.
 
 ## 0.5.1 - 2026-11-27
 

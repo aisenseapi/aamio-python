@@ -446,8 +446,9 @@ TRUST = {
                  "whose key it is, and anyone can show a copy until the card ends. If you trust that key, "),
     "invalid_proof": ("A signature was seen with the card, and it does not fit it: the card may have been changed after it was signed. Take it as "
                       "unsigned: anyone who can put a code in front of the camera could have shown it. If you trust whoever showed it all the same, "),
-    "unverified": ("The card carries a public key and came without a signature: anyone who can put a code in front of the camera could have shown it. "
-                   "If you trust whoever showed it, "),
+    "unverified": ("The card carries a public key, and no signature was seen with it, so anyone who can put a code in front of the camera could have "
+                   "shown it. A signed card shows its signature beside it, and it is checked when both are in view, or both in the picture. If you "
+                   "trust whoever showed it, "),
 }
 
 

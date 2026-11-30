@@ -48,7 +48,7 @@ CONTRACT = 2
 TOOL = "aamio_addon_earshot_"
 EXIT_CODES = {"card": 0, "played": 0, "written": 0, "heard": 0, "nothing_heard": 3, "not_understood": 3, "expired": 3, "invalid": 2, "unreachable": 5}
 REPEAT_MAX = 3
-SECONDS_DEFAULT = 30
+SECONDS_DEFAULT = 40
 SECONDS_MIN = 5
 SECONDS_MAX = 40
 PAUSE = 1.0
@@ -483,7 +483,7 @@ def _with_proofs(sound, said):
 
 
 def _signature(text, proofs):
-    """What the proofs heard say of the card: verified when one fits it, invalid_proof when none does, and unverified without one."""
+    """What the proofs heard say of the card: verified when one fits it, invalid_proof when none does, and unverified when none was heard."""
     if any(card.signature(text, proof) == "verified" for proof in proofs):
         return "verified"
     return "invalid_proof" if proofs else "unverified"
@@ -536,8 +536,10 @@ TRUST = {
                  "whose key it is, and anyone can play a copy until the card ends. If you trust that key, "),
     "invalid_proof": ("A signature was heard with the card, and it does not fit it: the card may have been changed after it was signed. Take it as "
                       "unsigned: anyone within earshot could have played it. If you trust whoever played it all the same, "),
-    "unverified": ("The card carries a public key and came without a signature, which a signed card plays after it in the band above its own: "
-                   "anyone within earshot could have played it. If you trust whoever played it, "),
+    "unverified": ("The card carries a public key, and no signature was heard after it, so anyone within earshot could have played it. A signed "
+                   "card plays its signature after it in the band above its own, about 30 seconds for both: a recording that ends sooner, or a "
+                   "speaker or microphone that loses that band, hears the card alone. Listen for 40 seconds from just before it starts to hear "
+                   "both. If you trust whoever played it, "),
 }
 
 

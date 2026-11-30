@@ -1019,7 +1019,7 @@ def test_what_a_proof_seen_says_of_the_card(tmp_path):
     assert read([SIGNED["card"], SIGNED["proof"]])["result"]["signature"] == "verified"
     assert read([SIGNED["proof"], SIGNED["card"]])["result"]["signature"] == "verified", "in either order"
     lone = read([SIGNED["card"]])["result"]
-    assert lone["signature"] == "unverified" and "signed_by" not in lone and "came without a signature" in lone["bind"]
+    assert lone["signature"] == "unverified" and "signed_by" not in lone and "no signature was seen with it" in lone["bind"]
     bad = read([SIGNED["card"], WRONG])["result"]
     assert bad["signature"] == "invalid_proof" and "does not fit it" in bad["bind"] and "does not fit it" in bad["note"]
     plain = read([CARD])["result"]

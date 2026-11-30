@@ -180,7 +180,7 @@ aamio addon earshot decode FILE [--mode MODE] [--engine ENGINE]
 `card` gives the text and touches neither the network nor the speaker.
 `broadcast` plays the card 1 to 3 times, or writes the sound to a new file with
 `--out`, and `broadcast-signed` does the same with a signed card and its proof.
-`listen` records 30 seconds by default, 5 to 40, and `decode` reads a
+`listen` records 40 seconds by default, 5 to 40, and `decode` reads a
 WAV file: uncompressed 16-bit PCM at 44.1 or 48 kHz, at most 40 seconds and 8
 MiB. The mode is audible by default; high and ultrasound are experimental, and
 many speakers and microphones lose them. On 8 November a Windows laptop's own
