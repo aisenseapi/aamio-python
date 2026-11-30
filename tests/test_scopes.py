@@ -691,3 +691,25 @@ def test_a_scope_that_cannot_be_written_down_is_not_made_kept_or_removed_and_the
     assert open(os.path.join(home, "scopes.json"), "rb").read() == before, "and the file is as it was"
     runtime._save_json = real
     assert restarted(home).scope_list() == [made], "a new process sees the same"
+
+
+def test_what_to_do_after_a_scope_that_cannot_be_written_follows_what_failed(home):
+    # A review of 30 November 2026: the answer said to free the disk also when the home could not be written for want
+    # of access, the very case the release check found (PermissionError). The words follow the errno, as in aamio-php
+    # and the Node runtime, and the file stays as it was whatever failed.
+    runtime = build(home)
+    runtime.scope_new("team")
+    before = open(os.path.join(home, "scopes.json"), "rb").read()
+    for number, name, advice in ((28, "ENOSPC", "Free the disk, then do it again."),
+                                 (13, "EACCES", "Give this user write access to %s, then do it again." % home),
+                                 (1, "EPERM", "Give this user write access to %s, then do it again." % home),
+                                 (5, "EIO", "Check that %s can be written, then do it again." % home)):
+        def failing(file, value, private=False, number=number):
+            raise OSError(number, os.strerror(number))
+
+        runtime._save_json = failing
+        with pytest.raises(RuntimeError) as refused:
+            runtime.scope_new("second")
+        assert getattr(refused.value, "error_code", None) == "not_saved"
+        assert str(refused.value) == "scopes.json could not be written (%s), so scope second was not made. %s" % (name, advice)
+    assert open(os.path.join(home, "scopes.json"), "rb").read() == before

@@ -9,6 +9,8 @@ not what moved in the source.
 - `scope new`, `scope add` and `scope remove` that cannot write `scopes.json` answer `not_saved`, and say that the scope
   was not made, was not kept or is still held, as aamio-php and the Node runtime do. Until now the answer was the
   system's own error, such as `PermissionError`, on the command line and over MCP. Nothing was kept or lost either way.
+  The answer also says what to do, by what failed: free the disk when it is full, give this user write access to the
+  home when access was refused, and otherwise check that the home can be written.
 
 ## 0.7.5 - 2026-11-30
 

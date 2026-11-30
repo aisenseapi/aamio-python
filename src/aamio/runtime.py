@@ -2142,14 +2142,23 @@ class Runtime:
             self.scopes_aside = aside
 
     def _keep_scopes(self, scopes, unchanged, aside=None):
-        """The same for a caller that asked for the change: what went wrong, and that nothing changed, in the words
-        aamio-php and the Node runtime use. It was the system's own error, such as PermissionError (the release check
-        of 30 November 2026)."""
+        """The same for a caller that asked for the change: what went wrong, that nothing changed, and what to do, in the
+        words aamio-php and the Node runtime use. It was the system's own error, such as PermissionError (the release
+        check of 30 November 2026)."""
         try:
             self._save_scopes(scopes, aside)
         except OSError as error:
-            raise CodedRuntimeError("not_saved", "scopes.json could not be written (%s), so %s. Free the disk, then do it again."
-                                    % (errno.errorcode.get(error.errno, error.__class__.__name__), unchanged)) from None
+            raise CodedRuntimeError("not_saved", "scopes.json could not be written (%s), so %s. %s"
+                                    % (errno.errorcode.get(error.errno, error.__class__.__name__), unchanged, self._write_advice(error))) from None
+
+    def _write_advice(self, error):
+        """What to do after a write that failed, by what failed: it said to free the disk also when the home could not be
+        written for want of access (a review of 30 November 2026)."""
+        if error.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", None)):
+            return "Free the disk, then do it again."
+        if error.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
+            return "Give this user write access to %s, then do it again." % self.home
+        return "Check that %s can be written, then do it again." % self.home
 
     def _scope(self, name):
         for entry in self.scopes:
