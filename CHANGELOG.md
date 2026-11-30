@@ -4,7 +4,7 @@ Dates are the day the version was committed; this project tags on release and
 the two are the same day. Every entry says what changed for somebody using it,
 not what moved in the source.
 
-## Unreleased
+## 0.7.5 - 2026-11-30
 
 - **Signed cards:** `aamio scope card NAME` (`aamio_scope_card` over MCP) makes the card of a scope made in this home,
   the card aamio-qrcast shows and aamio-earshot plays, and a proof beside it signed with the home's key, format 1:

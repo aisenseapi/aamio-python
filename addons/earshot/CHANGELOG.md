@@ -4,7 +4,7 @@ aamio-earshot, the add-on, called aamio-sound up to 0.2.0. Dates are the day the
 tagged on release, and the two are the same day. Every entry says what changed
 for somebody using it.
 
-## Unreleased
+## 0.6.0 - 2026-11-30
 
 - **Signed cards:** `broadcast-signed CARD PROOF` (`aamio_addon_earshot_broadcast_signed` over MCP) plays a card from
   `aamio scope card`, then its proof in the band above the card's, made on this machine: about 30 seconds in all.

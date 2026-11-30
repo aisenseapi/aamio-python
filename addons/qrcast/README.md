@@ -90,11 +90,11 @@ nothing itself.
 
 ## Signed cards
 
-In the source and not yet in a package. A card can come signed: `aamio scope
-card NAME` in the core makes the card of a scope made in that home, and a proof
-beside it signed with the home's key. Everything on the card is the home's own:
-the scope's write address, its public key, an end, and where this machine is
-reached on each medium you name.
+From 0.4.0 a card can come signed: `aamio scope card NAME` in the core makes
+the card of a scope made in that home, and a proof beside it signed with the
+home's key. Everything on the card is the home's own: the scope's write
+address, its public key, an end, and where this machine is reached on each
+medium you name.
 
 ```text
 aamio scope card stue --name stue-tv --via lan
