@@ -22,7 +22,7 @@ dependencies = ["aamio>=0.7.4,<0.8"]
 keywords = ["aamio", "agents", "ollama", "llm", "local", "offline"]
 
 [project.urls]
-Homepage = "https://aamio.at/docs/addons"
+Homepage = "https://aamio.at"
 Source = "https://github.com/aisenseapi/aamio-python/tree/main/programs/ollama"
 Issues = "https://github.com/aisenseapi/aamio-python/issues"
 
