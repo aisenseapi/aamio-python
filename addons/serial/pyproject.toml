@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+# A transport under contract 3: aamio over a serial port, through a modem that speaks four lines or straight to another
+# aamio over a line that carries bytes as they are. A distribution of its own: `pip install aamio-serial` brings it,
+# and `pip install aamio` alone does not. It lives in the aamio-python repository and is tested with the core, and the
+# core finds it through the entry point below.
+name = "aamio-serial"
+dynamic = ["version"]
+description = "aamio over a serial port: a transport under contract 3, through a modem that speaks four lines, as a LoRa, Zigbee or ESP-NOW radio, or straight to another aamio over a cable or a pair of radio modules."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "AI SENSE AS" }]
+# The core it is tested with, and pyserial for the port: also for a pyserial URL, as socket://, which the tests use.
+dependencies = ["aamio>=0.7.6", "pyserial>=3.5"]
+keywords = ["aamio", "agents", "transport", "serial", "modem", "radio", "lora"]
+
+[project.urls]
+Homepage = "https://aamio.at/docs/addons"
+Source = "https://github.com/aisenseapi/aamio-python/tree/main/addons/serial"
+Changelog = "https://github.com/aisenseapi/aamio-python/blob/main/addons/serial/CHANGELOG.md"
+Issues = "https://github.com/aisenseapi/aamio-python/issues"
+
+[project.entry-points."aamio.addons"]
+serial = "aamio_serial"
+
+[tool.setuptools.dynamic]
+version = { attr = "aamio_serial.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+aamio_serial = ["aamio-addon.json"]
