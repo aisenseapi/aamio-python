@@ -3,6 +3,7 @@
     aamio-ollama doctor --config partner.toml [--probe]
     aamio-ollama run --config partner.toml
     aamio-ollama ask --home ASKING_HOME PARTNER "question" [--id ID] [--wait 120] [--json]
+    aamio-ollama ask --poke KEY_OF_AN_OPEN_PARTNER "question" [--wait 120] [--json]
 """
 
 import argparse
@@ -75,6 +76,14 @@ def doctor(path, probe):
             finally:
                 rt.close()
 
+    if config.open:
+        ok("open: a key nobody listed may ask through the door, %d question(s) a day for one key and %d a day in all"
+           % (config.open_daily_per_key, config.open_daily_total))
+        info("the door asks %s of who writes there, and at most %s is done for a message that goes out: an answer to an address that requires more is not sent"
+             % (_bits(config.open_gate_bits), _bits(config.open_work_bits)))
+        info("pokes for this key are answered with the door's address" if config.poke else "poke is off: a key has to be given the door's address another way")
+        info("what the model says goes out signed by this home's key, to whoever asked: it reads no files and calls no tools, and it can be wrong")
+
     try:
         names = model.installed(config.ollama_port)
     except model.ModelError as failure:
@@ -113,6 +122,10 @@ def doctor(path, probe):
                 info("%d question(s) came under an id already used for another question, and were not answered" % summary["conflicts"])
             if summary["refused"]:
                 info("not answered since the queue was made: " + ", ".join("%s %d" % item for item in summary["refused"].items()))
+            today = summary["open"]
+            if config.open or today["asked"] or today["doors"]:
+                info("through the door today, %s in UTC: %d question(s) from %d key(s), %d told a quota was used up, %d greeting(s) tried; %d door(s) stand"
+                     % (today["day"], today["asked"], today["keys"], today["noticed"], today["greeted"], today["doors"]))
             for job in jobs.uncertain()[:10]:
                 info("%s %s for key %s...: %s" % (job["state"], job["request_id"][:8], job["peer"][:8], job["note"] or job["transport_outcome"] or ""))
         finally:
@@ -121,6 +134,10 @@ def doctor(path, probe):
         info("no queue yet: it is made at the first run")
 
     return 1 if problems else 0
+
+
+def _bits(bits):
+    return "%d bits of proof of work" % bits if bits else "no proof of work"
 
 
 def _check_local(config, ok, bad):
@@ -142,7 +159,10 @@ def _check_local(config, ok, bad):
 
 def _check_partners(rt, config, ok, bad):
     if not config.allowed_keys:
-        bad("allowed_keys is empty, so nobody may ask: add the keys of the partners that may")
+        if config.open:
+            ok("no key is listed: every question comes through the door")
+        else:
+            bad("allowed_keys is empty, so nobody may ask: add the keys of the partners that may, or set open = true for keys nobody listed")
         return
     worker = Worker(config)
     worker.rt = rt
@@ -196,8 +216,9 @@ def run(path):
     except Exception as failure:
         _stamp("could not start: %s" % failure)
         return 1
-    _stamp("aamio-ollama %s answers as %s with %s on 127.0.0.1:%d, for %d key(s). Ctrl+C stops."
-           % (__version__, worker.rt.keys.public, config.model, config.ollama_port, len(config.allowed_keys)))
+    _stamp("aamio-ollama %s answers as %s with %s on 127.0.0.1:%d, for %d key(s)%s. Ctrl+C stops."
+           % (__version__, worker.rt.keys.public, config.model, config.ollama_port, len(config.allowed_keys),
+              " and, through its door, for any key%s" % (", which finds it by poking %s" % worker.door.prefix if config.poke else "") if worker.door is not None else ""))
     try:
         worker.run(stop)
     except KeyboardInterrupt:
@@ -208,7 +229,29 @@ def run(path):
     return 0
 
 
+def ask_open(args):
+    """ask --poke: the question goes to an open partner from a key made for it, and no home is used."""
+    request_id = args.id or protocol.new_id()
+    try:
+        _stamp("poking %s to ask as %s" % (args.partner[:8], request_id))
+        reply = client.knock(args.partner, args.question, host=args.host, wait=args.wait, request_id=request_id, log=_stamp if args.verbose else None)
+    except client.KnockFailed as failure:
+        print(str(failure), file=sys.stderr)
+        return 2
+    if reply is None:
+        print("no answer within %d s. The partner may not be running, may not answer pokes, or may be busy: the same command asks again."
+              % args.wait, file=sys.stderr)
+        return 4
+    if args.json:
+        print(json.dumps(reply, ensure_ascii=False))
+    else:
+        print(reply["text"] if reply["kind"] == "answer" else "error %s: %s" % (reply["code"], reply["text"]))
+    return 0 if reply["kind"] == "answer" else 3
+
+
 def ask(args):
+    if args.poke:
+        return ask_open(args)
     try:
         rt = Runtime(home=args.home, host=args.host)
     except Exception as failure:
@@ -249,7 +292,7 @@ def main(argv=None):
     running = commands.add_parser("run", help="answer the partners' questions until stopped")
     running.add_argument("--config", required=True)
     asking = commands.add_parser("ask", help="ask a model partner one question and wait for its answer")
-    asking.add_argument("partner", help="the model partner's name in the asking home, or its key")
+    asking.add_argument("partner", help="the model partner's name in the asking home, or its key; with --poke, the key of an open partner")
     asking.add_argument("question")
     asking.add_argument("--home", help="the asking home (default: AAMIO_HOME, or aamio's own default)")
     asking.add_argument("--host", help="the aamio service (default: aamio.at)")
@@ -258,6 +301,8 @@ def main(argv=None):
     asking.add_argument("--every", type=int, default=45, help="seconds between asks under the same id (default 45)")
     asking.add_argument("--json", action="store_true", help="the whole answer as JSON")
     asking.add_argument("--verbose", action="store_true", help="say each ask")
+    asking.add_argument("--poke", action="store_true",
+                        help="ask an open partner from a key and an inbox made for this question: it is poked, and its greeting says where to ask. No home is used")
     args = parser.parse_args(argv)
     if args.command == "doctor":
         return doctor(args.config, args.probe)

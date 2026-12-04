@@ -74,3 +74,49 @@ def test_a_file_that_is_not_toml_or_not_there_is_said(tmp_path):
         load(str(path))
     with pytest.raises(ConfigError, match="could not be read"):
         load(str(tmp_path / "missing.toml"))
+
+
+# ------------------------------------------------------------------ the open mode
+
+from aamio_ollama.config import DEFAULT_GREETING
+
+
+def test_the_open_mode_is_off_until_it_is_asked_for_and_its_numbers_have_defaults(tmp_path):
+    config = parse({"home": str(tmp_path / "partner"), "model": "gemma3:1b"})
+    assert config.open is False and config.poke is False
+    assert (config.open_daily_per_key, config.open_daily_total, config.open_gate_bits, config.open_work_bits) == (30, 1000, 16, 16)
+    assert config.poke_greeting == DEFAULT_GREETING and "language model" in DEFAULT_GREETING and "reply_to" in DEFAULT_GREETING
+
+
+def test_an_open_partner_with_pokes_and_its_own_numbers_and_words(tmp_path):
+    config = parse({"home": str(tmp_path / "partner"), "model": "gemma3:1b", "allow_https": True, "open": True, "poke": True,
+                    "open_daily_per_key": 5, "open_daily_total": 200, "open_gate_bits": 18, "open_work_bits": 0, "poke_greeting": "  Hei. Dette er en språkmodell.  "})
+    assert config.open and config.poke and config.allowed_keys == ()
+    assert (config.open_daily_per_key, config.open_daily_total, config.open_gate_bits, config.open_work_bits) == (5, 200, 18, 0)
+    assert config.poke_greeting == "Hei. Dette er en språkmodell."
+
+
+def test_the_open_mode_does_not_change_how_partners_are_answered(tmp_path):
+    """open is what says that keys nobody listed are answered over the service. allow_https is the partners' own."""
+    config = parse({"home": str(tmp_path / "partner"), "model": "gemma3:1b", "open": True})
+    assert config.open is True and config.allow_https is False
+
+
+@pytest.mark.parametrize("values, problem", [
+    ({"allow_https": True, "poke": True}, "poke answers whoever pokes this partner, and they are keys nobody listed, so it needs open = true beside it"),
+    ({"open": "yes"}, "open is true or false"),
+    ({"poke": 1}, "poke is true or false"),
+    ({"open_daily_per_key": 0}, "open_daily_per_key is from 1 to 100000"),
+    ({"open_daily_total": 2.5}, "open_daily_total is a whole number"),
+    ({"open_daily_per_key": 50, "open_daily_total": 49}, "open_daily_per_key is at most open_daily_total"),
+    ({"open_gate_bits": 25}, "open_gate_bits is from 0 to 24"),
+    ({"open_work_bits": -1}, "open_work_bits is from 0 to 24"),
+    ({"open_work_bits": True}, "open_work_bits is a whole number"),
+    ({"poke_greeting": ""}, "poke_greeting is a text that is not empty"),
+    ({"poke_greeting": "x" * 1001}, "poke_greeting is at most 1000 bytes"),
+    ({"open_daily": 5}, "open_daily is not a setting this version knows"),
+])
+def test_each_setting_of_the_open_mode_is_checked_and_said(tmp_path, values, problem):
+    with pytest.raises(ConfigError) as caught:
+        parse(dict({"home": str(tmp_path / "partner"), "model": "gemma3:1b"}, **values))
+    assert any(problem in said for said in caught.value.problems), caught.value.problems

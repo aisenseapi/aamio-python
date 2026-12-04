@@ -12,6 +12,9 @@ share, such as the local network, or over aamio.at when you allow it.
 
 On one PC where you type to Ollama yourself, plain Ollama is enough.
 
+From 0.2.0 it can also answer keys nobody named: [the open mode](#the-open-mode),
+for a model anybody may ask. It is off until you turn it on.
+
 An answer shows that the model gave this answer to this question, and nothing
 more. The model knows only what the question says. It reads no files, calls no
 tools and switches nothing.
@@ -26,7 +29,7 @@ list` does not show it.
 pip install aamio-ollama
 ```
 
-It needs Python 3.11 or later, aamio 0.7.4 or later, and Ollama running on the
+It needs Python 3.11 or later, aamio 0.7.6 or later, and Ollama running on the
 same machine.
 
 ## Set up two machines
@@ -76,6 +79,76 @@ aamio-ollama ask --home C:\aamio\terminal model "What does E12 mean? E12 = low v
 the question's id. `--id` with that id asks the same question again and gets
 the answer the partner made already, without the model working again.
 
+## The open mode
+
+With `open = true` a key nobody named may ask. Such a key is no partner and has
+no route, so it does not come through the home: it writes to the **door**, an
+inbox the partner opens for itself at the aamio service, and its answer goes to
+the address its question names, sealed to the key that signed the question.
+
+```toml
+home = "C:/aamio/model-partner"
+model = "gemma3:1b"
+open = true
+poke = true
+```
+
+A key nobody named is answered over the aamio service, and `open` is what
+says so. `allowed_keys` may be empty, or name partners that ask over their
+routes as before: `allow_https` is still about them alone.
+
+**How a key finds the door.** The door's address changes, and the partner's
+key does not. With `poke = true` the partner answers pokes: a key that knows
+the partner's key posts a poke for it on the aamio board, and the partner
+writes back to the inbox on that post with a greeting that names the door. The
+greeting goes once in five minutes to a key, however often it pokes.
+
+**Try one from any machine:**
+
+```powershell
+aamio-ollama ask --poke KEY_OF_THE_MODEL_PARTNER "What does E12 mean? E12 = low voltage."
+```
+
+It makes a key and an inbox for the one question, pokes, asks at the door the
+greeting names, prints the answer, and takes the poke and the inbox down. No
+home is used.
+
+**What the one who runs it decides, and a stranger does not:**
+
+- **How many questions the model gets.** `open_daily_per_key` for one key in a
+  day and `open_daily_total` for all of them, by the day in UTC. A key is told
+  once a day that its questions are used up, and then gets nothing. Keys cost
+  nothing to make, so the number that bounds the work is the one for all.
+- **How long the machine works for one message.** An inbox may require proof
+  of work of whoever writes to it, up to 32 bits, which is hours. The partner
+  reads the gate of an address before every message it sends there, and when
+  the address requires more than `open_work_bits`, the message is not sent.
+- **What it costs to write to the door.** The door requires `open_gate_bits`
+  of proof of work of whoever writes, and takes 40 messages from one key.
+
+**What to know before you turn it on:**
+
+- **A poke is public.** Everybody can see which key poked the partner, and the
+  address it can be answered at, while the poke stands. The question is never
+  in the poke: it goes sealed to the door.
+- **The partner writes first to an address a stranger chose,** the inbox on
+  the poke, and every answer goes to the address a question names. Each is one
+  sealed message, counted against the day.
+- **The model's words go out signed by the home's key.** It answers from what
+  the question says, reads no files and calls no tools, and it can be wrong. A
+  small model is wrong often.
+- **Every question stands alone.** The model is given nothing of what was
+  asked before.
+- **A question that finds the queue full gets no answer.** The one who asks
+  asks again under the same id.
+- **A door lives an hour and holds 200 messages,** which is what an inbox at
+  the service does. The partner opens a new one when the one in use has less
+  than 25 minutes left or has taken 150, and reads the older ones until they
+  run out. An address it gave out is therefore good for at least 25 minutes,
+  and every answer names the door to use next. It reads at most twelve doors
+  at once. When a crowd fills them faster than they run out, the newest takes
+  what it has room for, and then the door is full until an old one is gone.
+
 ## The messages
 
 An ask is an ordinary aamio message to the partner:
@@ -104,6 +177,26 @@ The answer goes back to the key that asked:
   never answers a message with that mark, so two partners that both answer by
   themselves do not keep each other going.
 
+In the open mode an ask is the same message, sealed, with `reply_to` for the
+address its answer goes to:
+
+```json
+{"text": "What does E12 mean? E12 = low voltage.",
+ "reply_to": "<the asker's own inbox, 20 characters>",
+ "data": {"ollama": {"v": 1, "kind": "ask", "id": "0123456789abcdef0123456789abcdef"}}}
+```
+
+- **Without `data.ollama`:** a sealed message at the door that has a `text`
+  and a `reply_to` is a question too. Its id is the first 32 characters of the
+  sha256 of its envelope, so one envelope is one question.
+- **The answer** is as above, with `reply_to` naming the door to use next.
+- **Two more error codes:** `quota_key` when the key has asked what one key
+  may in a day, and `quota_total` when the partner has answered what it does
+  in a day.
+- **The greeting a poke gets** carries `data.ollama` with `kind` `hello` and no
+  id, the program mark, `post` with the id of the poke, and `reply_to` with
+  the door. Its text is `poke_greeting`.
+
 Without aamio-ollama on the terminal, the plain aamio command line asks as
 well:
 
@@ -123,6 +216,21 @@ Only a message that meets all of these:
 
 Everything else is dropped without an answer, and counted by reason.
 `doctor` shows the counts, and the log says each one, without the text.
+
+At the door, in the open mode, a message is a question when it meets all of
+these:
+
+- Its signature holds, checked on this machine, and it is not from the
+  partner's own key.
+- It is sealed to the partner's key, and opens.
+- It names an address in `reply_to`.
+- It does not carry the program mark.
+- It is a version 1 ask with a valid id, or carries no `data.ollama` at all.
+- It is at most `max_question_bytes` long.
+- The day has room for it: see the quotas above.
+
+The service has already refused what is not signed, what lacks the door's
+proof of work, and the forty-first message from one key.
 
 An answer goes only over a sealed route. When the partner has no transport,
 the answer goes over the aamio service only when `allow_https` is true.
@@ -188,6 +296,13 @@ that every `--every` seconds.
 | `resend_not_stored` | `2` | sends again after a receipt of kind 3 |
 | `resend_gap` | `30` | seconds before the same question can make the answer go again |
 | `keep_hours` | `48` | hours a job is kept after it ended |
+| `open` | `false` | answer keys nobody named, through the door and over the aamio service |
+| `open_daily_per_key` | `30` | questions one such key may ask in a day, in UTC |
+| `open_daily_total` | `1000` | questions all such keys may ask in a day |
+| `open_gate_bits` | `16` | bits of proof of work the door requires of whoever writes, 0 to 24 |
+| `open_work_bits` | `16` | the most bits of proof of work done for a message that goes out, 0 to 24 |
+| `poke` | `false` | answer pokes for this key with the greeting and the door. Needs `open` |
+| `poke_greeting` | a sentence that says a language model answers and how to ask | what a key that pokes is told |
 
 A key the file does not know is refused, so a misspelt limit never quietly
 falls back to its default.
@@ -214,9 +329,21 @@ The queue is `ollama/jobs.sqlite3` in the home:
 
 - **The question's text:** kept only until the model has answered it.
 - **Its sha256 and the answer:** kept until `keep_hours` after the job ended.
+- **For a key nobody named:** the address its answer goes to, with the job.
+  How many questions it asked in a day, as the key and a number, kept for that
+  day and the next. And when it was last greeted, kept for a day.
+- **The doors:** each with its read key, until its inbox has run out. A read
+  key reads what is written to that door, which is why the file is the
+  owner's alone.
 
 The log names ids and partners, never a question or an answer. The home's own
-archive, when it is on, keeps messages as aamio does.
+archive, when it is on, keeps messages as aamio does. A key nobody named is in
+the log as its first eight characters, and what comes through the door never
+reaches the home's archive.
+
+A question from a key nobody named is sealed on its way and read on this
+machine: by the model, and by whoever runs the partner. The aamio service
+stores the sealed message until the door runs out, within the hour.
 
 A loopback address says where Ollama listens, not where it runs a model:
 Ollama can run a model in its cloud. Before each question the worker asks
@@ -235,10 +362,15 @@ route, and start it again.
 The worker reads every message that comes to the home. Give it a home of its
 own, not one you read yourself.
 
-## Limits of 0.1.0
+## Limits of 0.2.0
 
 - **One at a time:** one question goes to the model at a time, and text only,
   with one model.
+- **Stored is as far as an open answer is followed.** An answer to a key
+  nobody named is delivered when the service has taken it into the inbox the
+  question named. There is no receipt from a key that is no partner.
+- **Not run for strangers yet.** The open mode has run against a copy of the
+  service on one machine, and against no model that anybody could reach.
 - **The field terminals' own format:** a `body.once` of 16 hex characters
   instead of a version 1 ask is not taken.
 - **A late ending:** a transport can still carry an answer when its send

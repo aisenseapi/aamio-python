@@ -210,3 +210,196 @@ def test_the_queue_is_readable_by_its_owner_alone(tmp_path, clock):
     path = tmp_path / "home" / "ollama" / "jobs.sqlite3"
     Jobs(str(path), clock).close()
     assert path.stat().st_mode & 0o777 == 0o600 and path.parent.stat().st_mode & 0o777 == 0o700
+
+
+# ------------------------------------------------------------------ the open mode
+
+REPLY = "abcdefghijklmnopqrst"
+V1 = """
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS jobs (
+    peer TEXT NOT NULL,
+    request_id TEXT NOT NULL,
+    question_sha TEXT NOT NULL,
+    envelope_sha TEXT NOT NULL,
+    via TEXT,
+    question TEXT,
+    answer TEXT,
+    kind TEXT CHECK (kind IS NULL OR kind IN ('answer', 'error')),
+    code TEXT,
+    state TEXT NOT NULL CHECK (state IN ('received', 'generating', 'ready', 'sending', 'submitted', 'delivered', 'uncertain', 'failed')),
+    asked INTEGER NOT NULL DEFAULT 1,
+    model_tries INTEGER NOT NULL DEFAULT 0,
+    send_tries INTEGER NOT NULL DEFAULT 0,
+    resends INTEGER NOT NULL DEFAULT 0,
+    send_ref TEXT,
+    transport_outcome TEXT,
+    ended TEXT,
+    note TEXT,
+    next_try_at INTEGER NOT NULL DEFAULT 0,
+    last_sent_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (peer, request_id)
+);
+CREATE INDEX IF NOT EXISTS jobs_by_state ON jobs (state, next_try_at);
+CREATE TABLE IF NOT EXISTS conflicts (peer TEXT NOT NULL, request_id TEXT NOT NULL, question_sha TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS refusals (reason TEXT PRIMARY KEY, count INTEGER NOT NULL, last_at INTEGER NOT NULL);
+"""
+
+
+def knock(peer=A, rid=RID, text="Hva er 2 + 2?", reply_to=REPLY, sha="ab" * 32):
+    """An ask from a key nobody listed, as it comes through the door."""
+    return protocol.Ask(peer, rid, sha, text, protocol.question_sha(text), "door", reply_to)
+
+
+def at_the_door(jobs, question, per_key=2, in_all=10, pending=16, per_peer=2):
+    return jobs.take(question, pending, per_peer, 30, quota=(per_key, in_all))
+
+
+def test_a_queue_made_by_the_first_version_is_brought_along_with_what_it_holds(tmp_path, clock):
+    """0.1.0 made the queue without the address an answer goes to. Its rows are partners' and stand as they were."""
+    path = str(tmp_path / "jobs.sqlite3")
+    with sqlite3.connect(path) as db:
+        db.executescript(V1)
+        db.execute("INSERT INTO meta (key, value) VALUES ('schema', '1')")
+        db.execute("INSERT INTO jobs (peer, request_id, question_sha, envelope_sha, via, answer, kind, state, created_at, updated_at) "
+                   "VALUES (?, ?, ?, ?, 'lan', 'Fire.', 'answer', 'delivered', 1, 1)", (A, RID, protocol.question_sha("Hva er 2 + 2?"), "ab" * 32))
+    queue = Jobs(path, clock)
+    try:
+        row = queue.db.execute("SELECT * FROM jobs").fetchone()
+        assert row["answer"] == "Fire." and row["state"] == "delivered" and row["reply_to"] is None
+        assert queue.db.execute("SELECT value FROM meta WHERE key='schema'").fetchone()[0] == "2"
+        # And it works as a queue of this version: the same question again sends the answer, and a door can be kept.
+        assert take(queue, ask())[0] == "resend"
+        queue.door_add(REPLY, "r" * 26, clock.now + 3600)
+        assert at_the_door(queue, knock(B, "1" * 32))[0] == "new"
+    finally:
+        queue.close()
+    # Opened once more, it is a queue of this version and nothing is added twice.
+    Jobs(path, clock).close()
+
+
+def test_a_question_from_a_key_nobody_listed_keeps_the_address_its_answer_goes_to(jobs):
+    outcome, job = at_the_door(jobs, knock())
+    assert outcome == "new" and job["via"] == "door" and job["reply_to"] == REPLY
+    assert take(jobs, ask(peer=B))[1]["reply_to"] is None
+
+
+def test_the_same_question_again_names_the_newest_address(jobs):
+    at_the_door(jobs, knock())
+    outcome, job = at_the_door(jobs, knock(reply_to="zyxwvutsrqponmlkjihg"))
+    assert outcome == "same" and job["reply_to"] == "zyxwvutsrqponmlkjihg"
+
+
+def test_one_key_gets_as_many_questions_in_a_day_as_was_set_and_the_next_is_not_taken(jobs, clock):
+    # Ten may wait at once here, so that it is the day's count that stops the third and not the queue.
+    assert [at_the_door(jobs, knock(rid="%032d" % n), per_peer=10)[0] for n in range(3)] == ["new", "new", "quota_key"]
+    assert jobs.db.execute("SELECT COUNT(*) FROM jobs").fetchone()[0] == 2
+    # A question it asked before is the same job, and costs nothing of the day.
+    assert at_the_door(jobs, knock(rid="%032d" % 0))[0] == "same"
+    # Another key has a day of its own.
+    assert at_the_door(jobs, knock(peer=B, rid="b" * 32))[0] == "new"
+    # And the next day in UTC the first key has one again.
+    clock.now += 86400
+    assert at_the_door(jobs, knock(rid="%032d" % 7), per_peer=10)[0] == "new"
+
+
+def test_all_keys_nobody_listed_get_as_many_questions_in_a_day_as_was_set(jobs):
+    peers = ["%s%s" % (letter, "x" * 42) for letter in "CDEF"]
+    assert [at_the_door(jobs, knock(peer=peer), per_key=5, in_all=3)[0] for peer in peers] == ["new", "new", "new", "quota_total"]
+    assert jobs.open_today()["asked"] == 3 and jobs.open_today()["keys"] == 3
+
+
+def test_a_question_that_found_the_queue_full_costs_nothing_of_the_day(jobs):
+    assert at_the_door(jobs, knock(rid="1" * 32), pending=1)[0] == "new"
+    assert at_the_door(jobs, knock(rid="2" * 32), pending=1)[0] == "full"
+    assert at_the_door(jobs, knock(peer=B, rid="3" * 32), per_peer=0)[0] == "peer_full"
+    assert jobs.open_today()["asked"] == 1
+
+
+def test_a_partner_s_questions_are_not_counted_against_the_day(jobs):
+    for n in range(4):
+        assert take(jobs, ask(rid="%032d" % n), per_peer=10)[0] == "new"
+    assert jobs.open_today()["asked"] == 0
+
+
+def test_a_key_is_told_once_a_day_that_a_quota_is_used_up_and_no_more_keys_than_was_set(jobs, clock):
+    assert jobs.notice_due(A, 2) is True
+    assert jobs.notice_due(A, 2) is False
+    assert jobs.notice_due(B, 2) is True
+    # Two were told, and that is as many as are told in a day here.
+    assert jobs.notice_due("C" * 43, 2) is False
+    assert jobs.open_today()["noticed"] == 2
+    clock.now += 86400
+    assert jobs.notice_due(A, 2) is True
+
+
+def test_the_words_that_say_a_quota_is_used_up_are_an_answer_ready_to_go_without_the_model(jobs):
+    job = jobs.tell(knock(), "quota_key")
+    assert job["state"] == "ready" and job["kind"] == "error" and job["code"] == "quota_key" and "tomorrow" in job["answer"]
+    assert job["reply_to"] == REPLY and job["via"] == "door" and job["question"] is None
+    assert jobs.claim_question() is None and jobs.claim_answer()["request_id"] == RID
+    # The question has its row now, and is not told twice.
+    assert jobs.tell(knock(), "quota_key") is None
+
+
+def test_a_key_that_poked_is_greeted_again_only_after_the_gap_and_tries_are_counted_by_the_day(jobs, clock):
+    assert jobs.greeting_due(A, 300, 10) is True
+    # Not greeted yet: the try went wrong, and it may be tried again.
+    assert jobs.greeting_due(A, 300, 10) is True
+    jobs.greeted(A)
+    assert jobs.greeting_due(A, 300, 10) is False
+    clock.now += 300
+    assert jobs.greeting_due(A, 300, 10) is True
+    assert jobs.open_today()["greeted"] == 3
+    # As many tries in a day as was set, for all keys together.
+    assert jobs.greeting_due(B, 300, 3) is False
+
+
+def test_the_doors_are_kept_with_how_far_each_is_read_and_how_many_messages_it_took(jobs, clock):
+    jobs.door_add("a" * 20, "r" * 26, clock.now + 3600)
+    clock.now += 10
+    jobs.door_add("b" * 20, "s" * 26, clock.now + 3600)
+    assert [(row["w"], row["read_key"], row["cursor"], row["taken"]) for row in jobs.doors()] == [("a" * 20, "r" * 26, 0, 0), ("b" * 20, "s" * 26, 0, 0)]
+    jobs.door_read("a" * 20, 5, 2)
+    jobs.door_read("a" * 20, 3, 1)
+    row = jobs.doors()[0]
+    assert (row["cursor"], row["taken"]) == (5, 3)
+    # A door that has run out is no door, and one the service no longer has is taken away.
+    clock.now += 3595
+    assert [row["w"] for row in jobs.doors()] == ["b" * 20]
+    jobs.door_gone("b" * 20)
+    assert jobs.doors() == []
+
+
+def test_a_value_is_kept_between_runs(jobs):
+    assert jobs.kept("poke_cursor") is None
+    jobs.kept("poke_cursor", 1207)
+    jobs.kept("poke_cursor", 1300)
+    assert jobs.kept("poke_cursor") == "1300"
+
+
+def test_what_the_open_mode_counts_is_pruned_when_it_is_of_no_more_use(jobs, clock):
+    at_the_door(jobs, knock())
+    jobs.greeting_due(A, 300, 10)
+    jobs.greeted(A)
+    jobs.door_add("a" * 20, "r" * 26, clock.now + 3600)
+    clock.now += 86401
+    jobs.prune(48 * 3600)
+    # Yesterday's counts are kept beside today's, and the door that ran out is gone with its read key.
+    assert jobs.db.execute("SELECT COUNT(*) FROM open_days").fetchone()[0] == 2
+    assert jobs.db.execute("SELECT COUNT(*) FROM doors").fetchone()[0] == 0
+    assert jobs.db.execute("SELECT COUNT(*) FROM greeted").fetchone()[0] == 0
+    clock.now += 2 * 86400
+    jobs.prune(48 * 3600)
+    assert jobs.db.execute("SELECT COUNT(*) FROM open_days").fetchone()[0] == 0
+
+
+def test_the_summary_says_what_keys_nobody_listed_asked_today_in_numbers(jobs, clock):
+    at_the_door(jobs, knock())
+    at_the_door(jobs, knock(peer=B, rid="b" * 32))
+    jobs.notice_due(A, 5)
+    jobs.door_add("a" * 20, "r" * 26, clock.now + 3600)
+    today = jobs.summary()["open"]
+    assert today == {"day": "2027-01-15", "asked": 2, "keys": 2, "noticed": 1, "greeted": 0, "doors": 1}

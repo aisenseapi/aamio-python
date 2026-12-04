@@ -11,6 +11,10 @@ from dataclasses import dataclass
 from aamio.crypto import is_key
 
 DEFAULT_SYSTEM = "Answer briefly and correctly, in the language of the question, from what the question says."
+# What a key that pokes this partner is told, in the open mode. It says what answers and how to ask, and nothing else.
+DEFAULT_GREETING = ("This is a small language model that answers over aamio. Write your question to the address in "
+                    "reply_to, sealed to the key that signed this message. It answers one question at a time, and "
+                    "remembers nothing between them.")
 
 
 @dataclass(frozen=True)
@@ -35,6 +39,16 @@ class Config:
     resend_not_stored: int = 2
     resend_gap: int = 30
     keep_hours: int = 48
+    # The open mode: keys nobody listed may ask, through an inbox of this partner's own, the door. Their answers go
+    # over the aamio service, which is what open says. allow_https is about partners, and stays theirs: a partner
+    # with no transport is answered over the service only when that says so.
+    open: bool = False
+    open_daily_per_key: int = 30
+    open_daily_total: int = 1000
+    open_gate_bits: int = 16
+    open_work_bits: int = 16
+    poke: bool = False
+    poke_greeting: str = DEFAULT_GREETING
 
     @property
     def jobs_path(self):
@@ -64,9 +78,16 @@ NUMBERS = {
     "resend_not_stored": (int, 0, 10),
     "resend_gap": (int, 0, 3600),
     "keep_hours": (int, 1, 8760),
+    "open_daily_per_key": (int, 1, 100000),
+    "open_daily_total": (int, 1, 10000000),
+    # Proof of work in bits: what the door asks of one who writes, and the most this partner does for one message it
+    # sends. 24 bits is some sixteen million tries, a quarter of a minute in Python on a desktop processor.
+    "open_gate_bits": (int, 0, 24),
+    "open_work_bits": (int, 0, 24),
 }
-TEXTS = ("home", "model", "host", "system")
-KNOWN = set(NUMBERS) | set(TEXTS) | {"allowed_keys", "allow_https", "keep_alive"}
+TEXTS = ("home", "model", "host", "system", "poke_greeting")
+SWITCHES = ("allow_https", "open", "poke")
+KNOWN = set(NUMBERS) | set(TEXTS) | set(SWITCHES) | {"allowed_keys", "keep_alive"}
 
 
 def load(path):
@@ -110,11 +131,12 @@ def parse(raw, path="the configuration"):
             problems.append("%s is from %s to %s" % (name, low, high))
         else:
             values[name] = kind(value)
-    if "allow_https" in raw:
-        if not isinstance(raw["allow_https"], bool):
-            problems.append("allow_https is true or false")
-        else:
-            values["allow_https"] = raw["allow_https"]
+    for name in SWITCHES:
+        if name in raw:
+            if not isinstance(raw[name], bool):
+                problems.append("%s is true or false" % name)
+            else:
+                values[name] = raw[name]
     if "keep_alive" in raw:
         value = raw["keep_alive"]
         # Ollama takes a duration such as "30m", or seconds, where -1 keeps the model loaded until Ollama stops.
@@ -134,6 +156,12 @@ def parse(raw, path="the configuration"):
     values["allowed_keys"] = tuple(key for key in keys if is_key(key))
     if values.get("max_pending_per_peer", Config.max_pending_per_peer) > values.get("max_pending", Config.max_pending):
         problems.append("max_pending_per_peer is at most max_pending")
+    if values.get("poke") and not values.get("open"):
+        problems.append("poke answers whoever pokes this partner, and they are keys nobody listed, so it needs open = true beside it")
+    if values.get("open_daily_per_key", Config.open_daily_per_key) > values.get("open_daily_total", Config.open_daily_total):
+        problems.append("open_daily_per_key is at most open_daily_total")
+    if len(values.get("poke_greeting", "").encode("utf-8", "replace")) > 1000:
+        problems.append("poke_greeting is at most 1000 bytes")
     if problems:
         raise ConfigError(path, problems)
     return Config(**values)

@@ -6,12 +6,18 @@ An answer is taken only from the partner's own key and only under this question'
 answer to an earlier question, is never taken for this one.
 """
 
+import json
 import time
 
-from aamio.crypto import is_key
+from aamio import gate as aamio_gate
+from aamio.client import AamioClient, make_read_key, write_address
+from aamio.crypto import Keys, board_delete_signing_input, board_signing_input, hash_prefix, is_envelope, is_key, thread_signing_input
 from aamio.errors import code_of
 
 from . import protocol
+
+KNOCK_TTL = 900        # seconds the inbox made for one question lives
+KNOCK_WORK = 16        # bits of proof of work it asks of who writes to it: what an open partner does by default
 
 
 def ask(rt, partner, question, request_id=None, wait=120, every=45, log=None, clock=time.monotonic):
@@ -52,3 +58,106 @@ def ask(rt, partner, question, request_id=None, wait=120, every=45, log=None, cl
                 reply.update(asked=len(asked), asked_as=asked, other_messages=others)
                 return reply
             others += 1
+
+
+class KnockFailed(ValueError):
+    """The question could not be asked: what stopped it, in words for whoever typed the command."""
+
+
+def knock(partner_key, question, host=None, board=None, wait=120, request_id=None, log=None, clock=time.monotonic, client=None):
+    """Ask an open partner as a key it has never seen, and give its answer as ask() does, or None after wait seconds.
+
+    A key and an inbox are made for this one question and taken down after it. The partner is poked on the board, its
+    greeting names the address of its door, the question goes there sealed, and the answer comes to the inbox. Nothing
+    of a home is used or changed. What is public: that this key poked that partner, while the poke stands. The
+    question and the answer are sealed.
+    """
+    log = log or (lambda line: None)
+    if not is_key(str(partner_key)):
+        raise KnockFailed("with --poke the partner is named by its key, 43 characters as aamio whoami shows one")
+    request_id = request_id or protocol.new_id()
+    if not protocol.ID.fullmatch(request_id):
+        raise KnockFailed("an id is 32 lowercase hex characters")
+    client = client or AamioClient(host, board=board)
+    keys = Keys.generate()
+    read_key = make_read_key()
+    inbox = write_address(read_key)
+    deadline = clock() + wait
+    status, opened = client.call("PUT", "/" + inbox, {"ttl": KNOCK_TTL, "allow": ["*"], "gate": {"require": {"pow": {"bits": KNOCK_WORK}, "per_key": 20}}},
+                                 {"X-Read": read_key})
+    if status != 201:
+        raise KnockFailed("an inbox for the answer could not be opened at %s (%s)" % (client.host, status))
+    post_id = None
+    cursor = 0
+
+    def read(wanted):
+        """The first message from the partner that opens here and that wanted takes, or None when the wait is over."""
+        nonlocal cursor
+        while clock() < deadline:
+            began = clock()
+            status, data = client.read(inbox, read_key, after=cursor, wait=max(1, min(10, int(deadline - clock()))))
+            if status in (404, 410):
+                raise KnockFailed("the inbox for the answer is gone (%s)" % status)
+            for message in (data.get("messages") or []) if status == 200 and isinstance(data, dict) else []:
+                cursor = max(cursor, int(message.get("seq") or 0))
+                if message.get("verified") is not True or message.get("from") != partner_key or not is_envelope(message.get("body") or ""):
+                    continue
+                try:
+                    body = json.loads(keys.open(partner_key, message["body"]).decode("utf-8"))
+                except Exception:
+                    continue
+                if isinstance(body, dict) and wanted(body):
+                    return message, body
+            # The service holds the call until something comes. One that came back at once with nothing, or with no
+            # answer at all, is not made again without a pause.
+            if clock() - began < 1:
+                time.sleep(min(0.5 if status == 200 else 2, max(0, deadline - clock())))
+        return None, None
+
+    def kind_of(body):
+        spec = (body.get("data") or {}).get("ollama") if isinstance(body.get("data"), dict) else None
+        return spec if isinstance(spec, dict) and spec.get("v") == protocol.VERSION else {}
+
+    try:
+        status, described = client.board_descriptor()
+        post = {"kind": "need", "title": "Poke", "text": "A question for the model you answer with. Please say where to ask.",
+                "tags": ["poke." + hash_prefix(partner_key)], "w": inbox, "ttl": 600}
+        body = json.dumps(post, separators=(",", ":"))
+        bits = aamio_gate.board_advised_bits(described) if status == 200 else 0
+        status, posted = client.board_post(body, keys.public, keys.sign(board_signing_input(keys.public, body)), aamio_gate.solve_board(keys.public, body, bits) if bits else None)
+        if status not in (200, 201) or not isinstance(posted, dict) or not posted.get("id"):
+            raise KnockFailed("the poke could not be posted on %s (%s)" % (client.board, status))
+        post_id = posted["id"]
+        log("poked %s as %s, a key made for this question" % (hash_prefix(partner_key), keys.public))
+        _, greeting = read(lambda body: kind_of(body).get("kind") == protocol.HELLO and isinstance(body.get("reply_to"), str) and protocol.ADDRESS.fullmatch(body["reply_to"]))
+        if greeting is None:
+            return None
+        door = greeting["reply_to"]
+        log("greeted: %s" % str(greeting.get("text") or "")[:200])
+        envelope = keys.seal(partner_key, json.dumps({"text": question, "reply_to": inbox, "data": protocol.ask_data(request_id)}, ensure_ascii=False,
+                                                     separators=(",", ":")).encode("utf-8"))
+        status, gate, left = client.gate_timed(door)
+        plan = aamio_gate.plan(gate if status == 200 and isinstance(gate, dict) else {}, door, client.host, left)
+        work = None
+        if plan.get("bits"):
+            work = aamio_gate.solve(door, keys.public, envelope, plan["bits"], deadline=time.monotonic() + max(1, deadline - clock()))
+            if work is None:
+                raise KnockFailed("the door asks for %d bits of proof of work, which was not found in the time left" % plan["bits"])
+        status, said = client.post(door, envelope, keys.public, keys.sign(thread_signing_input(door, envelope)), "application/json", work)
+        if status != 201:
+            raise KnockFailed("the question was not taken at the door (%s): %s" % (status, (said or {}).get("error") if isinstance(said, dict) else said))
+        log("asked at the door %s as %s" % (door, request_id))
+        message, answer = read(lambda body: kind_of(body).get("id") == request_id and kind_of(body).get("kind") in ("answer", "error"))
+        if answer is None:
+            return None
+        spec = kind_of(answer)
+        return {"id": request_id, "kind": spec["kind"], "code": spec.get("code"), "text": answer.get("text"), "re": answer.get("re"),
+                "sha256": message.get("sha256"), "via": "door", "asked": 1, "asked_as": [], "other_messages": 0}
+    except aamio_gate.GateStop as stop:
+        raise KnockFailed("the door's gate cannot be met: %s" % stop) from None
+    finally:
+        # The poke and the inbox were for this question alone.
+        if post_id is not None:
+            gone = json.dumps({"at": int(time.time())})
+            client.board_withdraw(post_id, gone, keys.sign(board_delete_signing_input(post_id, gone)))
+        client.delete(inbox, read_key)

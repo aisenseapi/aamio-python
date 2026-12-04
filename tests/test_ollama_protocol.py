@@ -112,3 +112,95 @@ def test_a_text_is_fitted_to_its_room_as_json_counts_it_and_stays_whole(text, ro
 def test_a_line_break_counts_two_bytes_as_json_writes_it():
     assert protocol.json_size("a\nb") == 4 and len("a\nb".encode("utf-8")) == 3
     assert protocol.fit("x" * 10, 2) == ("", True), "no room even for the mark"
+
+
+# ------------------------------------------------------------------ the open mode: an ask through the door
+
+import hashlib
+
+ME = Keys(bytes(range(64, 96)))
+ASKER = Keys(bytes(range(96, 128)))
+REPLY = "abcdefghijklmnopqrst"
+QUESTION = "Hva betyr E12? E12 = lav spenning."
+
+
+def at_the_door(inside, sender=ASKER, to=ME, **changes):
+    """One message as AamioClient.read hands it over: sealed to this partner, its signature found to hold. changes are
+    fields of the message itself, as a body that is no envelope."""
+    envelope = sender.seal(to.public, inside if isinstance(inside, bytes) else json.dumps(inside).encode("utf-8"))
+    message = {"seq": 1, "from": sender.public, "verified": True, "sha256": hashlib.sha256(envelope.encode("utf-8")).hexdigest(), "body": envelope}
+    message.update(changes)
+    return message
+
+
+def opened(message):
+    return protocol.parse_open(message, ME.open, ME.public, 4096)
+
+
+def test_a_sealed_ask_from_a_key_nobody_listed_is_taken_with_the_address_its_answer_goes_to():
+    message = at_the_door({"text": QUESTION, "reply_to": REPLY, "data": protocol.ask_data(RID)})
+    ask, why = opened(message)
+    assert why is None
+    assert ask == protocol.Ask(ASKER.public, RID, message["sha256"], QUESTION, protocol.question_sha(QUESTION), "door", REPLY)
+
+
+def test_a_sealed_message_with_a_text_and_no_id_is_a_question_under_the_start_of_its_envelope_s_hash():
+    message = at_the_door({"text": QUESTION, "reply_to": REPLY, "re": "cd" * 32})
+    ask, why = opened(message)
+    assert why is None and ask.request_id == message["sha256"][:32] and protocol.ID.fullmatch(ask.request_id) and ask.reply_to == REPLY
+    # The same envelope again is the same question, and another envelope with the same words is another.
+    assert opened(dict(message))[0].request_id == ask.request_id
+    assert opened(at_the_door({"text": QUESTION, "reply_to": REPLY}))[0].request_id != ask.request_id
+
+
+GOOD = {"text": QUESTION, "reply_to": REPLY, "data": protocol.ask_data(RID)}
+
+
+@pytest.mark.parametrize("message, why", [
+    ("not a message", "not_a_message"),
+    (at_the_door(GOOD, verified=False), "not_verified"),
+    (at_the_door(GOOD, **{"from": None}), "not_verified"),
+    (at_the_door(GOOD, **{"from": "not a key"}), "not_verified"),
+    (at_the_door(GOOD, sender=ME), "own_key"),
+    (at_the_door(GOOD, sha256=None), "bad_hash"),
+    (at_the_door(GOOD, body=json.dumps(GOOD)), "not_sealed"),
+    (at_the_door(GOOD, body=None), "not_sealed"),
+    (at_the_door(GOOD, to=Keys(bytes(range(128, 160)))), "not_opened"),
+    (at_the_door(b"no JSON in here"), "not_opened"),
+    (at_the_door(["a", "list"]), "not_an_ask"),
+    (at_the_door(dict(GOOD, auto="replied")), "automatic"),
+    (at_the_door(dict(GOOD, data=dict(protocol.ask_data(RID), auto="generated"))), "automatic"),
+    (at_the_door({"text": QUESTION, "data": protocol.ask_data(RID)}), "no_reply_to"),
+    (at_the_door(dict(GOOD, reply_to="https://example.test/inbox")), "no_reply_to"),
+    (at_the_door(dict(GOOD, reply_to=REPLY[:19])), "no_reply_to"),
+    (at_the_door(dict(GOOD, reply_to=REPLY.upper())), "no_reply_to"),
+    (at_the_door(dict(GOOD, reply_to=["a"])), "no_reply_to"),
+    (at_the_door(dict(GOOD, data={"ollama": "ask"})), "not_an_ask"),
+    (at_the_door(dict(GOOD, data={"ollama": {"v": 2, "kind": "ask", "id": RID}})), "unknown_version"),
+    (at_the_door(dict(GOOD, data={"ollama": {"v": True, "kind": "ask", "id": RID}})), "unknown_version"),
+    (at_the_door(dict(GOOD, data={"ollama": {"v": 1, "kind": "answer", "id": RID}})), "not_an_ask"),
+    (at_the_door(dict(GOOD, data={"ollama": {"v": 1, "kind": "hello"}})), "not_an_ask"),
+    (at_the_door(dict(GOOD, data={"ollama": {"v": 1, "kind": "ask", "id": RID.upper()}})), "bad_id"),
+    (at_the_door(dict(GOOD, data={"ollama": {"v": 1, "kind": "ask"}})), "bad_id"),
+    (at_the_door(dict(GOOD, text="  ")), "empty"),
+    (at_the_door(dict(GOOD, text=7)), "empty"),
+    (at_the_door(dict(GOOD, text="x" * 4097)), "too_large"),
+])
+def test_what_comes_to_the_door_and_is_no_question_is_said_with_why(message, why):
+    assert opened(message) == (None, why)
+
+
+def test_a_message_the_seal_does_not_open_never_reaches_the_opener_s_caller_as_an_error():
+    def breaks(sender, envelope):
+        raise RuntimeError("the key store is gone")
+
+    assert protocol.parse_open(at_the_door(GOOD), breaks, ME.public, 4096) == (None, "not_opened")
+
+
+def test_the_greeting_a_poke_gets_is_marked_as_sent_by_a_program_and_is_an_answer_to_no_ask():
+    data = protocol.hello_data()
+    assert data == {"auto": "replied", "ollama": {"v": 1, "kind": "hello"}}
+    assert protocol.is_automatic({"text": "Hello.", "data": data})
+    # The one who asks does not take it for the answer to a question.
+    greeting = {"from_key": ASKER.public, "verified": True, "body": {"text": "Hello.", "data": data}, "sha256": SHA}
+    assert protocol.parse_reply(greeting, ASKER.public, RID) is None

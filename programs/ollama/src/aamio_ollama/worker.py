@@ -6,16 +6,23 @@ waits in the runtime until the next read, and receipts go on as before. The mode
 
 The home is the worker's own. It holds it for as long as it runs, and reads every message that comes to it: what is
 not a question it may answer is counted and dropped, never answered.
+
+In the open mode there is a second way in, the door (door.py), for keys nobody listed. What comes there never passes
+through the home: it is checked here, counted against the day's quotas, put in the same queue, and answered from here to
+the address the question named. A partner's question and answer go as before.
 """
 
 import json
 import time
 
 from aamio import transports
+from aamio.client import AamioClient
+from aamio.crypto import is_key
 from aamio.errors import code_of
 from aamio.runtime import Runtime, SendFailed
 
 from . import model, protocol
+from .door import Door
 from .jobs import Jobs
 
 FOLLOW_EVERY = 5          # seconds between looks at the outbox for answers a transport still carries
@@ -27,6 +34,7 @@ FAILED_TURN_PAUSE = 5     # seconds after a turn that failed in a way nothing he
 # What a body takes beside the answer's text, measured with the longest values re and seen can have; and a little more.
 ROOM_MARGIN = 32
 ENDINGS = ("not_stored", "session_unknown", "session_unknown_other")
+GREET_GAP = 300           # seconds before a key that poked is greeted again: the address it got is good for longer
 
 TAKEN = {
     "new": "queued for the model",
@@ -36,6 +44,8 @@ TAKEN = {
     "conflict": "the same id with another question: the first question stands, this one is counted and not answered",
     "full": "the queue is full; not taken, and the asker can ask again",
     "peer_full": "this partner has as many questions waiting as it may; not taken, and it can ask again",
+    "quota_key": "this key has asked as many as one key may in a day; not taken",
+    "quota_total": "as many as this partner answers in a day have been asked; not taken",
 }
 
 
@@ -63,10 +73,12 @@ def ended_of(sent):
 
 
 class Worker:
-    def __init__(self, config, runtime_factory=None, chat=None, clock=time.time, log=None):
+    def __init__(self, config, runtime_factory=None, chat=None, clock=time.time, log=None, door_factory=None):
         self.config = config
         self.allowed = frozenset(config.allowed_keys)
         self.runtime_factory = runtime_factory or self._runtime
+        self.door_factory = door_factory or self._door
+        self.door = None
         self.chat = chat or model.chat
         self.clock = clock
         self.log = log or (lambda line: None)
@@ -80,6 +92,10 @@ class Worker:
 
     def _runtime(self):
         return Runtime(home=self.config.home, host=self.config.host, log=self._aamio_said)
+
+    def _door(self, rt):
+        """The door of the open mode. It reads with clients of its own, one for each call it holds at the service."""
+        return Door(self.config, rt.keys, self.jobs, lambda: AamioClient(rt.client.host, board=rt.client.board), clock=self.clock, log=self.log)
 
     def _aamio_said(self, line):
         """What the runtime says, once a minute at most for the same words: without its inbox it says so every 2 s."""
@@ -99,6 +115,8 @@ class Worker:
             self.rt = self.runtime_factory()
             self.rt.work_budget = self.config.send_wait
             self.rt.start(require_inbox=False)
+            if self.config.open:
+                self.door = self.door_factory(self.rt).open()
         except BaseException:
             self.close()
             raise
@@ -109,6 +127,8 @@ class Worker:
 
     def close(self):
         try:
+            if self.door is not None:
+                self.door.close()
             if self.rt is not None:
                 self.rt.close()
         finally:
@@ -116,6 +136,7 @@ class Worker:
                 self.jobs.close()
             self.rt = None
             self.jobs = None
+            self.door = None
 
     def __enter__(self):
         return self.open()
@@ -138,6 +159,7 @@ class Worker:
     def step(self, wait=2):
         """One turn: what came is taken, then one answer goes or the model answers one question. True when it worked."""
         self.intake(0 if self.jobs.has_work() else wait)
+        self.knocks()
         self.follow_up()
         did = self.deliver_next() or self.answer_next()
         self.prune()
@@ -166,6 +188,96 @@ class Worker:
                 continue
             outcome, _ = self.jobs.take(ask, self.config.max_pending, self.config.max_pending_per_peer, self.config.resend_gap)
             self.log("question %s from %s over %s: %s" % (ask.request_id[:8], who, ask.via, TAKEN[outcome]))
+
+    # ------------------------------------------------------------------ what comes through the door
+
+    def knocks(self):
+        """The open mode's way in: what keys nobody listed wrote to the door, and who poked."""
+        if self.door is None:
+            return
+        self.door.tend()
+        events = self.door.events()
+        for index, event in enumerate(events):
+            try:
+                if event[0] == "message":
+                    self.knock(event[1], event[2])
+                elif event[0] == "poke":
+                    self.greet(event[1])
+                elif event[0] == "gone":
+                    self.jobs.door_gone(event[1])
+                    self.log("the door %s is closed: %s" % (event[1], event[2]))
+            except BaseException:
+                # The door hands a message over once, and how far it is read is kept only when the message is taken.
+                # A turn that fails here, as when the queue cannot be written, would leave this message and the ones
+                # behind it unread until the next start. They go back to be taken at the next turn.
+                for left in events[index:]:
+                    self.door.heard.put(left)
+                raise
+
+    def knock(self, door, message):
+        """One message that came to a door: a question for the model when it is one and the day has room for it."""
+        config = self.config
+        ask, why = protocol.parse_open(message, self.rt.keys.open, self.rt.keys.public, config.max_question_bytes)
+        try:
+            seq = int(message.get("seq") or 0)
+        except (AttributeError, TypeError, ValueError):
+            seq = 0
+        # Read so far, and one more of the messages the door holds: said before anything else, so a stop from here on
+        # does not hand the same message to the next start.
+        self.jobs.door_read(door, seq, 1)
+        who = self._who(message.get("from") if isinstance(message, dict) else None)
+        if ask is None:
+            self.jobs.refused("door_" + why)
+            self.log("not answered: a message from %s at the door (%s)" % (who, why))
+            return
+        outcome, _ = self.jobs.take(ask, config.max_pending, config.max_pending_per_peer, config.resend_gap,
+                                    quota=(config.open_daily_per_key, config.open_daily_total))
+        told = ""
+        if outcome in ("quota_key", "quota_total"):
+            self.jobs.refused("door_" + outcome)
+            # Said once a day to each key, and no more often in all than questions are answered, so that neither one
+            # key nor a crowd of new ones makes this partner write without end.
+            if self.jobs.notice_due(ask.peer, config.open_daily_total) and self.jobs.tell(ask, outcome) is not None:
+                told = ", and it is told so"
+        self.log("question %s from %s at the door: %s%s" % (ask.request_id[:8], who, TAKEN[outcome], told))
+
+    def greet(self, post):
+        """A post on the board for this partner's prefix: whoever posted it gets the greeting and the door's address,
+        at the inbox on the post, sealed to the key on the post."""
+        config = self.config
+        if not isinstance(post, dict):
+            return
+        try:
+            seq = int(post.get("seq") or 0)
+        except (TypeError, ValueError):
+            seq = 0
+        if seq > 0:
+            self.jobs.kept("poke_cursor", seq)
+        key, w = post.get("key"), post.get("w")
+        tags = post.get("tags") if isinstance(post.get("tags"), list) else []
+        # The board lists a tag under the prefix with the prefix's own, and only the exact tag is a poke for this key.
+        if not is_key(key) or not isinstance(w, str) or not protocol.ADDRESS.fullmatch(w) or "poke." + self.door.prefix not in tags:
+            self.jobs.refused("poke_not_one")
+            return
+        if key == self.rt.keys.public:
+            return
+        who = self._who(key)
+        address = self.door.tend()
+        if address is None:
+            self.jobs.refused("poke_no_door")
+            self.log("%s poked, and there is no door to tell it of" % who)
+            return
+        if not self.jobs.greeting_due(key, GREET_GAP, config.open_daily_total):
+            self.jobs.refused("poke_greeted")
+            return
+        body = {"from": self.rt.keys.hash[:8], "post": post.get("id"), "reply_to": address, "text": config.poke_greeting, "data": protocol.hello_data()}
+        outcome, detail = self.door.send(w, key, body)
+        if outcome == "stored":
+            self.jobs.greeted(key)
+            self.log("%s poked, and was told where the door is" % who)
+        else:
+            self.jobs.refused("poke_" + outcome)
+            self.log("%s poked, and was not told where the door is (%s: %s)" % (who, outcome, detail))
 
     def route(self, peer):
         """Whether an answer may go to peer, and the most content its route takes: (problem or None, max_content or None).
@@ -232,6 +344,8 @@ class Worker:
         if job is None:
             return False
         rid, who = job["request_id"][:8], self._who(job["peer"])
+        if job["via"] == "door":
+            return self.deliver_open(job, rid, who)
         problem, max_content = ("not_allowed", None) if job["peer"] not in self.allowed else self.route(job["peer"])
         data = protocol.reply_data(job["request_id"], job["kind"] or "answer", job["code"])
         room = self._room(data, max_content)
@@ -266,6 +380,36 @@ class Worker:
         after = self.jobs.sent(job, status, ended, sent.get("mark") or sent.get("message_id"), self.config.resend_not_stored)
         self.log("the answer to %s went to %s over %s%s: %s%s, now %s" % (rid, who, sent.get("via") or "the aamio service", ", cut to fit" if cut else "",
                                                                           status, " (%s)" % ended if ended else "", after["state"]))
+        return True
+
+    def deliver_open(self, job, rid, who):
+        """An answer to a key nobody listed: to the address its question named, sealed to the key that asked.
+
+        It goes through the door and not through the home, so the work this machine does for it is bounded, see
+        door.py. stored means the service took it into the inbox at that address: there is no receipt from a key that
+        is no partner, so that is as far as delivered says here."""
+        if self.door is None or not job["reply_to"]:
+            self.jobs.failed(job, "open is off" if self.door is None else "no address to answer at")
+            self.log("the answer to %s for %s cannot go (%s)" % (rid, who, "open is off in the configuration" if self.door is None else "the question named no address"))
+            return True
+        text, cut = protocol.fit(job["answer"], self.config.max_answer_bytes)
+        body = {"from": self.rt.keys.hash[:8], "text": text, "data": protocol.reply_data(job["request_id"], job["kind"] or "answer", job["code"]),
+                "re": job["envelope_sha"]}
+        address = self.door.tend()
+        if address is not None:
+            # Where the next question goes: the door in use now, which may be a newer one than the question came to.
+            body["reply_to"] = address
+        outcome, detail = self.door.send(job["reply_to"], job["peer"], body)
+        if outcome == "stored":
+            after = self.jobs.sent(job, "stored", None, detail, 0)
+        elif outcome == "unknown":
+            after = self.jobs.sent(job, "unknown", None, None, 0)
+        elif outcome == "later":
+            after = self.jobs.not_sent(job, detail, NOT_SENT_RETRY, NOT_SENT_GIVE_UP)
+        else:
+            after = self.jobs.failed(job, ("%s: %s" % (outcome, detail))[:300])
+        self.log("the answer to %s for %s at %s%s: %s%s, now %s" % (rid, who, job["reply_to"], ", cut to fit" if cut else "", outcome,
+                                                                 "" if outcome == "stored" else " (%s)" % detail, after["state"]))
         return True
 
     def follow_up(self):

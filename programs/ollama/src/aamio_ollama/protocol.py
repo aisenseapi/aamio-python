@@ -14,6 +14,12 @@ says it was sent by a program, so that no partner that answers by itself answers
     {"text": "...", "data": {"auto": "replied", "ollama": {"v": 1, "kind": "answer", "id": "<32 hex>"}}, "re": "<sha256>"}
 
 kind is "error" when the model gave no answer, with a code beside the id and the text saying it in words.
+
+In the open mode a key nobody listed asks through the door, an inbox of the partner's own that takes any signed key.
+Its ask is the same message, sealed, with reply_to naming the address its answer goes to, since a key nobody listed has
+no route. A sealed message there that has a text and a reply_to and no data.ollama is taken as a question too, under
+the first 32 characters of its envelope's sha256 as its id, so one envelope is one question. And kind is "hello" on the
+greeting a poke gets: marked as sent by a program like an answer, and an answer to no ask.
 """
 
 import hashlib
@@ -22,9 +28,13 @@ import re
 import uuid
 from dataclasses import dataclass
 
+from aamio.crypto import is_envelope, is_key
+
 VERSION = 1
 ID = re.compile(r"[0-9a-f]{32}")
 SHA256 = re.compile(r"[0-9a-f]{64}")
+ADDRESS = re.compile(r"[a-z2-7]{20}")
+HELLO = "hello"
 # RFC 3834's Auto-Submitted: auto-replied. Two machines that both answer by themselves kept each other going every 25
 # seconds over LoRa without such a mark (the field report of 25 November 2026).
 AUTO_REPLIED = "replied"
@@ -47,6 +57,11 @@ def reply_data(request_id, kind="answer", code=None):
     if code is not None:
         spec["code"] = code
     return {"auto": AUTO_REPLIED, "ollama": spec}
+
+
+def hello_data():
+    """data for the greeting a poke gets: sent by a program, and an answer to no ask."""
+    return {"auto": AUTO_REPLIED, "ollama": {"v": VERSION, "kind": HELLO}}
 
 
 def is_automatic(body):
@@ -74,6 +89,77 @@ class Ask:
     text: str
     question_sha: str
     via: str
+    # Where the answer goes when the one who asked is no partner: the address its own message named. None for a partner.
+    reply_to: str = None
+
+
+def _question(body, max_question_bytes):
+    """The question in a body, or None and why it is none: (text, why)."""
+    text = body.get("text")
+    if not isinstance(text, str) or not text.strip():
+        return None, "empty"
+    try:
+        size = len(text.encode("utf-8"))
+    except UnicodeEncodeError:
+        # A lone surrogate, which JSON can carry and UTF-8 cannot.
+        return None, "bad_text"
+    if size > max_question_bytes:
+        return None, "too_large"
+    return text, None
+
+
+def parse_open(message, opened, own_key, max_question_bytes):
+    """An ask from a key nobody listed, from one message of the door as AamioClient.read gives it, or None and why not.
+
+    opened(sender key, envelope text) gives the bytes sealed in it, or raises. The message is checked before it is
+    opened and its text before anything is done with it: only a message whose signature holds here, that is sealed to
+    this partner and names an address to answer at, is a question, and only its text ever reaches the model. A message
+    marked as sent by a program is never one, so two that answer by themselves do not keep each other going.
+    """
+    if not isinstance(message, dict):
+        return None, "not_a_message"
+    peer = message.get("from")
+    if message.get("verified") is not True or not is_key(peer):
+        return None, "not_verified"
+    if peer == own_key:
+        return None, "own_key"
+    sha = message.get("sha256")
+    if not isinstance(sha, str) or not SHA256.fullmatch(sha):
+        return None, "bad_hash"
+    envelope = message.get("body")
+    if not isinstance(envelope, str) or not is_envelope(envelope):
+        return None, "not_sealed"
+    try:
+        body = json.loads(opened(peer, envelope).decode("utf-8"))
+    except Exception:
+        # Sealed to another key, cut short, or no JSON inside: nothing in it is for this partner.
+        return None, "not_opened"
+    if not isinstance(body, dict):
+        return None, "not_an_ask"
+    if is_automatic(body):
+        return None, "automatic"
+    reply_to = body.get("reply_to")
+    if not isinstance(reply_to, str) or not ADDRESS.fullmatch(reply_to):
+        return None, "no_reply_to"
+    data = body.get("data") if isinstance(body.get("data"), dict) else {}
+    spec = data.get("ollama")
+    if spec is None:
+        # A plain message: one envelope is one question, so the same envelope again is the same question.
+        request_id = sha[:32]
+    elif not isinstance(spec, dict):
+        return None, "not_an_ask"
+    elif type(spec.get("v")) is not int or spec["v"] != VERSION:
+        return None, "unknown_version"
+    elif spec.get("kind") != "ask":
+        return None, "not_an_ask"
+    else:
+        request_id = spec.get("id")
+        if not isinstance(request_id, str) or not ID.fullmatch(request_id):
+            return None, "bad_id"
+    text, why = _question(body, max_question_bytes)
+    if text is None:
+        return None, why
+    return Ask(peer, request_id, sha, text, question_sha(text), "door", reply_to), None
 
 
 def parse_ask(entry, allowed_keys, max_question_bytes):
@@ -113,16 +199,9 @@ def parse_ask(entry, allowed_keys, max_question_bytes):
     sha = entry.get("sha256")
     if not isinstance(sha, str) or not SHA256.fullmatch(sha):
         return None, "bad_hash"
-    text = body.get("text")
-    if not isinstance(text, str) or not text.strip():
-        return None, "empty"
-    try:
-        size = len(text.encode("utf-8"))
-    except UnicodeEncodeError:
-        # A lone surrogate, which JSON can carry and UTF-8 cannot.
-        return None, "bad_text"
-    if size > max_question_bytes:
-        return None, "too_large"
+    text, why = _question(body, max_question_bytes)
+    if text is None:
+        return None, why
     via = entry.get("via") or entry.get("channel") or "https"
     return Ask(peer, request_id, sha, text, question_sha(text), str(via)), None
 

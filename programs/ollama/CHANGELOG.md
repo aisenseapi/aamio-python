@@ -4,6 +4,29 @@ aamio-ollama. Dates are the day the version was committed; it is tagged on
 release, and the two are the same day. Every entry says what changed for
 somebody using it.
 
+## Unreleased
+
+- **The open mode.** With `open = true` a key nobody named may ask. It writes
+  to the door, an inbox the partner opens for itself at the aamio service, and
+  is answered at the address its question names, sealed to the key that asked.
+  Nothing a key nobody named sends comes through the home. Off unless it is
+  turned on.
+- **Pokes.** With `poke = true` the partner answers a poke for its key with a
+  greeting that names the door, once in five minutes to a key.
+- **Bounded by the one who runs it:** questions in a day for one key and for
+  all (`open_daily_per_key`, `open_daily_total`), the proof of work the door
+  requires (`open_gate_bits`), and the most that is done for one message that
+  goes out (`open_work_bits`). An answer to an address that requires more is
+  not sent.
+- **`aamio-ollama ask --poke KEY "question"`** asks an open partner from a key
+  and an inbox made for the one question, and uses no home.
+- **The messages:** an ask at the door names `reply_to`. A sealed message
+  there with a text and no `data.ollama` is a question under the start of its
+  envelope's hash. The greeting is `kind` `hello`. Two error codes more,
+  `quota_key` and `quota_total`.
+- **The queue** made by 0.1.0 is brought along as it is.
+- It needs aamio 0.7.6 or later.
+
 ## 0.1.0 - 2026-12-01
 
 - **The first version:** a local Ollama model answers the aamio partners you

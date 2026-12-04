@@ -14,6 +14,11 @@ the second is counted and never answered. Two partners may use the same id; the 
 
 The question's text is kept only until the model has answered it; after that its sha256 is enough to know it again.
 The answer is kept until the row is pruned, so it can go again when the same question comes again.
+
+For the open mode the file keeps three things more. The doors: the inboxes keys nobody listed write to, each with its
+read key, which is as secret as the home's own key and why the file is the owner's alone. How many questions each such
+key has asked in a day, and how many there were in all, by the day in UTC: the key and a number, never a question. And
+when a key that poked was last greeted.
 """
 
 import contextlib
@@ -21,9 +26,11 @@ import os
 import sqlite3
 import time
 
-SCHEMA_VERSION = "1"
+SCHEMA_VERSION = "2"
 OPEN = ("received", "generating")
 DONE = ("delivered", "uncertain", "failed")
+# The row of a day that counts for every key together.
+EVERYONE = "*"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -33,6 +40,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     question_sha TEXT NOT NULL,
     envelope_sha TEXT NOT NULL,
     via TEXT,
+    reply_to TEXT,
     question TEXT,
     answer TEXT,
     kind TEXT CHECK (kind IS NULL OR kind IN ('answer', 'error')),
@@ -55,6 +63,23 @@ CREATE TABLE IF NOT EXISTS jobs (
 CREATE INDEX IF NOT EXISTS jobs_by_state ON jobs (state, next_try_at);
 CREATE TABLE IF NOT EXISTS conflicts (peer TEXT NOT NULL, request_id TEXT NOT NULL, question_sha TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS refusals (reason TEXT PRIMARY KEY, count INTEGER NOT NULL, last_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS doors (
+    w TEXT PRIMARY KEY,
+    read_key TEXT NOT NULL,
+    opened_at INTEGER NOT NULL,
+    expire_at INTEGER NOT NULL,
+    cursor INTEGER NOT NULL DEFAULT 0,
+    taken INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS open_days (
+    day TEXT NOT NULL,
+    peer TEXT NOT NULL,
+    asked INTEGER NOT NULL DEFAULT 0,
+    noticed INTEGER NOT NULL DEFAULT 0,
+    greeted INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, peer)
+);
+CREATE TABLE IF NOT EXISTS greeted (peer TEXT PRIMARY KEY, at INTEGER NOT NULL);
 """
 
 # What the one who asked reads when the model gave no answer. The code beside it in data is the same in every language.
@@ -66,6 +91,8 @@ ERROR_TEXTS = {
     "not_local": "The partner's machine does not have the weights of the model it is set up with, so it was not asked.",
     "empty": "The model gave no answer to this question.",
     "interrupted": "The partner stopped while the model was answering, more times than it tries.",
+    "quota_key": "This key has asked as many questions as one key may in a day here. Ask again tomorrow.",
+    "quota_total": "This partner has answered as many questions as it does in a day. Ask again tomorrow.",
 }
 
 
@@ -102,6 +129,11 @@ class Jobs:
             found = self.db.execute("SELECT value FROM meta WHERE key='schema'").fetchone()
             if found is None:
                 self.db.execute("INSERT INTO meta (key, value) VALUES ('schema', ?)", (SCHEMA_VERSION,))
+            elif found["value"] == "1":
+                # A queue 0.1.0 made. Its rows are partners', whose answers go by their route and have no address, so
+                # the one column they lack is added empty, and what was asked and answered stands as it was.
+                self.db.execute("ALTER TABLE jobs ADD COLUMN reply_to TEXT")
+                self.db.execute("UPDATE meta SET value=? WHERE key='schema'", (SCHEMA_VERSION,))
             elif found["value"] != SCHEMA_VERSION:
                 raise JobsError("the queue in %s has schema %s, and this version of aamio-ollama knows %s" % (path, found["value"], SCHEMA_VERSION))
 
@@ -130,6 +162,19 @@ class Jobs:
         self.db.execute("UPDATE jobs SET %s WHERE peer=? AND request_id=?" % names, list(fields.values()) + [job["peer"], job["request_id"]])
         return self._row(job["peer"], job["request_id"])
 
+    def day(self):
+        """The day the counts of the open mode are kept by: the date in UTC."""
+        return time.strftime("%Y-%m-%d", time.gmtime(self._now()))
+
+    def _counted(self, day, peer, what):
+        row = self.db.execute("SELECT asked, noticed, greeted FROM open_days WHERE day=? AND peer=?", (day, peer)).fetchone()
+        return 0 if row is None else row[what]
+
+    def _count(self, day, peer, what):
+        # what is one of three names written here, never a text from outside.
+        assert what in ("asked", "noticed", "greeted")
+        self.db.execute("INSERT INTO open_days (day, peer, %s) VALUES (?, ?, 1) ON CONFLICT(day, peer) DO UPDATE SET %s=%s+1" % (what, what, what), (day, peer))
+
     def _open_count(self, peer=None):
         if peer is None:
             return self.db.execute("SELECT COUNT(*) FROM jobs WHERE state IN ('received', 'generating')").fetchone()[0]
@@ -137,8 +182,13 @@ class Jobs:
 
     # ------------------------------------------------------------------ what comes in
 
-    def take(self, ask, max_pending, max_per_peer, resend_gap):
-        """An ask into the queue: new, same, resend, resend_later, conflict, full or peer_full, and the row it concerns."""
+    def take(self, ask, max_pending, max_per_peer, resend_gap, quota=None):
+        """An ask into the queue: new, same, resend, resend_later, conflict, full or peer_full, and the row it concerns.
+
+        quota is for an ask from a key nobody listed: (the questions one key may ask in a day, the questions all such
+        keys may ask in a day). A new question past either is quota_key or quota_total and is not taken. Only a new
+        question counts: the same one asked again is the same job, and costs the model nothing.
+        """
         now = self._now()
         with self._write():
             job = self._row(ask.peer, ask.request_id)
@@ -147,9 +197,17 @@ class Jobs:
                     return "full", None
                 if self._open_count(ask.peer) >= max_per_peer:
                     return "peer_full", None
-                self.db.execute("INSERT INTO jobs (peer, request_id, question_sha, envelope_sha, via, question, state, created_at, updated_at) "
-                                "VALUES (?, ?, ?, ?, ?, ?, 'received', ?, ?)",
-                                (ask.peer, ask.request_id, ask.question_sha, ask.envelope_sha, ask.via, ask.text, now, now))
+                if quota is not None:
+                    day = self.day()
+                    if self._counted(day, ask.peer, "asked") >= quota[0]:
+                        return "quota_key", None
+                    if self._counted(day, EVERYONE, "asked") >= quota[1]:
+                        return "quota_total", None
+                    for who in (ask.peer, EVERYONE):
+                        self._count(day, who, "asked")
+                self.db.execute("INSERT INTO jobs (peer, request_id, question_sha, envelope_sha, via, reply_to, question, state, created_at, updated_at) "
+                                "VALUES (?, ?, ?, ?, ?, ?, ?, 'received', ?, ?)",
+                                (ask.peer, ask.request_id, ask.question_sha, ask.envelope_sha, ask.via, ask.reply_to, ask.text, now, now))
                 return "new", self._row(ask.peer, ask.request_id)
             if job["question_sha"] != ask.question_sha:
                 self.db.execute("INSERT INTO conflicts (peer, request_id, question_sha, at) VALUES (?, ?, ?, ?)",
@@ -157,6 +215,9 @@ class Jobs:
                 return "conflict", job
             # The same question again. The answer names the newest envelope that asked, which the asker surely holds.
             fields = {"envelope_sha": ask.envelope_sha, "asked": job["asked"] + 1, "via": ask.via}
+            if ask.reply_to is not None:
+                # The address the newest ask named: whoever asks again may have a new inbox by now.
+                fields["reply_to"] = ask.reply_to
             outcome = "same"
             if job["state"] in ("submitted", "delivered", "uncertain", "failed") and job["answer"] is not None:
                 # Asked again after the answer went, or after it could not go: the asker has not got it. It goes again,
@@ -167,6 +228,75 @@ class Jobs:
                 fields.update(state="ready", next_try_at=max(now, due), note="asked again")
                 outcome = "resend" if due <= now else "resend_later"
             return outcome, self._set(job, **fields)
+
+    def notice_due(self, peer, most_a_day):
+        """Whether a key is told now that a quota is used up: once a day for each key, and most_a_day times a day in
+        all, so a crowd of new keys cannot make this partner write without end. Counted when it is."""
+        day = self.day()
+        with self._write():
+            if self._counted(day, peer, "noticed") >= 1 or self._counted(day, EVERYONE, "noticed") >= most_a_day:
+                return False
+            for who in (peer, EVERYONE):
+                self._count(day, who, "noticed")
+            return True
+
+    def tell(self, ask, code):
+        """An answer that needs no model, ready to go: the words that say why this question is not answered. None when
+        the question has a row already."""
+        now = self._now()
+        with self._write():
+            if self._row(ask.peer, ask.request_id) is not None:
+                return None
+            self.db.execute("INSERT INTO jobs (peer, request_id, question_sha, envelope_sha, via, reply_to, answer, kind, code, state, created_at, updated_at) "
+                            "VALUES (?, ?, ?, ?, ?, ?, ?, 'error', ?, 'ready', ?, ?)",
+                            (ask.peer, ask.request_id, ask.question_sha, ask.envelope_sha, ask.via, ask.reply_to, error_text(code), code, now, now))
+            return self._row(ask.peer, ask.request_id)
+
+    def greeting_due(self, peer, gap, most_a_day):
+        """Whether a key that poked is greeted now: not within gap seconds of the last greeting it got, and most_a_day
+        tries a day in all. The try is counted here, and greeted() says it went."""
+        now = self._now()
+        day = self.day()
+        with self._write():
+            last = self.db.execute("SELECT at FROM greeted WHERE peer=?", (peer,)).fetchone()
+            if last is not None and now - last["at"] < gap:
+                return False
+            if self._counted(day, EVERYONE, "greeted") >= most_a_day:
+                return False
+            self._count(day, EVERYONE, "greeted")
+            return True
+
+    def greeted(self, peer):
+        with self._write():
+            self.db.execute("INSERT INTO greeted (peer, at) VALUES (?, ?) ON CONFLICT(peer) DO UPDATE SET at=excluded.at", (peer, self._now()))
+
+    # ------------------------------------------------------------------ the doors
+
+    def doors(self):
+        """The doors that still stand, the oldest first."""
+        return self.db.execute("SELECT * FROM doors WHERE expire_at>? ORDER BY opened_at, rowid", (self._now(),)).fetchall()
+
+    def door_add(self, w, read_key, expire_at):
+        with self._write():
+            self.db.execute("INSERT INTO doors (w, read_key, opened_at, expire_at) VALUES (?, ?, ?, ?)", (w, read_key, self._now(), int(expire_at)))
+
+    def door_read(self, w, cursor, taken=0):
+        """How far a door is read, and how many messages more it has taken: never backwards."""
+        with self._write():
+            self.db.execute("UPDATE doors SET cursor=MAX(cursor, ?), taken=taken+? WHERE w=?", (int(cursor), int(taken), w))
+
+    def door_gone(self, w):
+        with self._write():
+            self.db.execute("DELETE FROM doors WHERE w=?", (w,))
+
+    def kept(self, name, value=None):
+        """One value kept between runs, as how far the pokes are read: read it, or write it when value is given."""
+        if value is None:
+            row = self.db.execute("SELECT value FROM meta WHERE key=?", (name,)).fetchone()
+            return None if row is None else row["value"]
+        with self._write():
+            self.db.execute("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (name, str(value)))
+        return str(value)
 
     def refused(self, reason):
         """A message that was not an ask the model may get: counted, so the operator sees what was dropped."""
@@ -284,6 +414,11 @@ class Jobs:
         with self._write():
             gone = self.db.execute("DELETE FROM jobs WHERE state IN ('delivered', 'uncertain', 'failed') AND updated_at<?", (before,)).rowcount
             self.db.execute("DELETE FROM conflicts WHERE at<?", (before,))
+            # What the open mode counts is of use for the day it counts: the day before is kept beside it, for the
+            # operator to look at, and no longer. A door goes when its inbox has run out, read key and all.
+            self.db.execute("DELETE FROM open_days WHERE day<?", (time.strftime("%Y-%m-%d", time.gmtime(self._now() - 2 * 86400)),))
+            self.db.execute("DELETE FROM greeted WHERE at<?", (self._now() - 86400,))
+            self.db.execute("DELETE FROM doors WHERE expire_at<=?", (self._now(),))
         return gone
 
     # ------------------------------------------------------------------ for the operator
@@ -295,7 +430,18 @@ class Jobs:
         return {"states": {state: states.get(state, 0) for state in ("received", "generating", "ready", "sending", "submitted", "delivered", "uncertain", "failed")},
                 "oldest_waiting_seconds": None if oldest is None else now - oldest,
                 "conflicts": self.db.execute("SELECT COUNT(*) FROM conflicts").fetchone()[0],
-                "refused": dict(self.db.execute("SELECT reason, count FROM refusals ORDER BY reason").fetchall())}
+                "refused": dict(self.db.execute("SELECT reason, count FROM refusals ORDER BY reason").fetchall()),
+                "open": self.open_today()}
+
+    def open_today(self):
+        """What keys nobody listed have asked today, for the operator: numbers, and no key."""
+        day = self.day()
+        return {"day": day,
+                "asked": self._counted(day, EVERYONE, "asked"),
+                "keys": self.db.execute("SELECT COUNT(*) FROM open_days WHERE day=? AND peer<>? AND asked>0", (day, EVERYONE)).fetchone()[0],
+                "noticed": self._counted(day, EVERYONE, "noticed"),
+                "greeted": self._counted(day, EVERYONE, "greeted"),
+                "doors": len(self.doors())}
 
     def uncertain(self):
         return self.db.execute("SELECT * FROM jobs WHERE state IN ('uncertain', 'failed') ORDER BY updated_at DESC, rowid").fetchall()

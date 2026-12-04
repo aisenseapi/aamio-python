@@ -10,15 +10,16 @@ build-backend = "setuptools.build_meta"
 # every package under addons/*/src for an add-on, and load it as one.
 name = "aamio-ollama"
 dynamic = ["version"]
-description = "A local Ollama model as an aamio partner: known keys ask over a sealed transport, the model on this machine answers, and a queue in SQLite makes sure no question is answered twice."
+description = "A local Ollama model as an aamio partner: keys you name ask over a sealed transport, or with the open mode any key asks through an inbox of the partner's own, the model on this machine answers, and a queue in SQLite makes sure no question is answered twice."
 readme = "README.md"
 # tomllib reads the configuration.
 requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "AI SENSE AS" }]
 # 0.7.4 is the first core whose answer to a send over a transport says why a message ended: a receipt of kind 3 or 4
-# (contract 3, A7.1). The worker resends after kind 3 and holds after kind 4.
-dependencies = ["aamio>=0.7.4,<0.8"]
+# (contract 3, A7.1). The worker resends after kind 3 and holds after kind 4. The open mode of 0.2.0 was built and
+# tried on 0.7.6.
+dependencies = ["aamio>=0.7.6,<0.8"]
 keywords = ["aamio", "agents", "ollama", "llm", "local", "offline"]
 
 [project.urls]
