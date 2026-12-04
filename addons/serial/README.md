@@ -118,6 +118,10 @@ open is said once, and tried again every five seconds. A port that goes away,
 as a modem pulled from USB, is said, and the transport takes frames again when
 it is back.
 
+On Linux a serial port belongs to a group, usually `dialout`, and a user outside
+it cannot open the port: the status then says `Permission denied`.
+`sudo usermod -aG dialout $USER`, and a new login, gives the user the port.
+
 `AAMIO_SERIAL_DTR` and `AAMIO_SERIAL_RTS` are for boards whose USB serial
 restarts the chip when these lines change: set both `off`. Other boards send
 nothing until DTR is on.
@@ -156,5 +160,16 @@ other, and straight over a line, also one that echoes.
 
 The four lines are the ones the modems of the field tests in November 2026
 speak, for LoRa, Zigbee and ESP-NOW, and the numbers in the table are from
-those tests. aamio-serial itself has been tried against the simulated modem and
-line only: not yet with a physical modem, a cable or a radio module.
+those tests.
+
+`tests/test_transport_serial_pty.py` runs the transport on a real tty: a pty
+opened by its name through pyserial's own port class, as `/dev/ttyUSB0` is, with
+the other end played as a modem and as a cable. Frames both ways, a line that
+comes in two pieces, noise and 240 000 bytes without the end of a line, a modem
+that refuses and one that says nothing, DTR and RTS set, and a port that goes
+away and comes back under its name. It has run on Linux, under WSL, with
+Python 3.10. It is written for macOS as well and has not been run there, and
+Windows has no pty.
+
+That is the port code of the operating system, and no hardware: aamio-serial
+has not yet been tried with a physical modem, a cable or a radio module.
