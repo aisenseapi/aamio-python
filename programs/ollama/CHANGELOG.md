@@ -4,7 +4,7 @@ aamio-ollama. Dates are the day the version was committed; it is tagged on
 release, and the two are the same day. Every entry says what changed for
 somebody using it.
 
-## Unreleased
+## 0.2.0 - 2026-12-05
 
 - **The open mode.** With `open = true` a key nobody named may ask. It writes
   to the door, an inbox the partner opens for itself at the aamio service, and

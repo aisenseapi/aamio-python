@@ -4,7 +4,7 @@ aamio-serial, the add-on. Dates are the day the version was committed; it is
 tagged on release, and the two are the same day. Every entry says what changed
 for somebody using it.
 
-## Unreleased
+## 0.1.0 - 2026-12-05
 
 - The first version: aamio over a serial port, as a transport under contract 3.
   It is the general part of the three transports the field tests of November
