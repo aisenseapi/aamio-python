@@ -109,8 +109,8 @@ def test_nothing_listening_is_unreachable():
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
-    with pytest.raises(model.ModelError) as raised:
-        model.chat(port, "test:1b", "", "Hei", 3, 10, 0.0, "1m")
+        with pytest.raises(model.ModelError) as raised:
+            model.chat(port, "test:1b", "", "Hei", 3, 10, 0.0, "1m")
     assert (raised.value.code, raised.value.retryable) == ("unreachable", True)
 
 

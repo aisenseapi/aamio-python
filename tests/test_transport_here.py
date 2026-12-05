@@ -17,6 +17,8 @@ import time
 
 import pytest
 
+from loopback_ports import free_ports
+
 from aamio import carry_state, transport_host, transports
 from aamio.carrier import Carrier
 from aamio.carry_state import CarryState
@@ -31,17 +33,6 @@ SRC = ROOT / "src"
 BT_VERSION = json.loads((BT / "aamio_bt" / "aamio-addon.json").read_text(encoding="utf-8"))["version"]
 LAN_VERSION = json.loads((LAN / "aamio_lan" / "aamio-addon.json").read_text(encoding="utf-8"))["version"]
 A, B = Keys(bytes(range(32))), Keys(bytes(range(32, 64)))
-
-
-def free_ports(count, kind=socket.SOCK_STREAM):
-    probes = [socket.socket(socket.AF_INET, kind) for _ in range(count)]
-    try:
-        for probe in probes:
-            probe.bind(("127.0.0.1", 0))
-        return [probe.getsockname()[1] for probe in probes]
-    finally:
-        for probe in probes:
-            probe.close()
 
 
 def short_env(**more):

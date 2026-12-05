@@ -20,6 +20,8 @@ import time
 
 import pytest
 
+from loopback_ports import free_tcp_port as free_port
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SERIAL = ROOT / "addons" / "serial" / "src"
 sys.path.insert(0, str(ROOT / "src"))
@@ -456,12 +458,6 @@ def test_a_modem_that_goes_away_while_a_frame_waits_for_its_answer_leaves_the_fr
         assert "the port went away before the modem answered" in process.last_error[2]
     finally:
         process.stop()
-
-
-def free_port():
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
 
 
 class Spoken:

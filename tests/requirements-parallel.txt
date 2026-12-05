@@ -1,0 +1,2 @@
+# Optional. From the repository root: python -m pytest -n 4 --dist=loadgroup
+pytest-xdist>=3.8,<4

@@ -251,6 +251,33 @@ def real_addon(monkeypatch):
     monkeypatch.setattr(addon_process, "_limits", {})
 
 
+@pytest.fixture
+def missing_host(real_addon, tmp_path, monkeypatch):
+    """Make the add-on's OS lookup for this one name fail without waiting for a DNS server."""
+    host = "no-such-host-aamio-test.invalid"
+    helpers = tmp_path / "resolver"
+    helpers.mkdir()
+    (helpers / "sitecustomize.py").write_text(
+        f"""import os
+import socket
+from pathlib import Path
+
+if os.environ.get("AAMIO_ADDON") == "2":
+    original = socket.getaddrinfo
+
+    def lookup(host, port, family=0, type=0, proto=0, flags=0):
+        if host == {host!r}:
+            Path(__file__).with_name("lookup.txt").write_text(host, encoding="utf-8")
+            flags |= socket.AI_NUMERICHOST
+        return original(host, port, family, type, proto, flags)
+
+    socket.getaddrinfo = lookup
+""", encoding="utf-8")
+    monkeypatch.setenv("PYTHONPATH", str(helpers) + os.pathsep + os.environ["PYTHONPATH"])
+    yield host
+    assert (helpers / "lookup.txt").read_text(encoding="utf-8") == host
+
+
 def test_the_core_reads_the_manifest_and_offers_the_tool_without_running_the_add_on(real_addon, tmp_path, capsys):
     code, out, _ = command(capsys, str(tmp_path / "home"), "addon", "list")
     row = json.loads(out)["addons"][0]
@@ -340,10 +367,10 @@ def test_the_list_an_earlier_version_kept_is_read_once(real_addon, tmp_path, cap
     assert os.path.exists(os.path.join(home, "addons", "domain.hosts.json"))
 
 
-def test_a_check_through_the_core_reaches_the_process_and_comes_back(real_addon, tmp_path, capsys):
+def test_a_check_through_the_core_reaches_the_process_and_comes_back(missing_host, tmp_path, capsys):
     key = Keys.generate().public
     home = home_with_partner(tmp_path, key)
-    host = "no-such-host-aamio-test.invalid"
+    host = missing_host
     assert command(capsys, home, "addon", "domain", "allow", host)[0] == 0
     code, out, err = command(capsys, home, "addon", "domain", "check", host, "--partner", "bob")
     said = json.loads(out)
@@ -375,8 +402,8 @@ def mcp_request(arguments, state=None, responses=None, capabilities=FORM, rid=1)
     return {"jsonrpc": "2.0", "id": rid, "method": "tools/call", "params": params}
 
 
-def test_over_2026_07_28_the_question_is_the_result_and_the_second_call_runs_the_process(real_addon, tmp_path):
-    host = "no-such-host-aamio-test.invalid"
+def test_over_2026_07_28_the_question_is_the_result_and_the_second_call_runs_the_process(missing_host, tmp_path):
+    host = missing_host
     home = home_with_partner(tmp_path)
     a = Runtime(home=home, host="https://fake.test", archive=False)
     try:
@@ -421,8 +448,8 @@ def test_an_app_that_cannot_show_a_form_gets_the_command_line(real_addon, tmp_pa
         a.close()
 
 
-def test_before_2026_07_28_the_question_goes_out_on_the_wire_while_the_call_waits(real_addon, tmp_path):
-    host = "no-such-host-aamio-test.invalid"
+def test_before_2026_07_28_the_question_goes_out_on_the_wire_while_the_call_waits(missing_host, tmp_path):
+    host = missing_host
     home = home_with_partner(tmp_path)
     a = Runtime(home=home, host="https://fake.test", archive=False)
     try:
@@ -433,7 +460,8 @@ def test_before_2026_07_28_the_question_goes_out_on_the_wire_while_the_call_wait
         reply = mcp_server.handle(a, call_it, session)
         sent = json.loads(wire.stdout.getvalue().splitlines()[0])
         assert sent["method"] == "elicitation/create" and sent["params"]["mode"] == "form" and host not in json.dumps(sent)
-        assert reply["result"]["structuredContent"]["status"] == "unreachable" and addon_process.allowed_hosts(a, addons.by_name("domain", home)) == [host]
+        assert reply["result"]["structuredContent"]["status"] == "unreachable" and reply["result"]["structuredContent"]["reason"] == "dns"
+        assert addon_process.allowed_hosts(a, addons.by_name("domain", home)) == [host]
     finally:
         a.close()
 

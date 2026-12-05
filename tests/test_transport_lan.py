@@ -16,6 +16,8 @@ import time
 
 import pytest
 
+from loopback_ports import free_udp_ports as free_ports
+
 from aamio import carry_state, transport_host
 from aamio.carrier import Carrier
 from aamio.carry_state import CarryState
@@ -27,17 +29,6 @@ LAN = ROOT / "addons" / "lan" / "src"
 # The version the transport describes itself as, read where it is set: describe must name the manifest's.
 LAN_VERSION = json.loads((LAN / "aamio_lan" / "aamio-addon.json").read_text(encoding="utf-8"))["version"]
 A, B = Keys(bytes(range(32))), Keys(bytes(range(32, 64)))
-
-
-def free_ports(count):
-    probes = [socket.socket(socket.AF_INET, socket.SOCK_DGRAM) for _ in range(count)]
-    try:
-        for probe in probes:
-            probe.bind(("127.0.0.1", 0))
-        return [probe.getsockname()[1] for probe in probes]
-    finally:
-        for probe in probes:
-            probe.close()
 
 
 def lan_process(tmp_path, port, peer):

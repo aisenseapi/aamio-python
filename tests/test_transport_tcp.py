@@ -27,6 +27,8 @@ import time
 
 import pytest
 
+from loopback_ports import free_tcp_port as free_port
+
 from aamio import carry_state, transport_host
 from aamio.carrier import Carrier
 from aamio.carry_state import CarryState
@@ -40,12 +42,6 @@ TCP_VERSION = MANIFEST["version"]
 P_KEYS, F_KEYS = Keys(bytes(range(64, 96))), Keys(bytes(range(96, 128)))
 # Long enough to be a frame, as the core makes them: shorter ones are not passed on.
 FRAME = b"AF" + bytes(20)
-
-
-def free_port():
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
 
 
 def tcp_process(folder, log=None, **settings):
@@ -418,6 +414,8 @@ def test_an_address_it_cannot_read_is_refused_and_the_transport_goes_on(tmp_path
 def test_a_port_in_use_is_down_until_it_opens_and_then_up_with_room_and_here(tmp_path):
     port = free_port()
     holder = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+        holder.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
     holder.bind(("127.0.0.1", port))
     holder.listen(1)
     process = tcp_process(tmp_path / "p", listen="127.0.0.1:%d" % port, here="tcp:127.0.0.1:%d" % port)

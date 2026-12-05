@@ -23,13 +23,14 @@ import json
 import os
 import pathlib
 import shutil
-import socket
 import subprocess
 import sys
 import threading
 import time
 
 import pytest
+
+from loopback_ports import free_udp_ports as free_ports
 
 from aamio import carry_state
 from aamio.crypto import Keys
@@ -80,18 +81,6 @@ def runtimes():
     if node and PEERS["node"].is_file() and works(node, ["-e", "process.exit(Number(process.versions.node.split('.')[0]) >= 20 ? 0 : 3)"]):
         found["node"] = node
     return found
-
-
-def free_ports(count):
-    """Ports held open together while they are found, so the two are never the same one."""
-    probes = [socket.socket(socket.AF_INET, socket.SOCK_DGRAM) for _ in range(count)]
-    try:
-        for probe in probes:
-            probe.bind(("127.0.0.1", 0))
-        return [probe.getsockname()[1] for probe in probes]
-    finally:
-        for probe in probes:
-            probe.close()
 
 
 class Peer:

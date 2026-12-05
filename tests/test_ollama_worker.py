@@ -21,6 +21,8 @@ import time
 
 import pytest
 
+from loopback_ports import free_udp_ports as free_ports
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
 LAN = ROOT / "addons" / "lan" / "src"
@@ -39,17 +41,6 @@ from aamio_ollama.worker import Worker, ended_of
 from ollama_fake import FakeOllama
 
 NOWHERE = "http://127.0.0.1:9"
-
-
-def free_ports(count):
-    probes = [socket.socket(socket.AF_INET, socket.SOCK_DGRAM) for _ in range(count)]
-    try:
-        for probe in probes:
-            probe.bind(("127.0.0.1", 0))
-        return [probe.getsockname()[1] for probe in probes]
-    finally:
-        for probe in probes:
-            probe.close()
 
 
 def lan_variables(port, peer):
@@ -425,9 +416,9 @@ def test_doctor_says_when_ollama_is_not_there_and_the_home_has_no_identity(tmp_p
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
-    path = tmp_path / "partner.toml"
-    path.write_text("home = 'empty'\nmodel = 'test:1b'\nollama_port = %d\n" % port, encoding="utf-8")
-    assert doctor(str(path), probe=False) == 1
+        path = tmp_path / "partner.toml"
+        path.write_text("home = 'empty'\nmodel = 'test:1b'\nollama_port = %d\n" % port, encoding="utf-8")
+        assert doctor(str(path), probe=False) == 1
     out = capsys.readouterr().out
     assert "is not an aamio home with an identity" in out and "Ollama does not answer on 127.0.0.1:%d (unreachable)" % port in out
     assert not (tmp_path / "empty").exists(), "doctor made no home"

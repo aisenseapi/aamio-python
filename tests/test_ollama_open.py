@@ -353,24 +353,48 @@ def test_a_door_the_service_no_longer_has_is_replaced_and_the_new_one_takes_ques
 
 def test_with_the_open_mode_off_an_answer_that_waits_for_a_key_nobody_listed_does_not_go(tmp_path, fake, service, monkeypatch):
     monkeypatch.setattr(door_module, "QUIET", 0.05)
-    one = Partner(tmp_path, fake, service)
-    until(lambda: one.doors(), what="the door")
-    asker = Asker(service)
-    fake.delay = 30
-    asker.ask(one.doors()[0], one.key, "Venter?", RID)
-    until(lambda: fake.calls, what="the model is asked")
-    one.close()
-    # The operator turns the open mode off, and the question is answered by the model at the next start.
-    fake.delay = 0
+    started = threading.Event()
+    release = threading.Event()
+    original_answer = fake.answer
+
+    def answer(payload):
+        if not started.is_set():
+            started.set()
+            if not release.wait(30):
+                raise RuntimeError("test did not release the first model call")
+        return original_answer(payload)
+
+    fake.answer = answer
+    one = Partner(tmp_path, fake, service, model_timeout=1)
+    try:
+        until(lambda: one.doors(), what="the door")
+        asker = Asker(service)
+        asker.ask(one.doors()[0], one.key, "Venter?", RID)
+        assert started.wait(10), "the first HTTP chat did not reach the model"
+        one.close()
+    finally:
+        release.set()
+        one.close()
+
+    row, = one.rows("SELECT state, note, model_tries, next_try_at FROM jobs")
+    assert (row["state"], row["note"], row["model_tries"]) == ("received", "timeout", 1)
+    assert asker.got() == [] and fake.questions() == ["Venter?"]
     lines = []
-    closed = Quick(parse({"home": one.config.home, "model": "test:1b", "host": NOWHERE, "ollama_port": fake.port, "model_timeout": 10}), log=lines.append)
+    config = parse({"home": one.config.home, "model": "test:1b", "host": NOWHERE, "ollama_port": fake.port, "model_timeout": 10})
+    now = row["next_try_at"] - 1
+    closed = Quick(config, clock=lambda: now, log=lines.append)
     closed.open()
     try:
         assert closed.door is None
+        assert closed.jobs.claim_question() is None
+        now = row["next_try_at"]
         until(lambda: closed.step() is False and any("cannot go" in line for line in lines), what="the answer is held back")
     finally:
         closed.close()
     assert asker.got() == [] and any("open is off in the configuration" in line for line in lines)
+    assert fake.questions() == ["Venter?", "Venter?"]
+    job, = one.rows("SELECT state, note, model_tries FROM jobs")
+    assert tuple(job) == ("failed", "open is off", 2)
 
 
 # ------------------------------------------------------------------ ask --poke: the one who asks an open partner

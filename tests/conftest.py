@@ -20,6 +20,38 @@ import pytest
 GROUP = "aamio.addons"
 _REPOSITORY = os.path.normcase(os.path.realpath(os.path.join(os.path.dirname(__file__), "..")))
 
+# Start these slow integration tests early so one long radio or restart case
+# does not hold up the end of a parallel run. Each case has its own homes and
+# loopback peers, including the fake Ollama server when one is needed.
+_SLOW_INTEGRATION_FILES = {
+    "test_carrier_sim_radio.py",
+    "test_carry_cross_runtime.py",
+    "test_ollama_open.py",
+    "test_ollama_worker.py",
+    "test_transport_earshot_link.py",
+    "test_transport_here.py",
+    "test_transport_lan_cross.py",
+    "test_transport_service.py",
+    "test_transport_tcp.py",
+}
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(config, items):
+    # xdist sets loadgroup on each worker before resetting its dist option.
+    # The hook must add the marker before xdist builds the worker's node IDs.
+    if not getattr(config.option, "loadgroup", False):
+        return
+
+    for item in items:
+        # Both whole live modules and individual live cases use this opt-in
+        # guard. Keep all calls to the public services on a single worker;
+        # the normal per-host pacing and its shared ledger still apply.
+        if any("AAMIO_LIVE=1" in mark.kwargs.get("reason", "") for mark in item.iter_markers("skipif")):
+            item.add_marker(pytest.mark.xdist_group("live_services"))
+
+    items.sort(key=lambda item: item.path.name not in _SLOW_INTEGRATION_FILES)
+
 
 def _place(path):
     return os.path.normcase(os.path.realpath(str(path)))

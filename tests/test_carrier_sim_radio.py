@@ -15,6 +15,8 @@ import time
 
 import pytest
 
+from loopback_ports import free_udp_ports
+
 from aamio import carry_state, transport_host
 from aamio.carrier import Carrier
 from aamio.carry_state import CarryState
@@ -24,12 +26,6 @@ from aamio.transport_host import TransportProcess
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SIM = ROOT / "addons" / "sim-radio" / "src"
 A, B = Keys(bytes(range(32))), Keys(bytes(range(32, 64)))
-
-
-def free_port():
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
 
 
 def radio(tmp_path, name, port, peer, medium):
@@ -55,7 +51,7 @@ POOR = {"AAMIO_SIM_LOSS": 0.2, "AAMIO_SIM_DUPLICATE": 0.2, "AAMIO_SIM_REORDER": 
 
 @pytest.mark.parametrize("mode, medium", [("readable", CLEAN), ("readable", POOR), ("sealed", POOR)], ids=["readable clean", "readable poor", "sealed poor"])
 def test_a_message_each_way_arrives_once_with_its_receipt(tmp_path, mode, medium):
-    port_a, port_b = free_port(), free_port()
+    port_a, port_b = free_udp_ports(2)
     radio_a = radio(tmp_path / "a", "a", port_a, port_b, medium) if (tmp_path / "a").mkdir() is None else None
     radio_b = radio(tmp_path / "b", "b", port_b, port_a, medium) if (tmp_path / "b").mkdir() is None else None
     try:
@@ -95,7 +91,7 @@ def test_a_receiver_that_forgot_its_sessions_answers_and_the_sender_moves_to_a_n
     """Contract 3, A7.1: a device with its sessions in memory starts again, and the sender's next message in the old
     session gets a receipt of kind 4. The sender stops in it after that one try, not after 30, and the message after
     goes in a new session. In the field the old session took about four minutes of tries over LoRa (28 November 2026)."""
-    port_a, port_b = free_port(), free_port()
+    port_a, port_b = free_udp_ports(2)
     (tmp_path / "a").mkdir()
     (tmp_path / "b").mkdir()
     radio_a = radio(tmp_path / "a", "a", port_a, port_b, CLEAN)
@@ -138,7 +134,7 @@ def test_a_receiver_that_forgot_its_sessions_answers_and_the_sender_moves_to_a_n
 
 def test_a_radio_that_speaks_before_its_peer_is_up_still_hears_it_afterwards(tmp_path):
     """Windows answers a frame to a port nobody listens on with an error on the next receive; listening goes on."""
-    port, peer = free_port(), free_port()
+    port, peer = free_udp_ports(2)
     (tmp_path / "a").mkdir()
     process = radio(tmp_path / "a", "a", port, peer, CLEAN)
     try:

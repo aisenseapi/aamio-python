@@ -19,6 +19,8 @@ import time
 
 import pytest
 
+from loopback_ports import free_udp_ports as free_ports
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
 LAN = ROOT / "addons" / "lan" / "src"
@@ -31,17 +33,6 @@ from aamio.errors import CodedLookupError, CodedRuntimeError, CodedValueError
 from aamio.runtime import Runtime, is_message_hash
 
 NOWHERE = "http://127.0.0.1:9"
-
-
-def free_ports(count):
-    probes = [socket.socket(socket.AF_INET, socket.SOCK_DGRAM) for _ in range(count)]
-    try:
-        for probe in probes:
-            probe.bind(("127.0.0.1", 0))
-        return [probe.getsockname()[1] for probe in probes]
-    finally:
-        for probe in probes:
-            probe.close()
 
 
 def lan_variables(port, peer):

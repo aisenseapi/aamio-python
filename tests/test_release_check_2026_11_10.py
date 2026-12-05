@@ -461,7 +461,7 @@ class BrokenOff(http.server.BaseHTTPRequestHandler):
 
 def test_an_anchoring_whose_answer_broke_off_after_its_status_keeps_the_status_and_the_receipt_stands():
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), BrokenOff)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
     try:
         client = AamioClient(verifyum="http://127.0.0.1:%d/mcp" % server.server_address[1])
         status, said = client.anchor("00" * 32, "idempotency")

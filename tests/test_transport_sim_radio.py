@@ -18,6 +18,8 @@ import time
 
 import pytest
 
+from loopback_ports import free_udp_port
+
 from aamio import transport_host
 from aamio.transport_host import TransportProcess
 
@@ -26,12 +28,6 @@ SIM = ROOT / "addons" / "sim-radio" / "src"
 MANIFEST = json.loads((SIM / "aamio_sim_radio" / "aamio-addon.json").read_text(encoding="utf-8"))
 # Long enough to be a frame, as the core makes them.
 FRAME = b"AF" + bytes(20)
-
-
-def free_udp_port():
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
 
 
 def radio(folder, **settings):

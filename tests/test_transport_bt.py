@@ -16,6 +16,8 @@ import time
 
 import pytest
 
+from loopback_ports import free_ports
+
 from aamio import carry_state, transport_host
 from aamio.carrier import Carrier
 from aamio.carry_state import CarryState
@@ -25,17 +27,6 @@ from aamio.transport_host import TransportProcess
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BT = ROOT / "addons" / "bt" / "src"
 A, B = Keys(bytes(range(32))), Keys(bytes(range(32, 64)))
-
-
-def free_ports(count):
-    probes = [socket.socket(socket.AF_INET, socket.SOCK_STREAM) for _ in range(count)]
-    try:
-        for probe in probes:
-            probe.bind(("127.0.0.1", 0))
-        return [probe.getsockname()[1] for probe in probes]
-    finally:
-        for probe in probes:
-            probe.close()
 
 
 def bt_process(tmp_path, port, peers=()):
@@ -179,6 +170,8 @@ def test_a_probe_opens_nothing_and_sends_no_ready(tmp_path):
 def test_bluetooth_that_cannot_be_opened_is_down_until_it_opens_and_then_up_with_room(tmp_path):
     (port,) = free_ports(1)
     holder = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+        holder.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
     holder.bind(("127.0.0.1", port))
     holder.listen(1)
     process = bt_process(tmp_path, port)

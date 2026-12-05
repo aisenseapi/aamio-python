@@ -9,10 +9,11 @@ home in the field. The service is at http://127.0.0.1:9, where nobody answers: w
 
 import os
 import pathlib
-import socket
 import sys
 
 import pytest
+
+from loopback_ports import free_tcp_port as free_port
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
@@ -24,12 +25,6 @@ from aamio import addons, mcp_server, transports
 from aamio.runtime import Runtime
 
 NOWHERE = "http://127.0.0.1:9"
-
-
-def free_port():
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
 
 
 @pytest.fixture

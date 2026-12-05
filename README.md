@@ -423,3 +423,14 @@ py -V:3.12-64 -m aamio whoami
 ```
 
 Then write `py -V:3.12-64 -m aamio` wherever this page writes `aamio`.
+
+## Running the full Python test suite
+
+From the repository root, install the test dependency once in your development environment and run the suite with four workers:
+
+```sh
+python -m pip install -r tests/requirements-parallel.txt
+python -m pytest -q -rs -n 4 --dist=loadgroup --max-worker-restart=0 tests
+```
+
+For the cross-runtime tests, keep `aamio-php` and `aamio-js` beside this checkout and provide PHP with sodium and Node.js 20 or newer. If the executables are outside your path, set `AAMIO_TEST_PHP` and `AAMIO_TEST_NODE` to JSON arrays containing the command and its arguments. The `-rs` option lists the reason for each skip. Public live tests require `AAMIO_LIVE=1`. To debug a single case, run `python -m pytest path/to/test_file.py::test_name`.

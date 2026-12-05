@@ -22,6 +22,8 @@ import time
 
 import pytest
 
+from loopback_ports import free_udp_ports as free_ports
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
 EARSHOT = ROOT / "addons" / "earshot" / "src"
@@ -37,17 +39,6 @@ from aamio_earshot_link import transport as link  # noqa: E402
 
 NOWHERE = "http://127.0.0.1:9"
 SPEED = "8"
-
-
-def free_ports(count):
-    probes = [socket.socket(socket.AF_INET, socket.SOCK_DGRAM) for _ in range(count)]
-    try:
-        for probe in probes:
-            probe.bind(("127.0.0.1", 0))
-        return [probe.getsockname()[1] for probe in probes]
-    finally:
-        for probe in probes:
-            probe.close()
 
 
 def air(port, *peers, speed=SPEED, **more):
