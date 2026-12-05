@@ -24,7 +24,7 @@ from aamio.errors import code_of
 from aamio.runtime import Runtime, SendFailed
 
 from . import model, protocol
-from .door import Door
+from .door import Door, board_for
 from .jobs import Jobs
 
 FOLLOW_EVERY = 5          # seconds between looks at the outbox for answers a transport still carries
@@ -37,8 +37,8 @@ FAILED_TURN_PAUSE = 5     # seconds after a turn that failed in a way nothing he
 ROOM_MARGIN = 32
 ENDINGS = ("not_stored", "session_unknown", "session_unknown_other")
 GREET_GAP = 300           # seconds before a key that poked is greeted again: the address it got is good for longer
-GREET_TRIES = 3           # tries at a greeting the service was too busy for or out of reach for, NOT_SENT_RETRY apart
-GREET_WAITING = 100       # greetings that wait for another try at most; one more is given up at its first
+GREET_TRIES = 3           # tries at a greeting that is known not to have gone, NOT_SENT_RETRY apart
+GREETINGS_A_TURN = 5      # greetings sent in one turn at most, so that a crowd of pokes does not hold the model up
 
 TAKEN = {
     "new": "queued for the model",
@@ -123,8 +123,6 @@ class Worker:
         self.held = []
         # A turn has failed, and what it left half done is not picked up yet.
         self.stumbled = False
-        # Greetings that did not go because the service was busy or out of reach: (when to try again, the post, tries so far).
-        self.greet_again = []
 
     # ------------------------------------------------------------------ opening and closing
 
@@ -133,7 +131,10 @@ class Worker:
 
     def _door(self, rt):
         """The door of the open mode. It reads with clients of its own, one for each call it holds at the service."""
-        return Door(self.config, rt.keys, self.jobs, lambda: AamioClient(rt.client.host, board=rt.client.board), clock=self.clock, log=self.log)
+        board, problem = board_for(self.config, rt.client.host) if self.config.poke else (rt.client.board, None)
+        if problem is not None:
+            raise ValueError(problem)
+        return Door(self.config, rt.keys, self.jobs, lambda: AamioClient(rt.client.host, board=board), clock=self.clock, log=self.log)
 
     def _aamio_said(self, line):
         """What the runtime says, once a minute at most for the same words: without its inbox it says so every 2 s."""
@@ -150,6 +151,7 @@ class Worker:
         self.jobs = Jobs(self.config.jobs_path, self.clock)
         try:
             resumed = self.jobs.resume(self.config.model_tries)
+            greetings = self.jobs.greetings_resume()
             self.rt = self.runtime_factory()
             self.rt.work_budget = self.config.send_wait
             self.rt.start(require_inbox=False)
@@ -161,6 +163,8 @@ class Worker:
         if any(resumed.values()):
             self.log("after the last stop: %(asked_again)d question(s) go to the model again, %(given_up)d were given up, "
                      "and %(uncertain)d answer(s) being sent are uncertain until asked again" % resumed)
+        if greetings:
+            self.log("after the last stop: %d greeting(s) were being sent, may have arrived, and are not sent again" % greetings)
         return self
 
     def close(self):
@@ -204,6 +208,7 @@ class Worker:
             self.pick_up()
         self.intake(0 if self.jobs.has_work() or self.held else wait)
         self.knocks()
+        self.greetings()
         self.follow_up()
         did = self.deliver_next() or self.answer_next()
         self.prune()
@@ -219,10 +224,13 @@ class Worker:
         asked for, as after a stop.
         """
         resumed = self.jobs.resume(self.config.model_tries)
+        greetings = self.jobs.greetings_resume()
         self.stumbled = False
         if any(resumed.values()):
             self.log("after the turn that failed: %(asked_again)d question(s) go to the model again, %(given_up)d were given up, "
                      "and %(uncertain)d answer(s) being sent are uncertain until asked again" % resumed)
+        if greetings:
+            self.log("after the turn that failed: %d greeting(s) were being sent, may have arrived, and are not sent again" % greetings)
 
     def _who(self, key):
         if not isinstance(key, str):
@@ -262,10 +270,7 @@ class Worker:
         if self.door is None:
             return
         self.door.tend()
-        now = time.monotonic()
-        again = [("poke", post, tried) for due, post, tried in self.greet_again if due <= now]
-        self.greet_again = [waiting for waiting in self.greet_again if waiting[0] > now]
-        events, self.held = self.held + again + self.door.events(), []
+        events, self.held = self.held + self.door.events(), []
         for index, event in enumerate(events):
             try:
                 try:
@@ -282,7 +287,7 @@ class Worker:
         if event[0] == "message":
             self.knock(event[1], event[2])
         elif event[0] == "poke":
-            self.greet(event[1], event[2] if len(event) > 2 else 0)
+            self.greet(event[1])
         elif event[0] == "gone":
             self.jobs.door_gone(event[1])
             self.log("the door %s is closed: %s" % (event[1], event[2]))
@@ -331,52 +336,62 @@ class Worker:
             self.log("question %s from %s at the door: %s%s" % (ask.request_id[:8], who, TAKEN[outcome], told))
         self.jobs.door_read(door, seq_of(message), 1)
 
-    def greet(self, post, tried=0):
-        """A post on the board for this partner's prefix: whoever posted it gets the greeting and the door's address,
-        at the inbox on the post, sealed to the key on the post. tried is how many tries at it came before this one.
+    def greet(self, post):
+        """A post on the board for this partner's prefix: the greeting it gets is written down, to go in its turn.
 
-        How far the pokes are read is written last, as for a door: a stop before that meets the poke once more at the
-        next start, and a key that was greeted is not greeted again within GREET_GAP.
+        One greeting for one post, kept by the post's id and written before how far the pokes are read. A stop in
+        between meets the post once more at the next start, and finds its greeting there. What is sent, when, and how
+        often is greetings()'s to say.
         """
         if not isinstance(post, dict):
             return
-        self.greeting(post, tried)
-        # At the first try only: by a later one, pokes that came after this one may have been read.
-        if tried == 0 and seq_of(post) > 0:
-            self.jobs.kept("poke_cursor", seq_of(post))
-
-    def greeting(self, post, tried=0):
-        config = self.config
-        key, w = post.get("key"), post.get("w")
+        key, w, post_id = post.get("key"), post.get("w"), post.get("id")
         tags = post.get("tags") if isinstance(post.get("tags"), list) else []
         # The board lists a tag under the prefix with the prefix's own, and only the exact tag is a poke for this key.
-        if not is_key(key) or not isinstance(w, str) or not protocol.ADDRESS.fullmatch(w) or "poke." + self.door.prefix not in tags:
+        if not is_key(key) or not isinstance(w, str) or not protocol.ADDRESS.fullmatch(w) or "poke." + self.door.prefix not in tags \
+                or not isinstance(post_id, str) or not 0 < len(post_id) <= 64:
             self.jobs.refused("poke_not_one")
+        elif key != self.rt.keys.public:
+            if self.jobs.greeting_new(post_id, key, w, GREET_GAP, self.config.open_daily_total) in ("greeted", "full"):
+                self.jobs.refused("poke_greeted")
+        if seq_of(post) > 0:
+            self.jobs.kept("poke_cursor", seq_of(post))
+
+    def greetings(self):
+        """The greetings that are due go, a few in a turn: to the inbox on the post, sealed to the key on the post.
+
+        Each is marked as being sent before it goes, so one whose send was under way at a stop is not sent again: it may
+        have arrived. One that is known not to have gone, as when the gate of the inbox could not be read, is tried
+        again, GREET_TRIES times in all, also after a start. One whose send got no answer, or a 5xx, may have arrived
+        and is not tried again: whoever poked takes none, one or the same greeting twice, and pokes again when none came.
+        """
+        if self.door is None or not self.config.poke:
             return
-        if key == self.rt.keys.public:
-            return
-        who = self._who(key)
-        address = self.door.tend()
-        if address is None:
-            self.jobs.refused("poke_no_door")
-            self.log("%s poked, and there is no door to tell it of" % who)
-            return
-        if not self.jobs.greeting_due(key, GREET_GAP, config.open_daily_total):
-            self.jobs.refused("poke_greeted")
-            return
-        body = {"from": self.rt.keys.hash[:8], "post": post.get("id"), "reply_to": address, "text": config.poke_greeting, "data": protocol.hello_data()}
-        outcome, detail = self.send_open(w, key, body)
-        if outcome == "stored":
-            self.jobs.greeted(key)
-            self.log("%s poked, and was told where the door is" % who)
-        elif outcome == "later" and tried + 1 < GREET_TRIES and len(self.greet_again) < GREET_WAITING:
-            # The service was busy or out of reach just now, as while it starts again, and nothing went. Whoever poked
-            # waits for the greeting, so it is tried again as an answer is: twice more, and after that the key pokes again.
-            self.greet_again.append((time.monotonic() + NOT_SENT_RETRY, post, tried + 1))
-            self.log("%s poked, and the greeting did not go (%s); it is tried again in %d s" % (who, detail, NOT_SENT_RETRY))
-        else:
-            self.jobs.refused("poke_" + outcome)
-            self.log("%s poked, and was not told where the door is (%s: %s)" % (who, outcome, detail))
+        for _ in range(GREETINGS_A_TURN):
+            # The door first: a greeting is not marked as being sent while there is no address to put in it.
+            address = self.door.tend()
+            row = self.jobs.claim_greeting() if address is not None else None
+            if row is None:
+                return
+            who = self._who(row["peer"])
+            body = {"from": self.rt.keys.hash[:8], "post": row["post"], "reply_to": address, "text": self.config.poke_greeting, "data": protocol.hello_data()}
+            outcome, detail = self.send_open(row["w"], row["peer"], body)
+            if outcome == "stored":
+                self.jobs.greeting_ended(row, "sent")
+                self.log("%s poked, and was told where the door is" % who)
+            elif outcome == "unknown":
+                self.jobs.greeting_ended(row, "uncertain", detail[:300])
+                self.jobs.refused("poke_unknown")
+                self.log("%s poked, and the greeting may or may not have arrived (%s). It is not sent again" % (who, detail))
+            elif outcome == "later" and row["tries"] < GREET_TRIES:
+                # The service was busy or out of reach before anything went, as while it starts again. Whoever poked
+                # waits for the greeting, so it is tried again as an answer is.
+                self.jobs.greeting_ended(row, "waiting", detail[:300], NOT_SENT_RETRY)
+                self.log("%s poked, and the greeting did not go (%s); it is tried again in %d s" % (who, detail, NOT_SENT_RETRY))
+            else:
+                self.jobs.greeting_ended(row, "given_up", ("%s: %s" % (outcome, detail))[:300])
+                self.jobs.refused("poke_" + outcome)
+                self.log("%s poked, and was not told where the door is (%s: %s)" % (who, outcome, detail))
 
     def send_open(self, to, key, body):
         """One message through the door, as Door.send gives it. A send that fails in a way it did not foresee is a

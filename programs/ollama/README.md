@@ -95,15 +95,28 @@ poke = true
 
 A key nobody named is answered over the aamio service, and `open` is what
 says so. `allowed_keys` may be empty, or name partners that ask over their
-routes as before: `allow_https` is still about them alone.
+routes as before: `allow_https` is still about them alone, and about what
+they ask over a route. A partner that writes to the door is one more key
+there: it named an address, and is answered at it.
 
 **How a key finds the door.** The door's address changes, and the partner's
 key does not. With `poke = true` the partner answers pokes: a key that knows
 the partner's key posts a poke for it on the aamio board, and the partner
 writes back to the inbox on that post with a greeting that names the door. The
-greeting goes once in five minutes to a key, however often it pokes. When the
-service is busy or out of reach as it goes, it is tried twice more, half a
-minute apart, and after that the key pokes again.
+greeting goes once in five minutes to a key, however often it pokes.
+
+One post gets one greeting, written down by the id of the post before it is
+sent. When the gate of the inbox on the post cannot be read, nothing has gone,
+and the greeting is tried twice more, half a minute apart, also after a start.
+When it went out and no answer came back, or a 5xx did, it may have arrived,
+and it is not sent again. So a key that pokes takes none, one, or now and then
+the same greeting twice, ties it to its own post by `post`, and pokes again
+when none came.
+
+The board the pokes are looked for on is named apart from the service: with
+`board`, or with `AAMIO_BOARD` as for every aamio client. With `host` set to a
+service of your own and no board named, `run` does not start with `poke`,
+since the board would else be the public one.
 
 **Try one from any machine:**
 
@@ -115,6 +128,17 @@ It makes a key and an inbox for the one question, pokes, asks at the door the
 greeting names, prints the answer, and takes the poke and the inbox down. No
 home is used. The answer is printed without its control characters, other
 than line breaks and tabs; `--json` gives it as it came.
+
+- **Every run is a new asker.** The partner knows a question by the key that
+  asked and its id, and each run makes a new key. So the same command run
+  again asks a new question, and `--id` there only names it.
+- **With `--host`, name the board too,** with `--board` or `AAMIO_BOARD`. Left
+  out, the poke would go to the public board, and the command stops instead.
+- **When it is not known whether the question arrived,** as after a 502, the
+  command says so and waits for the answer all the same.
+- **Nothing is posted or sent on a guess.** When the board does not say what
+  work it advises, or the gate of the door cannot be read, the command stops
+  and says which.
 
 **What the one who runs it decides, and a stranger does not:**
 
@@ -282,6 +306,8 @@ When the same question comes again under its id, the answer goes again.
   start.
 - **While an answer is being sent:** it is uncertain, and goes again when it is
   asked for.
+- **While a greeting is being sent:** it may have arrived, and is not sent
+  again. One that had not gone yet goes after the start.
 - **With a message from the door in hand:** how far a door is read is written
   down after its message is taken. A stop in between hands the message over
   once more at the next start, and it is still one question. The same holds
@@ -311,6 +337,7 @@ that every `--every` seconds.
 | `allowed_keys` | `[]` | the keys that may ask; each must also be a partner in the home |
 | `allow_https` | `false` | answer a partner with no transport over the aamio service |
 | `host` | aamio.at | the aamio service the home uses |
+| `board` | `AAMIO_BOARD`, or the public board | the board pokes are looked for on. Needed with `poke` when `host` is a service of your own |
 | `system` | answer briefly, in the question's language | the system message the model gets |
 | `ollama_port` | `11434` | Ollama's port on 127.0.0.1 |
 | `model_timeout` | `120` | seconds the model may take for one answer |
@@ -360,6 +387,8 @@ The queue is `ollama/jobs.sqlite3` in the home:
 - **For a key nobody named:** the address its answer goes to, with the job.
   How many questions it asked in a day, as the key and a number, kept for that
   day and the next. And when it was last greeted, kept for a day.
+- **The greetings:** one row for each post that poked the partner, with the
+  key and the inbox on the post and how the greeting ended, kept for a day.
 - **The doors:** each with its read key, until its inbox has run out. A read
   key reads what is written to that door, which is why the file is the
   owner's alone.
@@ -397,6 +426,11 @@ own, not one you read yourself.
 - **Stored is as far as an open answer is followed.** An answer to a key
   nobody named is delivered when the service has taken it into the inbox the
   question named. There is no receipt from a key that is no partner.
+- **An answer that may have arrived is not sent again by itself.** After an
+  answer went out and no reply came back, or a 5xx did, it is uncertain: the
+  service may have taken it. It goes again when the same key asks again under
+  the same id. Only what is known not to have gone, as when the gate of the
+  address could not be read, is tried again by itself.
 - **Not run for strangers yet.** The open mode has run against a copy of the
   service on one machine, and against no model that anybody could reach.
 - **The field terminals' own format:** a `body.once` of 16 hex characters

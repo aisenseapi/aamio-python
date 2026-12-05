@@ -50,6 +50,8 @@ def test_a_file_is_read_and_a_relative_home_is_taken_from_where_the_file_is(tmp_
     ({"home": "h", "model": "m", "allowed_keys": [KEY, KEY]}, "names a key twice"),
     ({"home": "h", "model": "m", "max_pending": 2, "max_pending_per_peer": 3}, "max_pending_per_peer is at most max_pending"),
     ({"home": "h", "model": "m", "host": "aamio.at"}, "host is the address of an aamio service"),
+    ({"home": "h", "model": "m", "board": "board.aamio.at"}, "board is the address of an aamio board"),
+    ({"home": "h", "model": "m", "board": 7}, "board is a text that is not empty"),
     ({"home": "h", "model": " "}, "model is a text that is not empty"),
     ({"home": "h", "model": "m", "keep_alive": True}, "keep_alive is a duration"),
 ])

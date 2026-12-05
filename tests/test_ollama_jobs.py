@@ -344,17 +344,59 @@ def test_the_words_that_say_a_quota_is_used_up_are_an_answer_ready_to_go_without
     assert jobs.tell(knock(), "quota_key") is None
 
 
-def test_a_key_that_poked_is_greeted_again_only_after_the_gap_and_tries_are_counted_by_the_day(jobs, clock):
-    assert jobs.greeting_due(A, 300, 10) is True
-    # Not greeted yet: the try went wrong, and it may be tried again.
-    assert jobs.greeting_due(A, 300, 10) is True
-    jobs.greeted(A)
-    assert jobs.greeting_due(A, 300, 10) is False
+def test_a_post_that_poked_is_one_greeting_however_often_it_is_read(jobs, clock):
+    assert jobs.greeting_new("p1", A, REPLY, 300, 10) == "new"
+    # The same post read again, as after a stop, is known, and is not counted again.
+    assert jobs.greeting_new("p1", A, REPLY, 300, 10) == "known"
+    # Another post from the key while its greeting waits to go gets none of its own.
+    assert jobs.greeting_new("p2", A, REPLY, 300, 10) == "greeted"
+    row = jobs.claim_greeting()
+    assert (row["post"], row["peer"], row["w"], row["state"], row["tries"]) == ("p1", A, REPLY, "sending", 1) and jobs.claim_greeting() is None
+    # Nor while it is being sent, nor within the gap after it went.
+    assert jobs.greeting_new("p2", A, REPLY, 300, 10) == "greeted"
+    jobs.greeting_ended(row, "sent")
+    assert jobs.greeting_new("p3", A, REPLY, 300, 10) == "greeted"
     clock.now += 300
-    assert jobs.greeting_due(A, 300, 10) is True
-    assert jobs.open_today()["greeted"] == 3
-    # As many tries in a day as was set, for all keys together.
-    assert jobs.greeting_due(B, 300, 3) is False
+    assert jobs.greeting_new("p4", A, REPLY, 300, 10) == "new"
+    assert jobs.open_today()["greeted"] == 2
+    # As many in a day as was set, for all keys together.
+    assert jobs.greeting_new("p5", B, REPLY, 300, 2) == "full"
+
+
+def test_a_greeting_that_did_not_go_waits_for_its_next_try_and_one_that_may_have_gone_is_not_tried_again(jobs, clock):
+    jobs.greeting_new("p1", A, REPLY, 300, 10)
+    row = jobs.claim_greeting()
+    jobs.greeting_ended(row, "waiting", "the gate could not be read", 30)
+    assert jobs.claim_greeting() is None
+    clock.now += 30
+    row = jobs.claim_greeting()
+    assert row["tries"] == 2 and row["note"] == "the gate could not be read"
+    jobs.greeting_ended(row, "uncertain", "no answer came")
+    clock.now += 3600
+    assert jobs.claim_greeting() is None
+    # It may have arrived, so the key was not greeted again within the gap, and a given-up one says nothing of the kind.
+    clock.now -= 3600
+    assert jobs.greeting_new("p2", A, REPLY, 300, 10) == "greeted"
+    jobs.greeting_new("p3", B, REPLY, 300, 10)
+    jobs.greeting_ended(jobs.claim_greeting(), "given_up", "refused: seal")
+    assert jobs.greeting_new("p4", B, REPLY, 300, 10) == "new"
+
+
+def test_a_greeting_that_was_being_sent_at_a_stop_is_uncertain_and_one_that_waited_waits_on(tmp_path, clock):
+    path = str(tmp_path / "home" / "ollama" / "jobs.sqlite3")
+    first = Jobs(path, clock)
+    first.greeting_new("p1", A, REPLY, 300, 10)
+    first.greeting_new("p2", B, REPLY, 300, 10)
+    assert first.claim_greeting()["post"] == "p1"
+    first.close()
+    second = Jobs(path, clock)
+    try:
+        assert second.greetings_resume() == 1 and second.greetings_resume() == 0
+        assert tuple(second.db.execute("SELECT state, note FROM greetings WHERE post='p1'").fetchone()) == ("uncertain", "stopped while sending")
+        assert second.claim_greeting()["post"] == "p2" and second.claim_greeting() is None
+        assert second.greeting_new("p3", A, REPLY, 300, 10) == "greeted"
+    finally:
+        second.close()
 
 
 def test_the_doors_are_kept_with_how_far_each_is_read_and_how_many_messages_it_took(jobs, clock):
@@ -382,8 +424,8 @@ def test_a_value_is_kept_between_runs(jobs):
 
 def test_what_the_open_mode_counts_is_pruned_when_it_is_of_no_more_use(jobs, clock):
     at_the_door(jobs, knock())
-    jobs.greeting_due(A, 300, 10)
-    jobs.greeted(A)
+    jobs.greeting_new("p1", A, REPLY, 300, 10)
+    jobs.greeting_ended(jobs.claim_greeting(), "sent")
     jobs.door_add("a" * 20, "r" * 26, clock.now + 3600)
     clock.now += 86401
     jobs.prune(48 * 3600)
@@ -391,6 +433,7 @@ def test_what_the_open_mode_counts_is_pruned_when_it_is_of_no_more_use(jobs, clo
     assert jobs.db.execute("SELECT COUNT(*) FROM open_days").fetchone()[0] == 2
     assert jobs.db.execute("SELECT COUNT(*) FROM doors").fetchone()[0] == 0
     assert jobs.db.execute("SELECT COUNT(*) FROM greeted").fetchone()[0] == 0
+    assert jobs.db.execute("SELECT COUNT(*) FROM greetings").fetchone()[0] == 0
     clock.now += 2 * 86400
     jobs.prune(48 * 3600)
     assert jobs.db.execute("SELECT COUNT(*) FROM open_days").fetchone()[0] == 0

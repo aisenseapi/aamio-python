@@ -24,11 +24,13 @@ pokes. Each is a thread of its own with a client of its own, and all they do is 
 """
 
 import json
+import os
 import queue
 import threading
 import time
 
 from aamio import gate as aamio_gate
+from aamio.client import DEFAULT_BOARD, DEFAULT_HOST
 from aamio.crypto import hash_prefix, thread_signing_input
 
 DOOR_TTL = 3600        # the longest an inbox lives at the service
@@ -41,6 +43,21 @@ WAIT = 25              # seconds a read is held at the service
 RETRY = (5, 10, 30, 60)   # seconds between tries while the service does not answer
 BUSY = 30              # seconds before the next try after the service said too many requests
 QUIET = 2.0            # a call that brought nothing is not made again sooner than this after it was made
+
+
+def board_for(config, host):
+    """The board pokes are asked for at, and what is wrong or None: (board, problem).
+
+    Pokes are posts on a board, and the board is named apart from the service: in the configuration, or in AAMIO_BOARD
+    as for every aamio client. With a service of one's own and no board named, the client's board is the public one,
+    and a poke there would be answered with a door that nobody there can reach. So that is asked for, not assumed."""
+    named = config.board or os.environ.get("AAMIO_BOARD")
+    if named:
+        return named.rstrip("/"), None
+    if host.rstrip("/") != DEFAULT_HOST:
+        return None, ("poke asks a board for pokes, and with the service at %s the board must be named too: set board in the configuration, "
+                      "or AAMIO_BOARD" % host.rstrip("/"))
+    return DEFAULT_BOARD, None
 
 
 class Door:
@@ -256,10 +273,14 @@ class Door:
         more than this partner does for a message. (outcome, detail):
 
             stored    the service took it, and detail is what it called it
-            unknown   no answer came, so it may have arrived
-            later     the service is busy or out of reach now, and nothing went
+            unknown   it went out, and no answer came or one that does not say: it may have arrived
+            later     nothing went: the gate of the address could not be read now, or the service said too many
             gone      there is no inbox at the address
             refused   it will not go as things are, and detail says why
+
+        later is said only of what is known not to have arrived, so whoever calls may try again. unknown is never tried
+        again by itself: a message the service took and something on the way back answered 502 to was sent once more,
+        and came twice (a review of 5 December 2026).
         """
         client = self.client
         try:
@@ -293,14 +314,21 @@ class Door:
             work = aamio_gate.solve(to, self.keys.public, envelope, bits, deadline=time.monotonic() + WORK_SECONDS)
             if work is None:
                 return "refused", "work: %d bits of proof of work were not found in %d seconds" % (bits, WORK_SECONDS)
-        status, data = client.post(to, envelope, self.keys.public, self.keys.sign(thread_signing_input(to, envelope)), "application/json", work)
+        try:
+            status, data = client.post(to, envelope, self.keys.public, self.keys.sign(thread_signing_input(to, envelope)), "application/json", work)
+        except Exception as error:
+            # From here on the message may have gone, whatever went wrong on the way back.
+            return "unknown", "the send failed with %s after the message may have gone" % error.__class__.__name__
         said = data if isinstance(data, dict) else {}
         if status == 201:
             return "stored", str(said.get("id") or said.get("seq") or "")
-        if status == 0:
-            return "unknown", "no answer from the service, so the message may have arrived"
+        if status == 0 or 500 <= status < 600:
+            # The message went out. A 5xx may be the service's own, from before it took anything, or a gateway's, from
+            # after the service took the message: the two look the same from here.
+            return "unknown", "%s after the message went out, so it may have arrived" % ("no answer came" if status == 0 else "the service answered %d" % status)
         if status in (404, 410):
             return "gone", "there is no inbox at the address (%d)" % status
-        if status == 429 or status >= 500:
-            return "later", "the service answered %d" % status
+        if status == 429:
+            # Too many requests is the service's own refusal, made before it takes anything.
+            return "later", "the service answered 429 and took nothing"
         return "refused", "the service answered %d: %s" % (status, str(said.get("error") or "")[:160])

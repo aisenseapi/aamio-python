@@ -7,10 +7,11 @@ answer to an earlier question, is never taken for this one.
 """
 
 import json
+import os
 import time
 
 from aamio import gate as aamio_gate
-from aamio.client import AamioClient, make_read_key, write_address
+from aamio.client import DEFAULT_HOST, AamioClient, make_read_key, write_address
 from aamio.crypto import Keys, board_delete_signing_input, board_signing_input, hash_prefix, is_envelope, is_key, thread_signing_input
 from aamio.errors import code_of
 
@@ -64,21 +65,33 @@ class KnockFailed(ValueError):
     """The question could not be asked: what stopped it, in words for whoever typed the command."""
 
 
-def knock(partner_key, question, host=None, board=None, wait=120, request_id=None, log=None, clock=time.monotonic, client=None):
+def knock(partner_key, question, host=None, board=None, wait=120, request_id=None, log=None, clock=time.monotonic, client=None, notes=None):
     """Ask an open partner as a key it has never seen, and give its answer as ask() does, or None after wait seconds.
 
     A key and an inbox are made for this one question and taken down after it. The partner is poked on the board, its
     greeting names the address of its door, the question goes there sealed, and the answer comes to the inbox. Nothing
     of a home is used or changed. What is public: that this key poked that partner, while the poke stands. The
     question and the answer are sealed.
+
+    Every call is a new key, and so a new asker to the partner: a question asked again in a new call is a new question
+    there, whatever id it carries. notes, when given, is a list that gets what whoever typed the command should be
+    told beside the answer, as that it is not known whether the question arrived.
     """
     log = log or (lambda line: None)
+    notes = notes if notes is not None else []
     if not is_key(str(partner_key)):
         raise KnockFailed("with --poke the partner is named by its key, 43 characters as aamio whoami shows one")
     request_id = request_id or protocol.new_id()
     if not protocol.ID.fullmatch(request_id):
         raise KnockFailed("an id is 32 lowercase hex characters")
-    client = client or AamioClient(host, board=board)
+    if client is None:
+        service = (host or os.environ.get("AAMIO_HOST") or DEFAULT_HOST).rstrip("/")
+        if not board and not os.environ.get("AAMIO_BOARD") and service != DEFAULT_HOST:
+            # The board is named apart from the service. Left out, it is the public one, and the poke would be posted
+            # there, for a partner that looks for it on the board of its own service.
+            raise KnockFailed("the service is %s, and no board is named: say which board the poke is posted on, with --board or AAMIO_BOARD. "
+                              "Left out, it would be the public board" % service)
+        client = AamioClient(host, board=board)
     keys = Keys.generate()
     read_key = make_read_key()
     inbox = write_address(read_key)
@@ -120,16 +133,31 @@ def knock(partner_key, question, host=None, board=None, wait=120, request_id=Non
 
     try:
         status, described = client.board_descriptor()
-        post = {"kind": "need", "title": "Poke", "text": "A question for the model you answer with. Please say where to ask.",
-                "tags": ["poke." + hash_prefix(partner_key)], "w": inbox, "ttl": 600}
+        if status != 200:
+            # What the board advises is not known, which is not the same as that it advises none: a partner asks the
+            # board only for pokes that carry the work, and one posted without it would stand there unseen.
+            raise KnockFailed("the board at %s did not say what work it advises a post to carry (%s), so nothing was posted" % (client.board, status))
+        tag = "poke." + hash_prefix(partner_key)
+        post = {"kind": "need", "title": "Poke", "text": "A question for the model you answer with. Please say where to ask.", "tags": [tag], "w": inbox, "ttl": 600}
         body = json.dumps(post, separators=(",", ":"))
-        bits = aamio_gate.board_advised_bits(described) if status == 200 else 0
+        bits = aamio_gate.board_advised_bits(described)
         status, posted = client.board_post(body, keys.public, keys.sign(board_signing_input(keys.public, body)), aamio_gate.solve_board(keys.public, body, bits) if bits else None)
-        if status not in (200, 201) or not isinstance(posted, dict) or not posted.get("id"):
+        if status == 0 or 500 <= status < 600:
+            # It went out, and nothing says whether the board took it. This key has posted nothing else, so what the
+            # board lists for it under the tag is the poke, and it is taken down with the rest when this is over.
+            found, mine = client.board_find({"key": keys.public, "tags": [tag]})
+            listed = (mine.get("posts") or []) if found == 200 and isinstance(mine, dict) else []
+            posted = next((one for one in listed if isinstance(one, dict) and one.get("id")), None)
+            if posted is None:
+                raise KnockFailed("it is not known whether the poke was posted on %s (%s), and the board does not list it" % (client.board, status))
+        elif status not in (200, 201) or not isinstance(posted, dict) or not posted.get("id"):
             raise KnockFailed("the poke could not be posted on %s (%s)" % (client.board, status))
         post_id = posted["id"]
         log("poked %s as %s, a key made for this question" % (hash_prefix(partner_key), keys.public))
-        _, greeting = read(lambda body: kind_of(body).get("kind") == protocol.HELLO and isinstance(body.get("reply_to"), str) and protocol.ADDRESS.fullmatch(body["reply_to"]))
+        # The greeting to this poke, and no other: the inbox is named on a public post, so the partner can be made to
+        # write a greeting here for a post that is somebody else's.
+        _, greeting = read(lambda body: kind_of(body).get("kind") == protocol.HELLO and body.get("post") == post_id
+                           and isinstance(body.get("reply_to"), str) and protocol.ADDRESS.fullmatch(body["reply_to"]))
         if greeting is None:
             return None
         door = greeting["reply_to"]
@@ -137,16 +165,31 @@ def knock(partner_key, question, host=None, board=None, wait=120, request_id=Non
         envelope = keys.seal(partner_key, json.dumps({"text": question, "reply_to": inbox, "data": protocol.ask_data(request_id)}, ensure_ascii=False,
                                                      separators=(",", ":")).encode("utf-8"))
         status, gate, left = client.gate_timed(door)
-        plan = aamio_gate.plan(gate if status == 200 and isinstance(gate, dict) else {}, door, client.host, left)
+        tries = 0
+        while status not in (200, 404, 410) and tries < 3 and clock() + 2 < deadline:
+            # A gate that could not be read is not a door without one: the question is not sent on a guess.
+            time.sleep(2)
+            status, gate, left = client.gate_timed(door)
+            tries += 1
+        if status in (404, 410):
+            raise KnockFailed("the door the greeting named is gone (%s): run the command again" % status)
+        if status != 200:
+            raise KnockFailed("the gate of the door could not be read (%s), so the question was not sent" % status)
+        plan = aamio_gate.plan(gate if isinstance(gate, dict) else {}, door, client.host, left)
         work = None
         if plan.get("bits"):
             work = aamio_gate.solve(door, keys.public, envelope, plan["bits"], deadline=time.monotonic() + max(1, deadline - clock()))
             if work is None:
                 raise KnockFailed("the door asks for %d bits of proof of work, which was not found in the time left" % plan["bits"])
         status, said = client.post(door, envelope, keys.public, keys.sign(thread_signing_input(door, envelope)), "application/json", work)
-        if status != 201:
+        if status == 0 or 500 <= status < 600:
+            # It went out, and may be at the door: the answer is waited for all the same, and whoever asked is told.
+            notes.append("it is not known whether the question arrived at the door (%s)" % ("no answer" if status == 0 else status))
+            log("asked at the door %s as %s, and it is not known whether the question arrived (%s)" % (door, request_id, status))
+        elif status != 201:
             raise KnockFailed("the question was not taken at the door (%s): %s" % (status, (said or {}).get("error") if isinstance(said, dict) else said))
-        log("asked at the door %s as %s" % (door, request_id))
+        else:
+            log("asked at the door %s as %s" % (door, request_id))
         message, answer = read(lambda body: kind_of(body).get("id") == request_id and kind_of(body).get("kind") in ("answer", "error"))
         if answer is None:
             return None

@@ -3,7 +3,7 @@
     aamio-ollama doctor --config partner.toml [--probe]
     aamio-ollama run --config partner.toml
     aamio-ollama ask --home ASKING_HOME PARTNER "question" [--id ID] [--wait 120] [--json]
-    aamio-ollama ask --poke KEY_OF_AN_OPEN_PARTNER "question" [--wait 120] [--json]
+    aamio-ollama ask --poke KEY_OF_AN_OPEN_PARTNER "question" [--board BOARD] [--wait 120] [--json]
 """
 
 import argparse
@@ -14,11 +14,13 @@ import sys
 import threading
 import time
 
+from aamio.client import DEFAULT_HOST
 from aamio.errors import code_of
 from aamio.runtime import Runtime
 
 from . import __version__, client, model, protocol
 from .config import ConfigError, load
+from .door import board_for
 from .jobs import Jobs
 from .worker import Worker
 
@@ -81,7 +83,14 @@ def doctor(path, probe):
            % (config.open_daily_per_key, config.open_daily_total))
         info("the door asks %s of who writes there, and at most %s is done for a message that goes out: an answer to an address that requires more is not sent"
              % (_bits(config.open_gate_bits), _bits(config.open_work_bits)))
-        info("pokes for this key are answered with the door's address" if config.poke else "poke is off: a key has to be given the door's address another way")
+        if config.poke:
+            board, problem = board_for(config, config.host or os.environ.get("AAMIO_HOST") or DEFAULT_HOST)
+            if problem is not None:
+                bad(problem)
+            else:
+                info("pokes for this key are looked for on %s, and answered with the door's address" % board)
+        else:
+            info("poke is off: a key has to be given the door's address another way")
         info("what the model says goes out signed by this home's key, to whoever asked: it reads no files and calls no tools, and it can be wrong")
 
     try:
@@ -232,15 +241,24 @@ def run(path):
 def ask_open(args):
     """ask --poke: the question goes to an open partner from a key made for it, and no home is used."""
     request_id = args.id or protocol.new_id()
+    notes = []
+    if args.id:
+        # The partner knows a question by the key that asked and the id, and every run here asks as a new key.
+        print("with --poke every run asks as a new key, so --id names this question and does not get the answer to an earlier run",
+              file=sys.stderr)
     try:
         _stamp("poking %s to ask as %s" % (args.partner[:8], request_id))
-        reply = client.knock(args.partner, args.question, host=args.host, wait=args.wait, request_id=request_id, log=_stamp if args.verbose else None)
+        reply = client.knock(args.partner, args.question, host=args.host, board=args.board, wait=args.wait, request_id=request_id,
+                             log=_stamp if args.verbose else None, notes=notes)
     except client.KnockFailed as failure:
         print(str(failure), file=sys.stderr)
         return 2
+    finally:
+        for note in notes:
+            print(note, file=sys.stderr)
     if reply is None:
-        print("no answer within %d s. The partner may not be running, may not answer pokes, or may be busy: the same command asks again."
-              % args.wait, file=sys.stderr)
+        print("no answer within %d s. The partner may not be running, may not answer pokes, or may be busy. The same command asks again, "
+              "as a new key, and so as a new question to the partner." % args.wait, file=sys.stderr)
         return 4
     if args.json:
         print(json.dumps(reply, ensure_ascii=False))
@@ -296,7 +314,10 @@ def main(argv=None):
     asking.add_argument("question")
     asking.add_argument("--home", help="the asking home (default: AAMIO_HOME, or aamio's own default)")
     asking.add_argument("--host", help="the aamio service (default: aamio.at)")
-    asking.add_argument("--id", help="the id of a question asked before, to get its answer again")
+    asking.add_argument("--board", help="with --poke, the board the poke is posted on (default: AAMIO_BOARD, or the public board with the "
+                                         "public service). With --host it must be named")
+    asking.add_argument("--id", help="the id of a question asked before, to get its answer again. With --poke every run is a new asker, "
+                                      "so there it only names the question")
     asking.add_argument("--wait", type=int, default=120, help="seconds to wait for the answer (default 120)")
     asking.add_argument("--every", type=int, default=45, help="seconds between asks under the same id (default 45)")
     asking.add_argument("--json", action="store_true", help="the whole answer as JSON")

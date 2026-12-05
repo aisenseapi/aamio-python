@@ -280,19 +280,6 @@ def test_an_answer_to_an_address_that_is_gone_is_given_up(partner, service, fake
     assert one.rows("SELECT state FROM jobs")[0]["state"] == "failed"
 
 
-def test_an_answer_the_service_is_too_busy_for_goes_when_it_is_not(partner, service, fake):
-    one = partner()
-    asker = Asker(service)
-    fake.delay = 0.5
-    asker.ask(one.doors()[0], one.key, "Senere?", RID)
-    service.post_status = 503
-    until(lambda: one.said("later (the service answered 503)"), what="the send is put off")
-    assert service.messages(asker.w) == []
-    service.post_status = None
-    until(lambda: asker.got(), what="the answer goes")
-    assert asker.got()[0][1]["text"] == "Svar:\nSenere?" and len(fake.calls) == 1
-
-
 def test_an_answer_whose_send_got_no_reply_is_not_sent_again_until_it_is_asked_for(partner, service, fake):
     one = partner()
     door = one.doors()[0]
@@ -512,7 +499,7 @@ def test_a_stop_while_a_question_is_taken_in_does_not_lose_it_and_it_is_answered
     assert [(row["cursor"], row["taken"]) for row in one.rows("SELECT * FROM doors")] == [(1, 1)]
 
 
-@pytest.mark.parametrize("after", ["greeting_due", "kept"])
+@pytest.mark.parametrize("after", ["greeting_new", "kept"])
 def test_a_stop_while_a_poke_is_greeted_does_not_lose_the_greeting_and_it_comes_once(partner, service, fake, monkeypatch, after):
     """How far the pokes are read was written first, and a stop right after it left a poke that was never greeted."""
     one = partner(poke=True)
@@ -822,9 +809,11 @@ def test_a_turn_that_fails_is_said_in_the_queue_s_own_words_or_by_where_it_faile
 
 
 def test_a_greeting_the_service_was_too_busy_for_is_tried_again_and_goes_when_it_is_not(partner, service, fake, monkeypatch):
-    """A greeting was tried once. One the service answered 429 or 503 to, as while it starts again, was given up, and
-    whoever poked waited out its time for nothing (the first run from the wheel with a real model, 5 December 2026)."""
-    monkeypatch.setattr(worker_module, "NOT_SENT_RETRY", 0.6)
+    """A greeting was tried once. One whose gate the service answered 429 or 503 for, as while it starts again, was
+    given up, and whoever poked waited out its time for nothing (the first run from the wheel with a real model, 5
+    December 2026). Nothing had gone, so the try is safe to make again."""
+    # The queue counts whole seconds, so two of them are between one and two.
+    monkeypatch.setattr(worker_module, "NOT_SENT_RETRY", 2)
     one = partner(poke=True)
     prefix = hash_prefix(one.key)
     asker, later = Asker(service), Asker(service)
@@ -838,18 +827,19 @@ def test_a_greeting_the_service_was_too_busy_for_is_tried_again_and_goes_when_it
     service.gate_timed = timed
     service.gate_status = 429
     first = service.poke(prefix, asker.keys.public, asker.w)
-    until(lambda: one.said("poked, and the greeting did not go (the gate of the address could not be read (429)); it is tried again in 0 s"), what="the first try")
+    until(lambda: one.said("poked, and the greeting did not go (the gate of the address could not be read (429)); it is tried again in 2 s"), what="the first try")
     # Another poke is read meanwhile, and how far the pokes are read is not taken back by the try to come.
     service.gate_status = None
     second = service.poke(prefix, later.keys.public, later.w)
     until(lambda: asker.got() and later.got(), what="both greetings")
     time.sleep(0.3)
     mine = [at for w, at in tries if w == asker.w]
-    assert len(mine) == 2 and mine[1] - mine[0] >= 0.55, "tried again when its time had come, and not before"
+    assert len(mine) == 2 and mine[1] - mine[0] >= 0.9, "tried again when its time had come, and not before"
     assert len(asker.got()) == 1 and asker.got()[0][1]["data"] == protocol.hello_data() and asker.got()[0][1]["post"] == first["id"]
     one.close()
     assert one.rows("SELECT * FROM refusals") == []
     assert int(one.rows("SELECT value FROM meta WHERE key='poke_cursor'")[0]["value"]) == second["seq"]
+    assert [(row["post"], row["state"], row["tries"]) for row in one.rows("SELECT * FROM greetings ORDER BY rowid")] == [(first["id"], "sent", 2), (second["id"], "sent", 1)]
 
 
 def test_a_greeting_that_cannot_go_is_given_up_after_three_tries_and_the_next_key_is_greeted(partner, service, fake):
@@ -868,18 +858,233 @@ def test_a_greeting_that_cannot_go_is_given_up_after_three_tries_and_the_next_ke
     until(lambda: other.got(), what="a greeting for the next key")
     one.close()
     assert {row["reason"]: row["count"] for row in one.rows("SELECT * FROM refusals")} == {"poke_later": 1}
-    assert one.rows("SELECT greeted FROM open_days WHERE peer='*'")[0]["greeted"] == 4
+    # One greeting begun for each poke, however many tries it took.
+    assert one.rows("SELECT greeted FROM open_days WHERE peer='*'")[0]["greeted"] == 2
 
 
-def test_no_more_greetings_wait_for_another_try_than_was_set(partner, service, fake, monkeypatch):
-    monkeypatch.setattr(worker_module, "NOT_SENT_RETRY", 30)
-    monkeypatch.setattr(worker_module, "GREET_WAITING", 1)
+def test_an_answer_the_service_took_and_answered_502_to_is_uncertain_and_comes_once(partner, service, fake):
+    """The inbox stored the answer, and something on the way back answered 502. That was taken as nothing sent: the
+    answer went again at the next round, and whoever asked had two readable answers to one question (a review of 5
+    December 2026). It may have arrived, so it is not sent again by itself, at the next round or after a start."""
+    one = partner()
+    door = one.doors()[0]
+    asker = Asker(service)
+    fake.delay = 0.5
+    asker.ask(door, one.key, "En gang?", RID)
+    service.stored_then = [502]
+    until(lambda: one.said("unknown (the service answered 502 after the message went out, so it may have arrived), now uncertain"), what="the send is uncertain")
+    time.sleep(0.5)
+    assert len(asker.got()) == 1 and service.stored_then == []
+    one.close()
+    assert [(row["state"], row["transport_outcome"]) for row in one.rows("SELECT * FROM jobs")] == [("uncertain", "unknown")]
+    one.start()
+    time.sleep(1)
+    assert len(asker.got()) == 1 and fake.questions() == ["En gang?"]
+    # Asked for again, it goes again: that is the asker's own doing, and the model is not asked.
+    asker.ask(door, one.key, "En gang?", RID)
+    until(lambda: len(asker.got()) == 2, what="the answer, asked for again")
+    assert len(fake.calls) == 1
+
+
+def test_an_answer_whose_gate_could_not_be_read_goes_when_it_can_and_comes_once(partner, service, fake):
+    """The control beside the one above: nothing went, so the answer is tried again by itself."""
+    one = partner()
+    asker = Asker(service)
+    fake.delay = 0.5
+    asker.ask(one.doors()[0], one.key, "Senere?", RID)
+    service.gate_status = 503
+    until(lambda: one.said("later (the gate of the address could not be read (503))"), what="the send is put off")
+    assert service.messages(asker.w) == []
+    service.gate_status = None
+    until(lambda: asker.got(), what="the answer goes")
+    time.sleep(0.3)
+    assert len(asker.got()) == 1 and asker.got()[0][1]["text"] == "Svar:\nSenere?" and len(fake.calls) == 1
+
+
+def test_a_greeting_the_service_took_and_answered_502_to_comes_once(partner, service, fake):
+    """Tried three times, each try was stored and answered 502, and whoever poked had three greetings to one post (a
+    review of 5 December 2026)."""
     one = partner(poke=True)
     prefix = hash_prefix(one.key)
-    first, second = Asker(service), Asker(service)
+    asker, other = Asker(service), Asker(service)
+    service.stored_then = [502, 502, 502]
+    post = service.poke(prefix, asker.keys.public, asker.w)
+    until(lambda: one.said("poked, and the greeting may or may not have arrived (the service answered 502 after the message went out, so it may have arrived). It is not sent again"),
+          what="the greeting is uncertain")
+    time.sleep(0.5)
+    assert len(asker.got()) == 1 and asker.got()[0][1]["post"] == post["id"] and service.stored_then == [502, 502]
+    # It may have arrived, so another poke from that key within the gap gets none. Another key is greeted as before.
+    service.stored_then = []
+    service.poke(prefix, asker.keys.public, asker.w, text="Once more.")
+    service.poke(prefix, other.keys.public, other.w)
+    until(lambda: other.got(), what="a greeting for the next key")
+    assert len(asker.got()) == 1
+    one.close()
+    assert {row["reason"]: row["count"] for row in one.rows("SELECT * FROM refusals")} == {"poke_greeted": 1, "poke_unknown": 1}
+    assert [(row["state"], row["tries"]) for row in one.rows("SELECT * FROM greetings ORDER BY rowid")] == [("uncertain", 1), ("sent", 1)]
+
+
+def test_a_stop_after_the_inbox_took_a_greeting_and_before_it_was_marked_as_sent_leaves_one_greeting(partner, service, fake, monkeypatch):
+    """The greeting was sent before anything was written down for it. A stop between the two met the poke again at the
+    next start, and sent a second greeting (a review of 5 December 2026)."""
+    one = partner(poke=True)
+    prefix = hash_prefix(one.key)
+    real = one.worker.door.send
+
+    def then_dies(to, key, body):
+        real(to, key, body)
+        raise Died()
+
+    monkeypatch.setattr(one.worker.door, "send", then_dies)
+    asker = Asker(service)
+    post = service.poke(prefix, asker.keys.public, asker.w)
+    until(one.died.is_set, what="the stop")
+    assert len(asker.got()) == 1
+    one.close()
+    one.start()
+    until(lambda: service.finds[-1]["after"] >= post["seq"], what="the pokes are read past it")
+    time.sleep(1)
+    assert len(asker.got()) == 1 and one.said("after the last stop: 1 greeting(s) were being sent, may have arrived, and are not sent again")
+    one.close()
+    assert [(row["post"], row["state"], row["note"]) for row in one.rows("SELECT * FROM greetings")] == [(post["id"], "uncertain", "stopped while sending")]
+
+
+def test_a_greeting_that_did_not_go_before_a_stop_goes_after_the_start(partner, service, fake, monkeypatch):
+    """The try to come was kept in memory, and how far the pokes are read was written down: after a start there was
+    neither a greeting nor a poke to greet (a review of 5 December 2026)."""
+    monkeypatch.setattr(worker_module, "NOT_SENT_RETRY", 1)
+    one = partner(poke=True)
+    prefix = hash_prefix(one.key)
+    asker = Asker(service)
     service.gate_status = 503
-    service.poke(prefix, first.keys.public, first.w)
-    until(lambda: one.said("it is tried again in 30 s"), what="the first waits for its next try")
-    service.poke(prefix, second.keys.public, second.w)
-    until(lambda: one.said("poked, and was not told where the door is (later:"), what="the second is given up at its first")
-    assert len(one.worker.greet_again) == 1 and sum(1 for line in one.lines if "it is tried again" in line) == 1
+    post = service.poke(prefix, asker.keys.public, asker.w)
+    until(lambda: one.said("it is tried again in 1 s"), what="the first try")
+    one.close()
+    assert asker.got() == [] and [(row["state"], row["tries"]) for row in one.rows("SELECT * FROM greetings")] == [("waiting", 1)]
+    service.gate_status = None
+    one.start()
+    until(lambda: asker.got(), what="the greeting after the start")
+    time.sleep(0.5)
+    assert len(asker.got()) == 1 and asker.got()[0][1]["post"] == post["id"]
+
+
+def test_a_partner_that_writes_to_the_door_is_answered_as_any_key_there_whatever_allow_https_says(partner, service, fake):
+    """allow_https is about a partner's answer over its route. At the door a listed key is one more key: it named an
+    address, and is answered there."""
+    asker = Asker(service)
+    one = partner(allowed_keys=[asker.keys.public], allow_https=False)
+    asker.ask(one.doors()[0], one.key, "Som partner?", RID)
+    until(lambda: asker.got(), what="an answer at the address it named")
+    one.close()
+    assert [(row["via"], row["state"]) for row in one.rows("SELECT * FROM jobs")] == [("door", "delivered")]
+
+
+def test_ask_with_poke_takes_the_greeting_to_its_own_poke_and_no_other(service):
+    """The inbox for the answer is named on a public post, so the partner can be made to write a greeting there for a
+    post that is somebody else's. Such a greeting, from the right key, was taken and its address used."""
+    bot = Keys.generate()
+    trap, door = service.inbox({}), service.inbox({})
+    result = {}
+    asking = threading.Thread(target=lambda: result.update(reply=client.knock(bot.public, "Hva er 2 + 2?", wait=6, client=service)), daemon=True)
+    asking.start()
+    until(lambda: service.posts, what="the poke")
+    post = service.posts[0]
+
+    def greet(post_id, address):
+        sealed = bot.seal(post["key"], json.dumps({"post": post_id, "reply_to": address, "text": "Ask here.", "data": protocol.hello_data()}).encode("utf-8"))
+        assert service.post(post["w"], sealed, bot.public, bot.sign(thread_signing_input(post["w"], sealed)), "application/json",
+                            gate.solve(post["w"], bot.public, sealed, 16))[0] == 201
+
+    greet("p0000000000000000999", trap)
+    time.sleep(1.5)
+    assert service.messages(trap) == [] and service.messages(door) == []
+    greet(post["id"], door)
+    until(lambda: service.messages(door), what="the question at the door its own greeting named")
+    asking.join(30)
+    assert service.messages(trap) == [] and len(service.messages(door)) == 1
+
+
+def test_ask_with_poke_posts_nothing_when_the_board_does_not_say_what_work_it_advises(service):
+    """Read as no work advised, the poke was posted without any, where a partner asks the board only for pokes that
+    carry it."""
+    service.find_status = 0
+    with pytest.raises(client.KnockFailed, match="did not say what work it advises"):
+        client.knock(Keys.generate().public, "Hva er 2 + 2?", wait=4, client=service)
+    assert service.posts == [] and len(service.deleted) == 1
+
+
+def test_ask_with_poke_does_not_send_the_question_to_a_door_whose_gate_it_could_not_read(partner, service, fake):
+    """Read as a door without a gate, the question was sent without work and refused."""
+    one = partner(poke=True)
+    door = one.doors()[0]
+    real = service.gate_timed
+    service.gate_timed = lambda w: (503, {"error": "busy"}, None) if w == door else real(w)
+    with pytest.raises(client.KnockFailed, match=r"the gate of the door could not be read \(503\), so the question was not sent"):
+        client.knock(one.key, "Hva er 2 + 2?", wait=30, client=service)
+    assert service.messages(door) == [] and fake.calls == []
+
+
+def test_ask_with_poke_says_when_it_is_not_known_whether_the_question_arrived_and_waits_for_the_answer(partner, service, fake):
+    one = partner(poke=True)
+    door = one.doors()[0]
+    real = service.post
+
+    def lost_on_the_way_back(w, *rest, **more):
+        status, said = real(w, *rest, **more)
+        return (502, {"error": "bad gateway"}) if w == door and status == 201 else (status, said)
+
+    service.post = lost_on_the_way_back
+    notes = []
+    reply = client.knock(one.key, "Hva er 2 + 2?", wait=60, client=service, notes=notes)
+    assert reply is not None and reply["text"] == "Svar:\nHva er 2 + 2?"
+    assert notes == ["it is not known whether the question arrived at the door (502)"]
+
+
+def test_ask_with_poke_wants_the_board_named_when_the_service_is_not_the_public_one(monkeypatch):
+    """The board is named apart from the service. With --host alone the poke would have gone to the public board."""
+    monkeypatch.delenv("AAMIO_BOARD", raising=False)
+    monkeypatch.delenv("AAMIO_HOST", raising=False)
+    with pytest.raises(client.KnockFailed, match="no board is named"):
+        client.knock(Keys.generate().public, "Hva er 2 + 2?", host="http://127.0.0.1:9", wait=2)
+    monkeypatch.setenv("AAMIO_HOST", "http://127.0.0.1:9")
+    with pytest.raises(client.KnockFailed, match="no board is named"):
+        client.knock(Keys.generate().public, "Hva er 2 + 2?", wait=2)
+    # Named, the call goes on, and here it finds nobody to open an inbox with.
+    with pytest.raises(client.KnockFailed, match="could not be opened"):
+        client.knock(Keys.generate().public, "Hva er 2 + 2?", board="http://127.0.0.1:9", wait=2)
+
+
+def test_the_command_line_says_that_every_run_with_poke_is_a_new_asker(capsys, monkeypatch):
+    seen = {}
+
+    def knocked(*args, **more):
+        seen.update(more)
+        more["notes"].append("it is not known whether the question arrived at the door (502)")
+        return None
+
+    monkeypatch.setattr(cli.client, "knock", knocked)
+    assert cli.main(["ask", "--poke", "A" * 43, "Hva?", "--id", RID, "--board", "https://board.example", "--wait", "3"]) == 4
+    said = capsys.readouterr().err
+    assert seen["board"] == "https://board.example" and seen["request_id"] == RID
+    assert "every run asks as a new key, so --id names this question and does not get the answer to an earlier run" in said
+    assert "it is not known whether the question arrived at the door (502)" in said
+    assert "The same command asks again, as a new key, and so as a new question to the partner." in said
+
+
+def test_a_post_that_has_no_id_of_its_own_gets_no_greeting(partner, service, fake):
+    """A greeting is kept by the id of its post. A post the board hands over without one, or with one that is no id,
+    is no poke."""
+    one = partner(poke=True)
+    prefix = hash_prefix(one.key)
+    asker, other = Asker(service), Asker(service)
+    with service.lock:
+        for seq, post_id in ((1001, None), (1002, "p" * 65)):
+            service.posts.append({"id": post_id, "seq": seq, "kind": "need", "title": "Poke", "text": "Hei.", "tags": ["poke." + prefix], "key": asker.keys.public,
+                                  "w": asker.w, "work_bits": 16, "expire_at": int(time.time()) + 900})
+    service.poke(prefix, other.keys.public, other.w)
+    until(lambda: other.got(), what="a greeting for the post that has an id")
+    time.sleep(0.3)
+    assert asker.got() == []
+    one.close()
+    assert {row["reason"]: row["count"] for row in one.rows("SELECT * FROM refusals")} == {"poke_not_one": 2}
+    assert len(one.rows("SELECT * FROM greetings")) == 1

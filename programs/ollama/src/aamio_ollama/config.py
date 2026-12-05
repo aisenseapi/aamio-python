@@ -24,6 +24,8 @@ class Config:
     allowed_keys: tuple
     allow_https: bool = False
     host: str = None
+    # The board pokes are asked for at. Left out, it is AAMIO_BOARD or the public board, as for every aamio client.
+    board: str = None
     system: str = DEFAULT_SYSTEM
     ollama_port: int = 11434
     model_timeout: int = 120
@@ -85,7 +87,7 @@ NUMBERS = {
     "open_gate_bits": (int, 0, 24),
     "open_work_bits": (int, 0, 24),
 }
-TEXTS = ("home", "model", "host", "system", "poke_greeting")
+TEXTS = ("home", "model", "host", "board", "system", "poke_greeting")
 SWITCHES = ("allow_https", "open", "poke")
 KNOWN = set(NUMBERS) | set(TEXTS) | set(SWITCHES) | {"allowed_keys", "keep_alive"}
 
@@ -121,6 +123,8 @@ def parse(raw, path="the configuration"):
         values["home"] = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(path)), values["home"]))
     if isinstance(values.get("host"), str) and not values["host"].startswith(("http://", "https://")):
         problems.append("host is the address of an aamio service, starting with https://")
+    if isinstance(values.get("board"), str) and not values["board"].startswith(("http://", "https://")):
+        problems.append("board is the address of an aamio board, starting with https://")
     for name, (kind, low, high) in NUMBERS.items():
         if name not in raw:
             continue

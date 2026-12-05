@@ -286,7 +286,11 @@ def test_work_that_is_not_found_in_its_time_is_not_waited_for(made, monkeypatch)
     (("gate_status", 0), "later"),
     (("post_status", 0), "unknown"),
     (("post_status", 429), "later"),
-    (("post_status", 503), "later"),
+    (("post_status", 503), "unknown"),
+    (("post_status", 502), "unknown"),
+    (("gate_status", 503), "later"),
+    (("gate_status", 0), "later"),
+    (("gate_status", 410), "gone"),
     (("post_status", 410), "gone"),
     (("post_status", 428), "refused"),
     (("post_status", 403), "refused"),
@@ -423,3 +427,33 @@ def test_a_door_that_could_not_be_written_down_is_taken_down_again_and_the_next_
     door.retry_at = 0
     again = door.tend()
     assert again is not None and again != failed[0] and [row["w"] for row in jobs.doors()] == [again] and len(service.opened) == 2
+
+
+def test_the_board_pokes_are_asked_for_at_is_named_when_the_service_is_not_the_public_one(tmp_path, monkeypatch):
+    """The board is named apart from the service. With a service of one's own and no board named, the client's board is
+    the public one: a partner there looked for its pokes on the public board, and answered them with a door on a
+    service nobody on that board could reach (a review of 5 December 2026)."""
+    monkeypatch.delenv("AAMIO_BOARD", raising=False)
+    plain = parse({"home": str(tmp_path / "home"), "model": "test:1b", "open": True, "poke": True})
+    assert door_module.board_for(plain, "https://aamio.at/") == ("https://board.aamio.at", None)
+    board, problem = door_module.board_for(plain, "http://127.0.0.1:9/")
+    assert board is None and "with the service at http://127.0.0.1:9 the board must be named too" in problem
+    monkeypatch.setenv("AAMIO_BOARD", "http://127.0.0.1:10/")
+    assert door_module.board_for(plain, "http://127.0.0.1:9") == ("http://127.0.0.1:10", None)
+    named = parse({"home": str(tmp_path / "home"), "model": "test:1b", "open": True, "poke": True, "board": "https://board.example/"})
+    assert named.board == "https://board.example/" and door_module.board_for(named, "http://127.0.0.1:9") == ("https://board.example", None)
+
+
+def test_a_send_that_fails_while_the_message_goes_may_have_arrived(made, monkeypatch):
+    door, service, jobs, clock, keys = made()
+    address = service.inbox({})
+    real = service.post
+
+    def breaks_on_the_way_back(*args, **more):
+        real(*args, **more)
+        raise ConnectionResetError("the connection was reset")
+
+    monkeypatch.setattr(service, "post", breaks_on_the_way_back)
+    outcome, detail = door.send(address, Keys.generate().public, {"text": "Fire."})
+    assert (outcome, detail) == ("unknown", "the send failed with ConnectionResetError after the message may have gone")
+    assert len(service.messages(address)) == 1

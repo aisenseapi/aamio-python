@@ -76,6 +76,9 @@ class FakeService:
         self.gate_status = None
         self.post_status = None
         self.find_status = None
+        # Statuses a post answers with after it has stored the message, one for each post: the message is there, and
+        # whoever sent it is told something else, as when a gateway answers 502 on the way back.
+        self.stored_then = []
         self.lives = 3600
 
     # ------------------------------------------------------------------ inboxes
@@ -168,6 +171,9 @@ class FakeService:
             inbox["messages"].append({"seq": seq, "from": key if verified else None, "verified": verified, "sha256": digest, "body": body_text,
                                       "sealed": is_envelope(body_text)})
             self.written.append((w, key))
+            lost = self.stored_then.pop(0) if self.stored_then else None
+        if lost is not None:
+            return lost, {"error": "no response" if lost == 0 else "the answer was lost on the way back"}
         return 201, {"seq": seq, "id": "m%d" % seq, "sealed": is_envelope(body_text), "met": {"pow": bits} if bits else {}}
 
     def messages(self, w):

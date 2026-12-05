@@ -12,15 +12,21 @@ somebody using it.
   Nothing a key nobody named sends comes through the home. Off unless it is
   turned on.
 - **Pokes.** With `poke = true` the partner answers a poke for its key with a
-  greeting that names the door, once in five minutes to a key. A greeting the
-  service was too busy for is tried twice more, half a minute apart.
+  greeting that names the door, once in five minutes to a key. One post gets
+  one greeting, kept by the id of the post: one that is known not to have gone
+  is tried twice more, also after a start, and one that may have arrived is
+  not sent again. `board` names the board the pokes are looked for on.
+- **What may have arrived is not sent again by itself.** An answer or a
+  greeting that went out and got no reply, or a 5xx, is uncertain. An answer
+  goes again when the same key asks again under the same id.
 - **Bounded by the one who runs it:** questions in a day for one key and for
   all (`open_daily_per_key`, `open_daily_total`), the proof of work the door
   requires (`open_gate_bits`), and the most that is done for one message that
   goes out (`open_work_bits`). An answer to an address that requires more is
   not sent.
 - **`aamio-ollama ask --poke KEY "question"`** asks an open partner from a key
-  and an inbox made for the one question, and uses no home.
+  and an inbox made for the one question, and uses no home. Every run is a new
+  asker. With `--host` the board is named too, with `--board`.
 - **The messages:** an ask at the door names `reply_to`. A sealed message
   there with a text and no `data.ollama` is a question under the start of its
   envelope's hash. The greeting is `kind` `hello`. Two error codes more,

@@ -22,7 +22,9 @@ partner wait for more than the answer the model is making.
 For the open mode the file keeps three things more. The doors: the inboxes keys nobody listed write to, each with its
 read key, which is as secret as the home's own key and why the file is the owner's alone. How many questions each such
 key has asked in a day, and how many there were in all, by the day in UTC: the key and a number, never a question. And
-when a key that poked was last greeted.
+the greetings: one row for each post on the board that poked this partner, written before anything is sent, so that a
+post read again is the same greeting, one that was being sent at a stop is never sent again, and one that could not go
+yet is tried again after a start as well.
 """
 
 import contextlib
@@ -84,6 +86,17 @@ CREATE TABLE IF NOT EXISTS open_days (
     PRIMARY KEY (day, peer)
 );
 CREATE TABLE IF NOT EXISTS greeted (peer TEXT PRIMARY KEY, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS greetings (
+    post TEXT PRIMARY KEY,
+    peer TEXT NOT NULL,
+    w TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('waiting', 'sending', 'sent', 'uncertain', 'given_up')),
+    tries INTEGER NOT NULL DEFAULT 0,
+    next_try_at INTEGER NOT NULL DEFAULT 0,
+    note TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
 """
 
 # What the one who asked reads when the model gave no answer. The code beside it in data is the same in every language.
@@ -260,23 +273,63 @@ class Jobs:
                             (ask.peer, ask.request_id, ask.question_sha, ask.envelope_sha, ask.via, ask.reply_to, error_text(code), code, now, now))
             return self._row(ask.peer, ask.request_id)
 
-    def greeting_due(self, peer, gap, most_a_day):
-        """Whether a key that poked is greeted now: not within gap seconds of the last greeting it got, and most_a_day
-        tries a day in all. The try is counted here, and greeted() says it went."""
+    def greeting_new(self, post, peer, w, gap, most_a_day):
+        """A post that poked this partner, written down as a greeting to send: new, known, greeted or full.
+
+        known: the post has its row already, as when it is read again after a stop, and nothing more is done. greeted:
+        the key got a greeting within gap seconds, or may have, or one for it waits to go. full: as many greetings
+        were begun today as most_a_day. Only a new one is counted against the day.
+        """
         now = self._now()
         day = self.day()
         with self._write():
+            if self.db.execute("SELECT 1 FROM greetings WHERE post=?", (post,)).fetchone() is not None:
+                return "known"
             last = self.db.execute("SELECT at FROM greeted WHERE peer=?", (peer,)).fetchone()
             if last is not None and now - last["at"] < gap:
-                return False
+                return "greeted"
+            if self.db.execute("SELECT 1 FROM greetings WHERE peer=? AND state IN ('waiting', 'sending')", (peer,)).fetchone() is not None:
+                return "greeted"
             if self._counted(day, EVERYONE, "greeted") >= most_a_day:
-                return False
+                return "full"
             self._count(day, EVERYONE, "greeted")
-            return True
+            self.db.execute("INSERT INTO greetings (post, peer, w, state, created_at, updated_at) VALUES (?, ?, ?, 'waiting', ?, ?)", (post, peer, w, now, now))
+            return "new"
 
-    def greeted(self, peer):
+    def claim_greeting(self):
+        """The greeting that has waited longest and is due, now marked as being sent, or None.
+
+        It is marked before it goes. A stop while it is marked finds it so at the next start, and it is then one that
+        may have arrived: see greetings_resume."""
+        now = self._now()
         with self._write():
-            self.db.execute("INSERT INTO greeted (peer, at) VALUES (?, ?) ON CONFLICT(peer) DO UPDATE SET at=excluded.at", (peer, self._now()))
+            row = self.db.execute("SELECT post FROM greetings WHERE state='waiting' AND next_try_at<=? ORDER BY next_try_at, rowid LIMIT 1", (now,)).fetchone()
+            if row is None:
+                return None
+            self.db.execute("UPDATE greetings SET state='sending', tries=tries+1, updated_at=? WHERE post=?", (now, row["post"]))
+            return self.db.execute("SELECT * FROM greetings WHERE post=?", (row["post"],)).fetchone()
+
+    def greeting_ended(self, row, state, note=None, retry_in=0):
+        """How a try at a greeting ended: sent, uncertain, given_up, or waiting for another try in retry_in seconds.
+
+        sent and uncertain both say that the key has the address, or may have it: it is not greeted again within the
+        gap, whatever it pokes."""
+        now = self._now()
+        with self._write():
+            self.db.execute("UPDATE greetings SET state=?, note=?, next_try_at=?, updated_at=? WHERE post=?", (state, note, now + int(retry_in), now, row["post"]))
+            if state in ("sent", "uncertain"):
+                self.db.execute("INSERT INTO greeted (peer, at) VALUES (?, ?) ON CONFLICT(peer) DO UPDATE SET at=excluded.at", (row["peer"], now))
+
+    def greetings_resume(self):
+        """After a stop, or a turn that failed: a greeting that was being sent may have gone, so it is uncertain and is
+        not sent again. One that waits for a try waits on. How many were being sent."""
+        now = self._now()
+        with self._write():
+            sending = self.db.execute("SELECT post, peer FROM greetings WHERE state='sending'").fetchall()
+            for row in sending:
+                self.db.execute("UPDATE greetings SET state='uncertain', note='stopped while sending', updated_at=? WHERE post=?", (now, row["post"]))
+                self.db.execute("INSERT INTO greeted (peer, at) VALUES (?, ?) ON CONFLICT(peer) DO UPDATE SET at=excluded.at", (row["peer"], now))
+        return len(sending)
 
     # ------------------------------------------------------------------ the doors
 
@@ -428,6 +481,8 @@ class Jobs:
             # operator to look at, and no longer. A door goes when its inbox has run out, read key and all.
             self.db.execute("DELETE FROM open_days WHERE day<?", (time.strftime("%Y-%m-%d", time.gmtime(self._now() - 2 * 86400)),))
             self.db.execute("DELETE FROM greeted WHERE at<?", (self._now() - 86400,))
+            # A post lives an hour at most, so its row is of no use after a day: it is only there to be known again.
+            self.db.execute("DELETE FROM greetings WHERE updated_at<?", (self._now() - 86400,))
             self.db.execute("DELETE FROM doors WHERE expire_at<=?", (self._now(),))
         return gone
 
