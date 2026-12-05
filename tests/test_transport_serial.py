@@ -138,6 +138,10 @@ def test_a_probe_describes_it_without_a_setting_and_opens_no_port(tmp_path, mode
     ({"AAMIO_SERIAL_PORT": "COM99", "AAMIO_SERIAL_RATE": "nan"}, "AAMIO_SERIAL_RATE is bytes a second"),
     ({"AAMIO_SERIAL_PORT": "COM99", "AAMIO_SERIAL_ANSWER": "0"}, "AAMIO_SERIAL_ANSWER is seconds the modem has"),
     ({"AAMIO_SERIAL_PORT": "COM99", "AAMIO_SERIAL_ANSWER": "26"}, "AAMIO_SERIAL_ANSWER is seconds the modem has"),
+    ({"AAMIO_SERIAL_PORT": "COM99", "AAMIO_SERIAL_LATE": "0"}, "AAMIO_SERIAL_LATE is seconds after a TX"),
+    ({"AAMIO_SERIAL_PORT": "COM99", "AAMIO_SERIAL_LATE": "soon"}, "AAMIO_SERIAL_LATE is seconds after a TX"),
+    ({"AAMIO_SERIAL_PORT": "COM99", "AAMIO_SERIAL_LATE": "12"}, "AAMIO_SERIAL_LATE is more than AAMIO_SERIAL_ANSWER"),
+    ({"AAMIO_SERIAL_PORT": "COM99", "AAMIO_SERIAL_ANSWER": "5", "AAMIO_SERIAL_LATE": "4"}, "AAMIO_SERIAL_LATE is more than AAMIO_SERIAL_ANSWER"),
     ({"AAMIO_SERIAL_PORT": "COM99", "AAMIO_SERIAL_LINK_ACK": "yes"}, "AAMIO_SERIAL_LINK_ACK is 1 when TXOK means"),
     ({"AAMIO_SERIAL_PORT": "COM99", "AAMIO_SERIAL_DIRECT": "yes"}, "AAMIO_SERIAL_DIRECT is 1 when the port is a line straight to another aamio"),
     ({"AAMIO_SERIAL_PORT": "COM99", "AAMIO_SERIAL_DIRECT": "1", "AAMIO_SERIAL_LINK_ACK": "1"}, "AAMIO_SERIAL_LINK_ACK is for a modem that answers"),
@@ -220,7 +224,7 @@ def test_a_frame_the_modem_refuses_is_not_sent_and_its_words_are_kept(tmp_path, 
 
 def test_a_modem_that_does_not_answer_in_time_is_a_frame_not_sent_and_says_what_is_not_known(tmp_path, modem):
     there = modem(answers="silent")
-    process = transport(tmp_path / "t", port=there.url, answer=1)
+    process = transport(tmp_path / "t", port=there.url, answer=1, late=2)
     try:
         process.start("0.0.0-test", "python", str(tmp_path / "t"))
         with_room(process)
@@ -229,13 +233,8 @@ def test_a_modem_that_does_not_answer_in_time_is_a_frame_not_sent_and_says_what_
         assert (status, reason) == ("not_sent", "send_failed") and 0.9 <= time.monotonic() - began < 8
         assert "did not answer within 1 seconds: whether the frame went is not known" in process.last_error[2]
         assert there.taken == [FRAME]
-        # No room while the modem's answer may still come: as long again, and then it goes on.
-        answered = time.monotonic()
+        # The timeout ends the core's wait for this frame. The modem can still answer it.
         assert process.room() <= 0
-        with_room(process)
-        assert 0.6 <= time.monotonic() - answered < 6, "room only after the wait for a late answer"
-        there.answers = "ok"
-        assert sent(process, OTHER)[0] == "sent"
     finally:
         process.stop()
 
@@ -483,6 +482,12 @@ class Spoken:
         self.process.stdin.write((json.dumps(message) + "\n").encode("utf-8"))
         self.process.stdin.flush()
 
+    def hello(self, state_dir):
+        self.write({"t": "hello", "aamio_addon": 3, "aamio": {"version": "0.0.0-test", "runtime": "python"}, "state_dir": str(state_dir)})
+
+    def send(self, frame_id, frame):
+        self.write({"t": "send", "id": frame_id, "to": None, "frame": b64url(frame), "deadline_ms": 30000})
+
     def wait_for(self, wanted, seconds=20):
         until = time.monotonic() + seconds
         while time.monotonic() < until:
@@ -593,3 +598,277 @@ def test_dtr_and_rts_are_set_before_the_port_opens_only_where_the_settings_say_s
     neither = Library()
     module.open_port(module.Settings({"AAMIO_SERIAL_PORT": "COM7"}), neither)
     assert neither.port.steps == [("open", None)], "left out, the lines are the driver's to set"
+
+
+@pytest.mark.parametrize("link_ack", [0, 1])
+def test_a_line_of_talk_that_begins_as_an_answer_does_is_not_the_answer(tmp_path, modem, link_ack):
+    """TXOKAY was taken for TXOK: sent was said of the frame, and with link_ack that the medium had confirmed it,
+    before the modem's TXERR came (a review of 5 December 2026)."""
+    there = modem(answers="talk_then_err")
+    logged = []
+    process = transport(tmp_path / "t", log=logged.append, port=there.url, link_ack=link_ack)
+    try:
+        process.start("0.0.0-test", "python", str(tmp_path / "t"))
+        with_room(process)
+        status, reason, frame_id = sent(process, FRAME)
+        assert (status, reason) == ("not_sent", "send_failed") and "the modem said TXERR channel busy" in process.last_error[2]
+        assert not process.frames[frame_id].get("link_ack")
+        until = time.monotonic() + 10
+        while not any("modem: TXOKAY heard 12" in line for line in logged) and time.monotonic() < until:
+            time.sleep(0.05)
+        assert any(line == "transport serial: aamio-serial: modem: TXOKAY heard 12" for line in logged), logged
+        # And the two answers themselves are what they were.
+        there.answers = "ok"
+        with_room(process)
+        status, _reason, went = sent(process, OTHER)
+        assert status == "sent"
+        if link_ack:
+            until = time.monotonic() + 5
+            while not process.frames[went].get("link_ack") and time.monotonic() < until:
+                process.poll(timeout=0.05)
+            assert process.frames[went].get("link_ack") is True
+        there.answers = "err"
+        with_room(process)
+        assert sent(process, FRAME)[:2] == ("not_sent", "send_failed")
+    finally:
+        process.stop()
+
+
+@pytest.mark.parametrize("link_ack", [0, 1])
+def test_an_answer_later_than_twice_its_time_is_still_the_answer_to_its_own_frame(tmp_path, modem, link_ack):
+    """After a TX without an answer the transport waited as long again, and then gave the modem the next frame. A TXOK
+    that came later than that was taken for the next frame's, which the modem refused: sent was said, and with link_ack
+    that the medium had confirmed it, of a frame that never went (a review of 5 December 2026)."""
+    there = modem(answers="hold")
+    logged = []
+    process = transport(tmp_path / "t", log=logged.append, port=there.url, answer=1, link_ack=link_ack)
+    try:
+        process.start("0.0.0-test", "python", str(tmp_path / "t"))
+        with_room(process)
+        began = time.monotonic()
+        assert sent(process, FRAME)[:2] == ("not_sent", "send_failed")
+        # When the answer is as late again as it may be, the transport says why nothing goes.
+        seen = until_event(process, lambda event: event[:2] == ("status", "down"))
+        down = next(event for event in seen if event[:2] == ("status", "down"))
+        assert "the modem has not answered a frame given" in down[2] and "do not say which frame" in down[2] and time.monotonic() - began >= 1.9
+        until = time.monotonic() + 1.5
+        while time.monotonic() < until:
+            process.poll(timeout=0.1)
+        assert process.room() <= 0 and there.taken == [FRAME], "no frame is given to a modem that owes an answer"
+        # Now the answer to the first frame comes, more than three times late, and the modem refuses what comes after.
+        there.answers = "err"
+        there.release.set()
+        until_event(process, lambda event: event[:2] == ("status", "up"))
+        with_room(process)
+        status, reason, frame_id = sent(process, OTHER)
+        assert (status, reason) == ("not_sent", "send_failed") and "the modem said TXERR channel busy" in process.last_error[2]
+        assert not process.frames[frame_id].get("link_ack") and there.taken == [FRAME, OTHER]
+        until = time.monotonic() + 10
+        while not any("answered after the 1 seconds it has: TXOK" in line for line in logged) and time.monotonic() < until:
+            time.sleep(0.05)
+        assert any("answered after the 1 seconds it has: TXOK" in line for line in logged), logged
+    finally:
+        process.stop()
+
+
+@pytest.mark.parametrize("boundary", ["late_deadline", "reopen_before_timeout", "reopen_after_timeout"])
+def test_an_outstanding_modem_answer_blocks_the_next_frame_across_a_deadline_or_reopen(tmp_path, modem, boundary):
+    """A stays unanswered while B is queued. Only A's old TXOK can release B, whose own answer is TXERR."""
+    there = modem(answers="silent")
+    settings = {"answer": 10 if boundary == "reopen_before_timeout" else 1}
+    if boundary == "late_deadline":
+        settings["late"] = 2
+    spoken = Spoken(tmp_path, port=there.url, link_ack=1, **settings)
+    try:
+        spoken.hello(tmp_path)
+        spoken.wait_for(lambda m: m.get("t") == "ready")
+        spoken.send("a", FRAME)
+        assert there.wait_for_frames(1) == [FRAME]
+        first_tx = time.monotonic()
+
+        if boundary != "reopen_before_timeout":
+            failure = spoken.wait_for(lambda m: m.get("t") == "error" and m.get("id") == "a")[0]
+            assert failure["code"] == "send_failed" and "did not answer" in failure["message"]
+        if boundary == "late_deadline":
+            time.sleep(max(0, first_tx + settings["late"] + 0.3 - time.monotonic()))
+        else:
+            # Disconnect the port but keep the modem alive with A's reply still buffered inside it.
+            there.connection.shutdown(socket.SHUT_RDWR)
+            assert there.connected(count=2), "the transport did not reopen the modem port"
+            # Down is said again with the reason that holds now: the port is back, and it is the answer that is owed.
+            owed = spoken.wait_for(lambda m: m.get("t") == "status" and "still owed" in (m.get("reason") or ""))[0]
+            assert owed["state"] == "down", owed
+            failure = spoken.wait_for(lambda m: m.get("t") == "error" and m.get("id") == "a")[0]
+            assert failure["code"] == "send_failed"
+
+        check_rejected_frame_after_old_reply(spoken, there, initial_readies=1)
+    finally:
+        spoken.stop()
+
+
+def test_a_new_transport_process_waits_for_the_reply_owed_to_the_previous_one(tmp_path, modem):
+    there = modem(answers="silent")
+    first = Spoken(tmp_path, port=there.url, link_ack=1, answer=1)
+    try:
+        first.hello(tmp_path)
+        first.wait_for(lambda m: m.get("t") == "ready")
+        first.send("a", FRAME)
+        assert there.wait_for_frames(1) == [FRAME]
+        failure = first.wait_for(lambda m: m.get("id") == "a")[0]
+        assert failure["t"] == "error" and "did not answer" in failure["message"]
+        first.process.kill()
+        first.process.wait(10)
+    finally:
+        first.stop()
+
+    # The old answer has the time the modem has to answer, on the port this start opened: here it comes well within it.
+    again = Spoken(tmp_path, port=there.url, link_ack=1, answer=20)
+    try:
+        again.hello(tmp_path)
+        assert there.connected(count=2)
+        time.sleep(1.5)  # longer than a turn of the wait: a start that did not wait for the old answer has gone on by now
+        with again.lock:
+            assert not any(m.get("t") == "ready" for m in again.said), again.said
+        check_rejected_frame_after_old_reply(again, there, initial_readies=0)
+    finally:
+        again.stop()
+
+
+def test_a_new_transport_process_takes_an_answer_that_never_comes_as_lost_when_the_modems_time_has_passed(tmp_path, modem):
+    """The core starts a transport again when it has given no room for a minute. One that waited for good for an answer
+    the modem never gives was started again, found its file and waited again, three times, and was then left down:
+    nothing went either way until the file was removed by hand, also after aamio was started again (a review of
+    5 December 2026)."""
+    there = modem(answers="silent")
+    first = Spoken(tmp_path, port=there.url, link_ack=1, answer=1)
+    try:
+        first.hello(tmp_path)
+        first.wait_for(lambda m: m.get("t") == "ready")
+        first.send("a", FRAME)
+        assert there.wait_for_frames(1) == [FRAME]
+        first.wait_for(lambda m: m.get("id") == "a")
+        first.process.kill()
+        first.process.wait(10)
+    finally:
+        first.stop()
+    marker = [path for path in tmp_path.iterdir() if path.name.startswith("serial-pending-")]
+    assert len(marker) == 1, "the frame without an answer is written down for the next start"
+
+    again = Spoken(tmp_path, port=there.url, link_ack=1, answer=2)
+    try:
+        began = time.monotonic()
+        again.hello(tmp_path)
+        down = again.wait_for(lambda m: m.get("t") == "status")[0]
+        assert down["state"] == "down" and "before this start" in down["reason"] and "2 seconds" in down["reason"], down
+        # What the modem hears meanwhile comes in, and no room is given before the modem's time has passed.
+        there.hear(FRAME + b"x")
+        again.wait_for(lambda m: m.get("t") == "received")
+        again.wait_for(lambda m: m.get("t") == "ready" and m["credit"] > 0)
+        assert 1.9 <= time.monotonic() - began <= 12
+        with again.lock:
+            said = [(m["t"], m.get("state")) for m in again.said if m.get("t") in ("status", "ready")]
+        assert said == [("status", "down"), ("status", "up"), ("ready", None)], said
+        assert not marker[0].exists(), "taken as lost: the file is gone"
+        # The old answer after all, while no frame waits: nobody waited for it, and the next frame gets its own.
+        there.say("TXOK old A")
+        there.hear(FRAME + b"y")
+        again.wait_for(lambda m: m.get("t") == "received" and m["frame"] == b64url(FRAME + b"y"))
+        there.answers = "err"
+        again.send("b", OTHER)
+        refused = again.wait_for(lambda m: m.get("id") == "b")
+        assert refused == [{"t": "error", "id": "b", "code": "send_failed", "message": "the modem said TXERR channel busy"}], refused
+        there.answers = "ok"
+        again.send("c", FRAME + b"c")
+        again.wait_for(lambda m: m.get("id") == "c" and m["t"] == "link_ack")
+        assert there.taken == [FRAME, OTHER, FRAME + b"c"]
+    finally:
+        again.stop()
+
+def test_the_time_an_old_answer_has_is_counted_on_a_port_that_is_open(tmp_path, modem):
+    """A start that finds an answer owed and cannot open the port has heard nothing from the modem: the time the answer
+    has begins when the port is open. Counted from the start, it was taken as lost while no answer could come, and the
+    old answer on the port that then opened was the next frame's."""
+    there = modem(answers="silent")
+    first = Spoken(tmp_path, port=there.url, link_ack=1, answer=1)
+    try:
+        first.hello(tmp_path)
+        first.wait_for(lambda m: m.get("t") == "ready")
+        first.send("a", FRAME)
+        assert there.wait_for_frames(1) == [FRAME]
+        first.wait_for(lambda m: m.get("id") == "a")
+        first.process.kill()
+        first.process.wait(10)
+    finally:
+        first.stop()
+
+    there.go_away()
+    again = Spoken(tmp_path, port=there.url, link_ack=1, answer=3)
+    try:
+        again.hello(tmp_path)
+        down = again.wait_for(lambda m: m.get("t") == "status")[0]
+        assert down["state"] == "down" and "does not open" in down["reason"], down
+        time.sleep(4)  # longer than the answer has, with no port to hear it on
+        with again.lock:
+            assert not any(m.get("t") == "ready" for m in again.said), again.said
+        there.listen()
+        assert there.connected(count=2, seconds=20), "the transport did not open the port that came back"
+        check_rejected_frame_after_old_reply(again, there, initial_readies=0)
+    finally:
+        again.stop()
+
+def test_an_answered_frame_with_a_locked_marker_withholds_room_until_cleanup_succeeds(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(SERIAL))
+    from aamio_serial.transport import Modem as Transport, Settings
+
+    transport = Transport()
+    transport.settings = Settings({"AAMIO_SERIAL_PORT": "loop://"})
+    transport.port = object()
+    transport.pending_file = tmp_path / "pending"
+    transport.pending_file.touch()
+    transport.tx_state = "waiting"
+    events = []
+    transport.say = events.append
+
+    def locked(path, *, missing_ok=False):
+        assert path == transport.pending_file
+        raise PermissionError("file in use")
+
+    with monkeypatch.context() as temporarily:
+        temporarily.setattr(pathlib.Path, "unlink", locked)
+        transport.retire_answer()
+        transport.ready()
+        assert transport.pending_file.exists()
+        assert [m.get("state") for m in events] == ["down"]
+
+    transport.settle()
+    transport.ready()
+    assert not transport.pending_file.exists()
+    assert [(m["t"], m.get("state")) for m in events] == [("status", "down"), ("status", "up"), ("ready", None)]
+    assert events[-1]["credit"] == 1
+
+
+def check_rejected_frame_after_old_reply(spoken, there, initial_readies):
+    # B is already queued while A's TXOK is outstanding. RX shows that the current port can carry data.
+    spoken.send("b", OTHER)
+    there.hear(FRAME + b"x")
+    spoken.wait_for(lambda m: m.get("t") == "received")
+    with spoken.lock:
+        readies_before_ack = [m for m in spoken.said if m.get("t") == "ready" and m["credit"] > 0]
+    frames_before_ack = list(there.taken)
+    there.say("TXOK old A")
+    assert there.wait_for_frames(2) == [FRAME, OTHER]
+    # B was queued already and now occupies the single slot. Resuming after A must not advertise another credit.
+    there.hear(FRAME + b"y")
+    spoken.wait_for(lambda m: m.get("t") == "received" and m["frame"] == b64url(FRAME + b"y"))
+    with spoken.lock:
+        assert len([m for m in spoken.said if m.get("t") == "ready" and m["credit"] > 0]) == initial_readies
+    there.say("TXERR refused B")
+    outcome = spoken.wait_for(lambda m: m.get("id") == "b")[0]
+    assert outcome == {"t": "error", "id": "b", "code": "send_failed", "message": "the modem said TXERR refused B"}
+    there.answers = "ok"
+    spoken.send("c", FRAME + b"c")
+    spoken.wait_for(lambda m: m.get("id") == "c" and m["t"] == "link_ack")
+    with spoken.lock:
+        assert not any(m.get("id") == "b" and m["t"] in ("sent", "link_ack") for m in spoken.said)
+    assert there.taken == [FRAME, OTHER, FRAME + b"c"]
+    assert frames_before_ack == [FRAME] and len(readies_before_ack) == initial_readies, "no TX or new credit before A's reply"

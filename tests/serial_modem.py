@@ -25,7 +25,7 @@ def unb64url(text):
 
 class Modem:
     def __init__(self, answers="ok", listening=True, port=0):
-        self.answers = answers          # ok, err, silent, or hold: TXOK only once release is set
+        self.answers = answers          # ok, err, silent, talk_then_err, or hold: TXOK only once release is set
         self.release = threading.Event()
         self.other = None               # the modem at the other end of the air, if any
         self.taken = []                 # the frames it was given with TX, in order
@@ -102,6 +102,11 @@ class Modem:
         self._sent(connection, frame)
 
     def _answer(self, connection, frame):
+        if self.answers == "talk_then_err":
+            # A line of the modem's own that begins as an answer does, and then the answer.
+            self._write(connection, "TXOKAY heard 12")
+            self._write(connection, "TXERR channel busy")
+            return
         if self.answers == "err":
             self._write(connection, "TXERR channel busy")
             return
@@ -129,14 +134,21 @@ class Modem:
         """The modem heard a frame on its medium."""
         self.say("RX %s %s" % (b64url(frame), extra))
 
-    def connected(self, seconds=15):
+    def connected(self, seconds=15, count=1):
         until = time.monotonic() + seconds
         while time.monotonic() < until:
             with self.lock:
-                if self.connection is not None:
+                if self.connection is not None and self.connections >= count:
                     return True
             time.sleep(0.05)
         return False
+
+    def wait_for_frames(self, count, seconds=10):
+        """The frames actually read off the wire, including any that came too early."""
+        until = time.monotonic() + seconds
+        while len(self.taken) < count and time.monotonic() < until:
+            time.sleep(0.02)
+        return list(self.taken)
 
     def go_away(self):
         """The port leaves: the connection is cut and nobody listens until listen is called again."""

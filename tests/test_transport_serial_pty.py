@@ -19,6 +19,7 @@ import pathlib
 import queue
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -191,12 +192,32 @@ def test_a_pty_is_opened_as_the_port_and_frames_go_both_ways_through_a_modem():
         assert refused["t"] == "error" and refused["code"] == "send_failed" and "TXERR busy" in refused["message"]
         transport.until(kind("ready"))
 
+        # A line of the modem's own that begins as an answer does is talk, and the answer after it is the answer.
+        transport.send(FRAME + b"\x03")
+        assert port.line() == "TX " + b64url(FRAME + b"\x03")
+        port.write(b"TXOKAY heard\nTXERR busy\n")
+        refused = transport.answer()
+        assert refused["t"] == "error" and refused["code"] == "send_failed" and "TXERR busy" in refused["message"]
+        transport.until(kind("ready"))
+
         # A modem that says nothing in the 3 seconds it has here: not sent, and not said so before they have passed.
         transport.send(FRAME + b"\x02")
         assert port.line() == "TX " + b64url(FRAME + b"\x02")
         began = time.monotonic()
         silent = transport.answer(10)
         assert silent["t"] == "error" and silent["code"] == "send_failed" and 2.5 <= time.monotonic() - began <= 6
+
+        # No frame is given to a modem that owes an answer. As late again, the transport says down and why, and when the
+        # answer comes, up and ready. The frame after it is then answered for itself.
+        down = transport.until(lambda message: message.get("t") == "status" and message.get("state") == "down", 10)[-1]
+        assert "has not answered a frame given" in down["reason"]
+        port.write(b"TXOK late\n")
+        after = transport.until(kind("ready"), 10)
+        assert [message["state"] for message in after if message.get("t") == "status"] == ["up"]
+        next_id = transport.send(OTHER + b"\x04")
+        assert port.line() == "TX " + b64url(OTHER + b"\x04")
+        port.write(b"TXERR busy\n")
+        assert transport.answer() == {"t": "error", "id": next_id, "code": "send_failed", "message": "the modem said TXERR busy"}
     finally:
         code, seconds = transport.stop()
         port.close()
@@ -249,6 +270,59 @@ def test_a_port_that_goes_away_is_said_and_one_of_its_name_that_comes_back_is_op
             if one is not None:
                 one.close()
     assert code == 0 and seconds < 5
+
+
+def test_an_old_reply_on_a_reopened_tty_cannot_confirm_the_next_frame():
+    import select
+
+    with tempfile.TemporaryDirectory() as folder:
+        name = pathlib.Path(folder) / "modem"
+        first, second = Tty(), Tty()
+        name.symlink_to(first.name)
+        transport = Transport(port=str(name), answer=1, late=2, link_ack=1)
+        stop_rx = threading.Event()
+        probe = b"AF" + b"r" * 21
+
+        def announce():
+            # pySerial flushes input as it opens the new tty. A received probe proves the new reader is listening.
+            while not stop_rx.wait(0.1):
+                second.write(("RX " + b64url(probe) + "\n").encode("ascii"))
+
+        announcer = threading.Thread(target=announce, daemon=True)
+        try:
+            transport.started()
+            a = transport.send(FRAME)
+            assert first.line() == "TX " + b64url(FRAME)
+            outcome = transport.answer()
+            assert (outcome["id"], outcome["t"], outcome["code"]) == (a, "error", "send_failed")
+            transport.until(lambda m: m.get("state") == "down")
+
+            replacement = name.with_name("new-port")
+            replacement.symlink_to(second.name)
+            replacement.replace(name)
+            first.close()
+            first = None
+            b = transport.send(OTHER)
+            announcer.start()
+            seen = transport.until(lambda m: m.get("t") == "received" and m.get("frame") == b64url(probe))
+            stop_rx.set()
+            assert not any(m.get("credit", 0) > 0 for m in seen)
+            assert not select.select([second.master], [], [], 0.15)[0], "B reached the new tty before A's reply"
+
+            second.write(b"TXOK old\n")
+            assert second.line() == "TX " + b64url(OTHER)
+            second.write(b"TXERR busy\n")
+            seen = transport.until(lambda m: m.get("t") == "ready" and m.get("credit") == 1)
+            assert [(m["t"], m.get("code")) for m in seen if m.get("id") == b] == [("error", "send_failed")]
+        finally:
+            stop_rx.set()
+            if announcer.ident is not None:
+                announcer.join()
+            code, _ = transport.stop()
+            if first is not None:
+                first.close()
+            second.close()
+        assert code == 0
 
 
 def test_straight_between_two_transports_over_two_ptys_joined_as_a_cable():

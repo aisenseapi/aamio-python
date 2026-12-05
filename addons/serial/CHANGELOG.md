@@ -17,13 +17,24 @@ for somebody using it.
 - **Straight to another aamio** with `AAMIO_SERIAL_DIRECT=1`: over a cable, or a
   pair of radio modules that pass on what they are given. The transport writes
   `RX <frame>` itself, and the rate left out is what the port's speed carries.
-- **A late answer is never taken for the next frame's.** The lines do not say
-  which `TX` an answer is for, so after a `TX` that got no answer in time, the
-  next frame waits until that answer has come or as long again has passed.
+- **A late answer is not taken for the next frame's.** The lines do not say
+  which `TX` an answer is for, so after a `TX` that got no answer in time, no
+  frame is given to the modem until that answer has come, also on a port that
+  went away and came back. `AAMIO_SERIAL_LATE` is when a missing answer is
+  said as `down`.
+- **An answer the modem never gives does not stop the transport for good.**
+  The frame without an answer is written down, so a transport that is started
+  again knows an answer is owed: it waits for it for `AAMIO_SERIAL_ANSWER`
+  seconds and then takes it as lost. The core starts a transport again when
+  it has given no room for a minute, so frames go again about a minute and a
+  half later, with nothing to do by hand. The README says what this leaves
+  open.
+- **An answer is the whole first word.** `TXOKAY` is the modem's own talk.
 - **A frame cancelled before it was given to the modem is not sent,** and the
   transport stops at once also while a frame waits for the modem.
 - **A port that does not open or goes away is said,** tried again, and gives
-  room again when it is back.
+  room again when it is back and no answer is owed. When the port is back and
+  an answer is still owed, the status says that.
 - **An echo is let go:** a frame that comes back with the bytes it was sent
   with.
 - **The modem's own talk goes to the log,** at most 20 lines a minute.

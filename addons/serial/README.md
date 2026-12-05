@@ -87,14 +87,66 @@ frame is base64url without padding.
 - The transport gives the modem one frame at a time, and the modem answers each
   `TX` with one `TXOK` or `TXERR`, within `AAMIO_SERIAL_ANSWER` seconds.
 - Any other line is the modem's own talk. It goes to the log, at most 20 lines
-  a minute.
+  a minute. An answer is the whole first word: `TXOKAY` is talk.
 - An `RX` comes in only when it holds a frame as contract 3 makes them: 10
   bytes or more, `AF` first, and no larger than `AAMIO_SERIAL_MAX_FRAME`.
 
-The lines do not say which `TX` an answer is for. After a `TX` that got no
-answer in time, the frame is said not sent, and the next frame waits until that
-answer has come or as long again has passed. A `TXOK` that comes late is
-therefore never taken for the next frame's.
+### What an answer can say, when it names no frame
+
+The lines do not say which `TX` an answer is for, so the transport ties an
+answer to a frame by order alone: one frame, its answer, the next frame.
+
+- **An answer in time** is the answer to the frame that was given.
+- **No answer in time.** The frame is said not sent, with `send_failed`: the
+  modem may have sent it all the same. No frame is given to the modem until
+  that answer has come, so an answer that comes late is the late frame's and
+  not the next one's. What the modem hears meanwhile still comes in.
+- **A late answer.** `AAMIO_SERIAL_LATE` is when the transport says `down`
+  for an answer that is missing, twice `AAMIO_SERIAL_ANSWER` if left out. It
+  goes on waiting, and says `up` when the answer has come and the port is
+  open.
+- **A port that went away and came back.** The modem may still hold the
+  answer, so the transport waits for it on the port that is open again, and
+  says so. With no answer owed it takes frames at once.
+- **A transport that is started again.** The frame without an answer is
+  written down, see below, so a new start knows an answer is owed. It waits
+  for it for `AAMIO_SERIAL_ANSWER` seconds on the open port, then takes it as
+  lost and gives frames again.
+
+What the transport says of a frame is what the modem said of it. Whether the
+other aamio got the message is said by its signed receipt, which the core
+reads, and never by a `TXOK`.
+
+### An answer the modem never gives
+
+A modem that restarts in the middle of a `TX`, as one whose power dips when it
+sends, never answers that `TX`. The transport cannot tell that from an answer
+that is only late, and while it waits, nothing goes out.
+
+The core ends that wait. It starts a transport again when it has given no room
+for a minute, and the new start waits `AAMIO_SERIAL_ANSWER` seconds more and
+then takes the answer as lost. About a minute and a half after an answer that
+never came, frames go again, with nothing to do by hand, and the core sends
+the message that was on its way again. After three such stops in ten minutes
+the core leaves a transport down until aamio is started again, as it does with
+any transport.
+
+What is written down: before a `TX` is written, the transport makes an empty
+file `serial-pending-<sha256>` in the folder the core gives it, where the
+suffix is the SHA-256 of the port setting. The answer removes it, and so does
+a new start that has waited. A line straight to another aamio has no answers
+and no file.
+
+**What this leaves open.** An answer that comes after it was taken as lost is
+let go when no frame waits. One that comes just after the next `TX` was
+written is taken for that frame's. So for a frame the modem refused to be
+said sent, the modem must give the old answer later than the
+`AAMIO_SERIAL_ANSWER` seconds it has, counted again from the new start, and
+in the moment between the next `TX` and its answer. What that can do is say
+`sent` of one frame that did not go: the core takes no message as arrived on a
+`TXOK`, only on the other side's signed receipt, and sends again what has
+none. Answers that name their frame would close this, and these four lines
+have no place for a name.
 
 ## Settings
 
@@ -108,6 +160,7 @@ The manifest declares these variables, and the core passes them on:
 | `AAMIO_SERIAL_RATE` | bytes a second the medium carries. Left out: 200 through a modem, and what the port's speed carries straight |
 | `AAMIO_SERIAL_DIRECT` | `1`: the port is a line straight to another aamio, and no modem answers |
 | `AAMIO_SERIAL_ANSWER` | seconds the modem has to answer a `TX`, 1 to 25, 12 if left out |
+| `AAMIO_SERIAL_LATE` | seconds after a `TX` before a missing reply triggers link-down status, greater than `AAMIO_SERIAL_ANSWER`. Defaults to twice that value. The transport still waits for the reply. |
 | `AAMIO_SERIAL_LINK_ACK` | `1`: the modem says `TXOK` only once the medium confirmed the frame. Not with `AAMIO_SERIAL_DIRECT` |
 | `AAMIO_SERIAL_VISIBLE` | who sees that frames go: `range` (a radio, if left out), `local` (a cable) or `operator` |
 | `AAMIO_SERIAL_DTR`, `AAMIO_SERIAL_RTS` | `on` or `off`: the line is set so before the port opens. Left out, the driver decides |
@@ -115,8 +168,8 @@ The manifest declares these variables, and the core passes them on:
 A setting the transport cannot start with, as a frame size out of range, ends
 it with a line on standard error that names the variable. A port that does not
 open is said once, and tried again every five seconds. A port that goes away,
-as a modem pulled from USB, is said, and the transport takes frames again when
-it is back.
+as a modem pulled from USB, is reported. The transport takes frames again
+when the port is back and any outstanding reply has been accounted for.
 
 On Linux a serial port belongs to a group, usually `dialout`, and a user outside
 it cannot open the port: the status then says `Permission denied`.
@@ -152,8 +205,12 @@ have no serial transport; they list it and do not run it.
 `tests/test_transport_serial.py` in aamio-python runs the transport as its own
 process against a modem on 127.0.0.1, spoken to as the core speaks to it: a
 probe, every setting, a frame sent, refused and never answered, an answer that
-comes late, what the modem hears and says, a cancel, a stop, an echo, and a
-port that does not open or goes away and comes back.
+comes late and one that comes later than twice its time, a line of talk that
+begins as an answer does, what the modem hears and says, a cancel, a stop, an
+echo, and a port that does not open or goes away and comes back. The tests
+also hold an old reply across a disconnect and a restart of the transport
+process, let an answer never come, and run that as `aamio serve` runs it: the
+core starts the transport again, and the message that was on its way arrives.
 `tests/test_transport_serial_service.py` sends a sealed message each way
 between two homes through the core's carrier: through two modems that hear each
 other, and straight over a line, also one that echoes.
