@@ -37,6 +37,8 @@ FAILED_TURN_PAUSE = 5     # seconds after a turn that failed in a way nothing he
 ROOM_MARGIN = 32
 ENDINGS = ("not_stored", "session_unknown", "session_unknown_other")
 GREET_GAP = 300           # seconds before a key that poked is greeted again: the address it got is good for longer
+GREET_TRIES = 3           # tries at a greeting the service was too busy for or out of reach for, NOT_SENT_RETRY apart
+GREET_WAITING = 100       # greetings that wait for another try at most; one more is given up at its first
 
 TAKEN = {
     "new": "queued for the model",
@@ -121,6 +123,8 @@ class Worker:
         self.held = []
         # A turn has failed, and what it left half done is not picked up yet.
         self.stumbled = False
+        # Greetings that did not go because the service was busy or out of reach: (when to try again, the post, tries so far).
+        self.greet_again = []
 
     # ------------------------------------------------------------------ opening and closing
 
@@ -258,7 +262,10 @@ class Worker:
         if self.door is None:
             return
         self.door.tend()
-        events, self.held = self.held + self.door.events(), []
+        now = time.monotonic()
+        again = [("poke", post, tried) for due, post, tried in self.greet_again if due <= now]
+        self.greet_again = [waiting for waiting in self.greet_again if waiting[0] > now]
+        events, self.held = self.held + again + self.door.events(), []
         for index, event in enumerate(events):
             try:
                 try:
@@ -275,7 +282,7 @@ class Worker:
         if event[0] == "message":
             self.knock(event[1], event[2])
         elif event[0] == "poke":
-            self.greet(event[1])
+            self.greet(event[1], event[2] if len(event) > 2 else 0)
         elif event[0] == "gone":
             self.jobs.door_gone(event[1])
             self.log("the door %s is closed: %s" % (event[1], event[2]))
@@ -324,20 +331,21 @@ class Worker:
             self.log("question %s from %s at the door: %s%s" % (ask.request_id[:8], who, TAKEN[outcome], told))
         self.jobs.door_read(door, seq_of(message), 1)
 
-    def greet(self, post):
+    def greet(self, post, tried=0):
         """A post on the board for this partner's prefix: whoever posted it gets the greeting and the door's address,
-        at the inbox on the post, sealed to the key on the post.
+        at the inbox on the post, sealed to the key on the post. tried is how many tries at it came before this one.
 
         How far the pokes are read is written last, as for a door: a stop before that meets the poke once more at the
         next start, and a key that was greeted is not greeted again within GREET_GAP.
         """
         if not isinstance(post, dict):
             return
-        self.greeting(post)
-        if seq_of(post) > 0:
+        self.greeting(post, tried)
+        # At the first try only: by a later one, pokes that came after this one may have been read.
+        if tried == 0 and seq_of(post) > 0:
             self.jobs.kept("poke_cursor", seq_of(post))
 
-    def greeting(self, post):
+    def greeting(self, post, tried=0):
         config = self.config
         key, w = post.get("key"), post.get("w")
         tags = post.get("tags") if isinstance(post.get("tags"), list) else []
@@ -361,6 +369,11 @@ class Worker:
         if outcome == "stored":
             self.jobs.greeted(key)
             self.log("%s poked, and was told where the door is" % who)
+        elif outcome == "later" and tried + 1 < GREET_TRIES and len(self.greet_again) < GREET_WAITING:
+            # The service was busy or out of reach just now, as while it starts again, and nothing went. Whoever poked
+            # waits for the greeting, so it is tried again as an answer is: twice more, and after that the key pokes again.
+            self.greet_again.append((time.monotonic() + NOT_SENT_RETRY, post, tried + 1))
+            self.log("%s poked, and the greeting did not go (%s); it is tried again in %d s" % (who, detail, NOT_SENT_RETRY))
         else:
             self.jobs.refused("poke_" + outcome)
             self.log("%s poked, and was not told where the door is (%s: %s)" % (who, outcome, detail))

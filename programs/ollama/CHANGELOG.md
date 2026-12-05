@@ -12,7 +12,8 @@ somebody using it.
   Nothing a key nobody named sends comes through the home. Off unless it is
   turned on.
 - **Pokes.** With `poke = true` the partner answers a poke for its key with a
-  greeting that names the door, once in five minutes to a key.
+  greeting that names the door, once in five minutes to a key. A greeting the
+  service was too busy for is tried twice more, half a minute apart.
 - **Bounded by the one who runs it:** questions in a day for one key and for
   all (`open_daily_per_key`, `open_daily_total`), the proof of work the door
   requires (`open_gate_bits`), and the most that is done for one message that

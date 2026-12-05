@@ -819,3 +819,67 @@ def test_a_turn_that_fails_is_said_in_the_queue_s_own_words_or_by_where_it_faile
     assert len(said) == 2 and re.fullmatch(r"a turn failed with ValueError at test_ollama_open\.py line \d+\. The next comes in 0 s\.", said[0]), said
     assert said[1] == "a turn failed with OperationalError: database is locked. The next comes in 0 s."
     assert not any("stranger" in line for line in one.lines)
+
+
+def test_a_greeting_the_service_was_too_busy_for_is_tried_again_and_goes_when_it_is_not(partner, service, fake, monkeypatch):
+    """A greeting was tried once. One the service answered 429 or 503 to, as while it starts again, was given up, and
+    whoever poked waited out its time for nothing (the first run from the wheel with a real model, 5 December 2026)."""
+    monkeypatch.setattr(worker_module, "NOT_SENT_RETRY", 0.6)
+    one = partner(poke=True)
+    prefix = hash_prefix(one.key)
+    asker, later = Asker(service), Asker(service)
+    tries = []
+    real = service.gate_timed
+
+    def timed(w):
+        tries.append((w, time.monotonic()))
+        return real(w)
+
+    service.gate_timed = timed
+    service.gate_status = 429
+    first = service.poke(prefix, asker.keys.public, asker.w)
+    until(lambda: one.said("poked, and the greeting did not go (the gate of the address could not be read (429)); it is tried again in 0 s"), what="the first try")
+    # Another poke is read meanwhile, and how far the pokes are read is not taken back by the try to come.
+    service.gate_status = None
+    second = service.poke(prefix, later.keys.public, later.w)
+    until(lambda: asker.got() and later.got(), what="both greetings")
+    time.sleep(0.3)
+    mine = [at for w, at in tries if w == asker.w]
+    assert len(mine) == 2 and mine[1] - mine[0] >= 0.55, "tried again when its time had come, and not before"
+    assert len(asker.got()) == 1 and asker.got()[0][1]["data"] == protocol.hello_data() and asker.got()[0][1]["post"] == first["id"]
+    one.close()
+    assert one.rows("SELECT * FROM refusals") == []
+    assert int(one.rows("SELECT value FROM meta WHERE key='poke_cursor'")[0]["value"]) == second["seq"]
+
+
+def test_a_greeting_that_cannot_go_is_given_up_after_three_tries_and_the_next_key_is_greeted(partner, service, fake):
+    one = partner(poke=True)
+    prefix = hash_prefix(one.key)
+    asker, other = Asker(service), Asker(service)
+    tries = []
+    real = service.gate_timed
+    service.gate_timed = lambda w: tries.append(w) or (503, {"error": "starting"}, None)
+    service.poke(prefix, asker.keys.public, asker.w)
+    until(lambda: one.said("poked, and was not told where the door is (later: the gate of the address could not be read (503))"), what="the greeting is given up")
+    time.sleep(0.3)
+    assert tries == [asker.w] * 3 and asker.got() == []
+    service.gate_timed = real
+    service.poke(prefix, other.keys.public, other.w)
+    until(lambda: other.got(), what="a greeting for the next key")
+    one.close()
+    assert {row["reason"]: row["count"] for row in one.rows("SELECT * FROM refusals")} == {"poke_later": 1}
+    assert one.rows("SELECT greeted FROM open_days WHERE peer='*'")[0]["greeted"] == 4
+
+
+def test_no_more_greetings_wait_for_another_try_than_was_set(partner, service, fake, monkeypatch):
+    monkeypatch.setattr(worker_module, "NOT_SENT_RETRY", 30)
+    monkeypatch.setattr(worker_module, "GREET_WAITING", 1)
+    one = partner(poke=True)
+    prefix = hash_prefix(one.key)
+    first, second = Asker(service), Asker(service)
+    service.gate_status = 503
+    service.poke(prefix, first.keys.public, first.w)
+    until(lambda: one.said("it is tried again in 30 s"), what="the first waits for its next try")
+    service.poke(prefix, second.keys.public, second.w)
+    until(lambda: one.said("poked, and was not told where the door is (later:"), what="the second is given up at its first")
+    assert len(one.worker.greet_again) == 1 and sum(1 for line in one.lines if "it is tried again" in line) == 1

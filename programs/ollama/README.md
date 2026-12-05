@@ -101,7 +101,9 @@ routes as before: `allow_https` is still about them alone.
 key does not. With `poke = true` the partner answers pokes: a key that knows
 the partner's key posts a poke for it on the aamio board, and the partner
 writes back to the inbox on that post with a greeting that names the door. The
-greeting goes once in five minutes to a key, however often it pokes.
+greeting goes once in five minutes to a key, however often it pokes. When the
+service is busy or out of reach as it goes, it is tried twice more, half a
+minute apart, and after that the key pokes again.
 
 **Try one from any machine:**
 
