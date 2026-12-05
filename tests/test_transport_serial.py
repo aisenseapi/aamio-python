@@ -298,8 +298,10 @@ def test_what_the_modem_hears_comes_in_only_when_it_is_a_frame_and_its_own_talk_
         there.say("RX " + b64url(OTHER))                           # a frame, and nothing more
         seen = until_event(process, lambda event: event == ("received", None, OTHER))
         assert [event for event in seen if event[0] == "received"] == [("received", None, FRAME), ("received", None, OTHER)]
-        until = time.monotonic() + 5
-        while not any("NOW routes 3" in line for line in logged) and time.monotonic() < until:
+        # What the transport writes to standard error comes through a thread of the core's own, a moment after the events.
+        until = time.monotonic() + 10
+        both = lambda: any("NOW routes 3" in line for line in logged) and any("RX line(s) so far did not hold a frame" in line for line in logged)
+        while not both() and time.monotonic() < until:
             time.sleep(0.05)
         assert any(line == "transport serial: aamio-serial: modem: NOW routes 3" for line in logged), logged
         assert any("RX line(s) so far did not hold a frame" in line for line in logged), logged
@@ -321,6 +323,11 @@ def test_much_talk_from_the_modem_is_counted_and_not_all_logged(tmp_path, modem)
             there.say("ROUTE %d" % number)
         there.hear(FRAME)
         until_event(process, lambda event: event == ("received", None, FRAME))
+        # The frame came after the talk, so all of the talk that is logged was written before it. It comes through a
+        # thread of the core's own, a moment after the events: wait for the twenty, and then see that no more come.
+        until = time.monotonic() + 10
+        while len([line for line in logged if "modem: ROUTE" in line]) < 20 and time.monotonic() < until:
+            time.sleep(0.05)
         time.sleep(0.5)
         talk = [line for line in logged if "modem: ROUTE" in line]
         assert len(talk) == 20, len(talk)
