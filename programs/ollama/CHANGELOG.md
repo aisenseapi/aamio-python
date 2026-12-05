@@ -24,7 +24,18 @@ somebody using it.
   there with a text and no `data.ollama` is a question under the start of its
   envelope's hash. The greeting is `kind` `hello`. Two error codes more,
   `quota_key` and `quota_total`.
-- **The queue** made by 0.1.0 is brought along as it is.
+- **Partners come first.** Questions that come through the door wait in a
+  queue of their own, as long as `max_pending`, and a partner's question goes
+  to the model before any of them.
+- **`ask` prints an answer without its control characters,** other than line
+  breaks and tabs. `--json` gives it as it came.
+- **A turn that failed no longer leaves a question waiting for the next
+  start.** When the model's answer could not be written to the queue, the
+  question goes to the model again at the next turn. An answer that was being
+  sent is uncertain until it is asked for. The log says such a failure in the
+  queue's own words, and any other by the file and line it was raised at.
+- **The queue** made by 0.1.0 is brought along as it is. 0.1.0 does not open
+  it after that, and says which schema it found.
 - It needs aamio 0.7.6 or later.
 
 ## 0.1.0 - 2026-12-01

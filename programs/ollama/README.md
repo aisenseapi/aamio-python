@@ -111,7 +111,8 @@ aamio-ollama ask --poke KEY_OF_THE_MODEL_PARTNER "What does E12 mean? E12 = low 
 
 It makes a key and an inbox for the one question, pokes, asks at the door the
 greeting names, prints the answer, and takes the poke and the inbox down. No
-home is used.
+home is used. The answer is printed without its control characters, other
+than line breaks and tabs; `--json` gives it as it came.
 
 **What the one who runs it decides, and a stranger does not:**
 
@@ -125,6 +126,10 @@ home is used.
   the address requires more than `open_work_bits`, the message is not sent.
 - **What it costs to write to the door.** The door requires `open_gate_bits`
   of proof of work of whoever writes, and takes 40 messages from one key.
+- **Whether a partner waits behind them.** Questions that come through the
+  door wait in a queue of their own, as long as the partners' (`max_pending`),
+  and a partner's question goes to the model before any of them. A crowd at
+  the door takes no partner's place.
 
 **What to know before you turn it on:**
 
@@ -133,7 +138,10 @@ home is used.
   in the poke: it goes sealed to the door.
 - **The partner writes first to an address a stranger chose,** the inbox on
   the poke, and every answer goes to the address a question names. Each is one
-  sealed message, counted against the day.
+  sealed message, counted against the day. Nothing shows that an address is
+  the asker's own: a stranger can have the partner write to somebody else's
+  inbox, as many messages as the day's numbers allow, each sealed to the
+  stranger's key and signed by the partner's.
 - **The model's words go out signed by the home's key.** It answers from what
   the question says, reads no files and calls no tools, and it can be wrong. A
   small model is wrong often.
@@ -232,6 +240,12 @@ these:
 The service has already refused what is not signed, what lacks the door's
 proof of work, and the forty-first message from one key.
 
+A key can sign and still be one that nothing can be sealed to. Its message
+does not open and its poke gets no greeting, and each is counted. Whatever
+else comes that the partner cannot take is said in the log by where it
+failed, counted as `door_failed` or `poke_failed`, and left out: what came
+behind it is taken as before.
+
 An answer goes only over a sealed route. When the partner has no transport,
 the answer goes over the aamio service only when `allow_https` is true.
 
@@ -266,6 +280,18 @@ When the same question comes again under its id, the answer goes again.
   start.
 - **While an answer is being sent:** it is uncertain, and goes again when it is
   asked for.
+- **With a message from the door in hand:** how far a door is read is written
+  down after its message is taken. A stop in between hands the message over
+  once more at the next start, and it is still one question. The same holds
+  for a poke and its greeting.
+
+**A turn that fails,** as when the queue cannot be written, is said in the
+log, and the next comes five seconds later. What it left half done is picked
+up as after a stop: a question the model was answering goes to the model
+again, and an answer that was being sent is uncertain. What came through the
+door meanwhile is kept and taken first. The log says a failure of the queue
+in the queue's own words, and any other by the file and line it was raised
+at, never by words that may quote a message.
 
 The worker never sends an uncertain answer by itself.
 
@@ -290,7 +316,7 @@ that every `--every` seconds.
 | `num_predict`, `temperature`, `keep_alive` | `160`, `0.2`, `"30m"` | passed to Ollama as they are |
 | `max_question_bytes` | `4096` | the longest question taken |
 | `max_answer_bytes` | `2000` | the longest answer sent; under it, what the route's profile takes |
-| `max_pending` | `16` | questions waiting for the model at most |
+| `max_pending` | `16` | questions waiting for the model at most; those that came through the door have as many of their own |
 | `max_pending_per_peer` | `2` | of them, from one key at most |
 | `send_wait` | `30` | seconds a send waits for its receipt |
 | `resend_not_stored` | `2` | sends again after a receipt of kind 3 |

@@ -15,6 +15,10 @@ the second is counted and never answered. Two partners may use the same id; the 
 The question's text is kept only until the model has answered it; after that its sha256 is enough to know it again.
 The answer is kept until the row is pruned, so it can go again when the same question comes again.
 
+Questions that came through the door of the open mode wait in a queue of their own, as long as the partners', and a
+partner's question goes to the model before any of them: a crowd at the door takes no partner's place, and makes no
+partner wait for more than the answer the model is making.
+
 For the open mode the file keeps three things more. The doors: the inboxes keys nobody listed write to, each with its
 read key, which is as secret as the home's own key and why the file is the owner's alone. How many questions each such
 key has asked in a day, and how many there were in all, by the day in UTC: the key and a number, never a question. And
@@ -175,15 +179,19 @@ class Jobs:
         assert what in ("asked", "noticed", "greeted")
         self.db.execute("INSERT INTO open_days (day, peer, %s) VALUES (?, ?, 1) ON CONFLICT(day, peer) DO UPDATE SET %s=%s+1" % (what, what, what), (day, peer))
 
-    def _open_count(self, peer=None):
-        if peer is None:
-            return self.db.execute("SELECT COUNT(*) FROM jobs WHERE state IN ('received', 'generating')").fetchone()[0]
+    def _open_count(self, peer):
         return self.db.execute("SELECT COUNT(*) FROM jobs WHERE state IN ('received', 'generating') AND peer=?", (peer,)).fetchone()[0]
+
+    def _waiting(self, door):
+        """The questions waiting for the model or with it, of those that came through the door or of the others."""
+        return self.db.execute("SELECT COUNT(*) FROM jobs WHERE state IN ('received', 'generating') AND (via IS 'door')=?", (1 if door else 0,)).fetchone()[0]
 
     # ------------------------------------------------------------------ what comes in
 
     def take(self, ask, max_pending, max_per_peer, resend_gap, quota=None):
         """An ask into the queue: new, same, resend, resend_later, conflict, full or peer_full, and the row it concerns.
+
+        max_pending is how many may wait of those that came the way this one did: through the door, or from a partner.
 
         quota is for an ask from a key nobody listed: (the questions one key may ask in a day, the questions all such
         keys may ask in a day). A new question past either is quota_key or quota_total and is not taken. Only a new
@@ -193,7 +201,7 @@ class Jobs:
         with self._write():
             job = self._row(ask.peer, ask.request_id)
             if job is None:
-                if self._open_count() >= max_pending:
+                if self._waiting(ask.via == "door") >= max_pending:
                     return "full", None
                 if self._open_count(ask.peer) >= max_per_peer:
                     return "peer_full", None
@@ -312,10 +320,12 @@ class Jobs:
     # ------------------------------------------------------------------ the model
 
     def claim_question(self):
-        """The oldest question waiting for the model, now marked as generating, or None."""
+        """The question that goes to the model next, now marked as generating, or None: the oldest a partner asked,
+        and when there is none, the oldest that came through the door."""
         now = self._now()
         with self._write():
-            job = self.db.execute("SELECT * FROM jobs WHERE state='received' AND next_try_at<=? ORDER BY created_at, rowid LIMIT 1", (now,)).fetchone()
+            job = self.db.execute("SELECT * FROM jobs WHERE state='received' AND next_try_at<=? ORDER BY (via IS 'door'), created_at, rowid LIMIT 1",
+                                  (now,)).fetchone()
             if job is None:
                 return None
             return self._set(job, state="generating", model_tries=job["model_tries"] + 1)

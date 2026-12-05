@@ -204,3 +204,8 @@ def test_the_greeting_a_poke_gets_is_marked_as_sent_by_a_program_and_is_an_answe
     # The one who asks does not take it for the answer to a question.
     greeting = {"from_key": ASKER.public, "verified": True, "body": {"text": "Hello.", "data": data}, "sha256": SHA}
     assert protocol.parse_reply(greeting, ASKER.public, RID) is None
+
+def test_words_from_another_machine_are_shown_without_their_control_characters():
+    assert protocol.shown("To\nlinjer\tog tab.\r\nÆøå 日本") == "To\nlinjer\tog tab.\nÆøå 日本"
+    assert protocol.shown("\x1b[2J\x1b]0;title\x07 a\rb \x7f \x9b31m \x00 \x80 \xa0") == "?[2J?]0;title? a?b ? ?31m ? ? \xa0"
+    assert protocol.shown(None) == "None" and protocol.shown(7) == "7"

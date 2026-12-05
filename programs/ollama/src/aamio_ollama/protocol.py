@@ -221,6 +221,14 @@ def parse_reply(entry, partner_key, request_id):
             "sha256": entry.get("sha256"), "via": entry.get("via") or entry.get("channel")}
 
 
+def shown(text):
+    """Words another machine wrote, for a terminal: line breaks and tabs stay, and every other control character is
+    shown as ?. An escape sequence in an answer would else move the cursor, clear the screen or set the window's
+    title on the terminal of whoever asked."""
+    return "".join(character if character in "\n\t" or not (character < " " or "\x7f" <= character <= "\x9f") else "?"
+                   for character in str(text).replace("\r\n", "\n"))
+
+
 def json_size(text):
     """The bytes a text takes inside a JSON string, quotes left out, as the core writes a body (ensure_ascii off)."""
     return len(json.dumps(text, ensure_ascii=False).encode("utf-8")) - 2

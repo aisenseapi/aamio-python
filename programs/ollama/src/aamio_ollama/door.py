@@ -108,7 +108,17 @@ class Door:
                 except (KeyError, TypeError, ValueError):
                     lives = DOOR_TTL
                 expire_at = int(now) + lives
-                self.jobs.door_add(w, read_key, expire_at)
+                try:
+                    self.jobs.door_add(w, read_key, expire_at)
+                except BaseException:
+                    # A door that is not written down is one nobody reads, and it would stand at the service for an
+                    # hour. It is taken down again, and the next is opened in a while and not at every turn.
+                    self.retry_at = time.monotonic() + BUSY
+                    try:
+                        self.client.delete(w, read_key)
+                    except Exception:
+                        pass
+                    raise
                 self._read(w, read_key, 0, expire_at)
                 self.log("the door is %s for the next %d minutes: any signed key may write there%s"
                          % (w, lives // 60, ", with %d bits of proof of work" % self.config.open_gate_bits if self.config.open_gate_bits else ""))
@@ -252,6 +262,13 @@ class Door:
             refused   it will not go as things are, and detail says why
         """
         client = self.client
+        try:
+            envelope = self.keys.seal(key, json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+        except Exception as error:
+            # A key can sign, so that the service takes what it writes, and still be one nothing can be sealed to: a
+            # point outside the group that sealing works in. Whoever makes such a key gets no answer, and no more
+            # comes of it: asked of nothing, it is refused here.
+            return "refused", "seal: the message could not be sealed to this key (%s)" % error.__class__.__name__
         status, gate, left = client.gate_timed(to)
         if status in (404, 410):
             return "gone", "there is no inbox at the address (%d)" % status
@@ -259,16 +276,18 @@ class Door:
             return "later", "the gate of the address could not be read (%s)" % status
         try:
             plan = aamio_gate.plan(gate if isinstance(gate, dict) else {}, to, client.host, left)
+            bits = int(plan.get("bits") or 0)
         except aamio_gate.GateStop as stop:
             return "refused", "gate: %s" % stop
-        bits = int(plan.get("bits") or 0)
+        except Exception as error:
+            # The gate is what the owner of the address set. One that cannot be planned for is one not written to.
+            return "refused", "gate: it could not be planned for (%s)" % error.__class__.__name__
         if bits > self.config.open_work_bits:
             if plan.get("required"):
                 return "refused", ("work: the address requires %d bits of proof of work, and this partner does at most %d for a message"
                                    % (bits, self.config.open_work_bits))
             # Work the address only advises is left undone when it is more than this partner does.
             bits = 0
-        envelope = self.keys.seal(key, json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
         work = None
         if bits:
             work = aamio_gate.solve(to, self.keys.public, envelope, bits, deadline=time.monotonic() + WORK_SECONDS)

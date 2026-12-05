@@ -13,6 +13,8 @@ the address the question named. A partner's question and answer go as before.
 """
 
 import json
+import os
+import sqlite3
 import time
 
 from aamio import transports
@@ -47,6 +49,34 @@ TAKEN = {
     "quota_key": "this key has asked as many as one key may in a day; not taken",
     "quota_total": "as many as this partner answers in a day have been asked; not taken",
 }
+
+
+def storage_failed(error):
+    """Whether an error says the queue could not be read or written, as with a full disk or a file another holds.
+
+    Then the next try may go well, and nothing is given up for it. sqlite3 says such things with OperationalError, and
+    a file that is no longer a database with DatabaseError itself. Its other errors are about what was to be written.
+    """
+    return isinstance(error, sqlite3.OperationalError) or type(error) is sqlite3.DatabaseError
+
+
+def seq_of(thing):
+    """The number the service gave a message or a post, or 0 when it has none that can be read."""
+    try:
+        return int(thing.get("seq") or 0)
+    except (AttributeError, TypeError, ValueError, OverflowError):
+        return 0
+
+
+def where_of(error):
+    """Where in the code an error was raised, as a file and a line: enough to find it by. An error's own words are
+    not said, since they may quote what a stranger sent, and the log names no question."""
+    trace = error.__traceback__
+    while trace is not None and trace.tb_next is not None:
+        trace = trace.tb_next
+    if trace is None:
+        return "nowhere known"
+    return "%s line %d" % (os.path.basename(trace.tb_frame.f_code.co_filename), trace.tb_lineno)
 
 
 def ended_of(sent):
@@ -87,6 +117,10 @@ class Worker:
         self.followed_at = 0.0
         self.pruned_at = 0.0
         self._said = {}
+        # What came through the door and is not taken yet, after a turn that failed with it in hand: taken first at the next.
+        self.held = []
+        # A turn has failed, and what it left half done is not picked up yet.
+        self.stumbled = False
 
     # ------------------------------------------------------------------ opening and closing
 
@@ -153,17 +187,38 @@ class Worker:
             try:
                 self.step()
             except Exception as error:
-                self.log("a turn failed with %s: %s. The next comes in %d s." % (error.__class__.__name__, error, FAILED_TURN_PAUSE))
+                # The queue says in its own words what is wrong with it. Any other error is said by where it was raised:
+                # its words may quote a message, and the log names no question.
+                self.log("a turn failed with %s%s. The next comes in %d s."
+                         % (error.__class__.__name__, ": %s" % error if storage_failed(error) else " at %s" % where_of(error), FAILED_TURN_PAUSE))
+                self.stumbled = True
                 stop.wait(FAILED_TURN_PAUSE)
 
     def step(self, wait=2):
         """One turn: what came is taken, then one answer goes or the model answers one question. True when it worked."""
-        self.intake(0 if self.jobs.has_work() else wait)
+        if self.stumbled:
+            self.pick_up()
+        self.intake(0 if self.jobs.has_work() or self.held else wait)
         self.knocks()
         self.follow_up()
         did = self.deliver_next() or self.answer_next()
         self.prune()
         return did
+
+    def pick_up(self):
+        """After a turn that failed: what it left half done is treated as a stop would have left it.
+
+        One thread does everything in turn. So a question still marked as with the model when a turn begins, or an
+        answer still marked as being sent, is one a failed turn left so, as when the model's answer could not be
+        written down. Nothing would touch it again before the next start, and asked again it would be said to be on
+        its way. The question goes to the model again while tries are left, and the answer is uncertain until it is
+        asked for, as after a stop.
+        """
+        resumed = self.jobs.resume(self.config.model_tries)
+        self.stumbled = False
+        if any(resumed.values()):
+            self.log("after the turn that failed: %(asked_again)d question(s) go to the model again, %(given_up)d were given up, "
+                     "and %(uncertain)d answer(s) being sent are uncertain until asked again" % resumed)
 
     def _who(self, key):
         if not isinstance(key, str):
@@ -192,67 +247,98 @@ class Worker:
     # ------------------------------------------------------------------ what comes through the door
 
     def knocks(self):
-        """The open mode's way in: what keys nobody listed wrote to the door, and who poked."""
+        """The open mode's way in: what keys nobody listed wrote to the door, and who poked.
+
+        Each thing that came is taken in the order it came, and two ways of going wrong are told apart. When the queue
+        cannot be written, as with a full disk, the next try may go well: the turn fails with what is left in hand, and
+        the next turn begins with it, since the door hands a message over once. Anything else is about the one thing
+        that came, and whoever sent it may have made it so: it is said, counted and left out, and what came behind it
+        is taken as before. Tried again it would fail again, and nobody would be answered meanwhile.
+        """
         if self.door is None:
             return
         self.door.tend()
-        events = self.door.events()
+        events, self.held = self.held + self.door.events(), []
         for index, event in enumerate(events):
             try:
-                if event[0] == "message":
-                    self.knock(event[1], event[2])
-                elif event[0] == "poke":
-                    self.greet(event[1])
-                elif event[0] == "gone":
-                    self.jobs.door_gone(event[1])
-                    self.log("the door %s is closed: %s" % (event[1], event[2]))
+                try:
+                    self.came(event)
+                except Exception as error:
+                    if storage_failed(error):
+                        raise
+                    self.left_out(event, error)
             except BaseException:
-                # The door hands a message over once, and how far it is read is kept only when the message is taken.
-                # A turn that fails here, as when the queue cannot be written, would leave this message and the ones
-                # behind it unread until the next start. They go back to be taken at the next turn.
-                for left in events[index:]:
-                    self.door.heard.put(left)
+                self.held = events[index:]
+                raise
+
+    def came(self, event):
+        if event[0] == "message":
+            self.knock(event[1], event[2])
+        elif event[0] == "poke":
+            self.greet(event[1])
+        elif event[0] == "gone":
+            self.jobs.door_gone(event[1])
+            self.log("the door %s is closed: %s" % (event[1], event[2]))
+
+    def left_out(self, event, error):
+        """One thing that came and could not be taken, in a way nothing here foresaw: said, counted, and marked as read
+        so that the next start does not meet it again."""
+        what = {"message": "a message at the door", "poke": "a poke"}.get(event[0], "the end of a door")
+        self.log("%s could not be taken (%s at %s). It is left out, and what came behind it is taken as before"
+                 % (what, error.__class__.__name__, where_of(error)))
+        try:
+            self.jobs.refused("poke_failed" if event[0] == "poke" else "door_failed")
+            if event[0] == "message":
+                self.jobs.door_read(event[1], seq_of(event[2]), 1)
+            elif event[0] == "poke" and seq_of(event[1]) > 0:
+                self.jobs.kept("poke_cursor", seq_of(event[1]))
+        except Exception as second:
+            # A queue that cannot be written holds the turn, as in knocks. Anything else is let be: what could not be
+            # written down for it is not written down, and it is left out all the same.
+            if storage_failed(second):
                 raise
 
     def knock(self, door, message):
-        """One message that came to a door: a question for the model when it is one and the day has room for it."""
+        """One message that came to a door: a question for the model when it is one and the day has room for it.
+
+        How far the door is read is written last. A stop before that hands the message over once more at the next
+        start, and nothing comes of it twice: the same question is the same job, and what is no question is counted
+        once more. Written first, a stop in between lost a question, and nobody was told.
+        """
         config = self.config
         ask, why = protocol.parse_open(message, self.rt.keys.open, self.rt.keys.public, config.max_question_bytes)
-        try:
-            seq = int(message.get("seq") or 0)
-        except (AttributeError, TypeError, ValueError):
-            seq = 0
-        # Read so far, and one more of the messages the door holds: said before anything else, so a stop from here on
-        # does not hand the same message to the next start.
-        self.jobs.door_read(door, seq, 1)
         who = self._who(message.get("from") if isinstance(message, dict) else None)
         if ask is None:
             self.jobs.refused("door_" + why)
             self.log("not answered: a message from %s at the door (%s)" % (who, why))
-            return
-        outcome, _ = self.jobs.take(ask, config.max_pending, config.max_pending_per_peer, config.resend_gap,
-                                    quota=(config.open_daily_per_key, config.open_daily_total))
-        told = ""
-        if outcome in ("quota_key", "quota_total"):
-            self.jobs.refused("door_" + outcome)
-            # Said once a day to each key, and no more often in all than questions are answered, so that neither one
-            # key nor a crowd of new ones makes this partner write without end.
-            if self.jobs.notice_due(ask.peer, config.open_daily_total) and self.jobs.tell(ask, outcome) is not None:
-                told = ", and it is told so"
-        self.log("question %s from %s at the door: %s%s" % (ask.request_id[:8], who, TAKEN[outcome], told))
+        else:
+            outcome, _ = self.jobs.take(ask, config.max_pending, config.max_pending_per_peer, config.resend_gap,
+                                        quota=(config.open_daily_per_key, config.open_daily_total))
+            told = ""
+            if outcome in ("quota_key", "quota_total"):
+                self.jobs.refused("door_" + outcome)
+                # Said once a day to each key, and no more often in all than questions are answered, so that neither
+                # one key nor a crowd of new ones makes this partner write without end.
+                if self.jobs.notice_due(ask.peer, config.open_daily_total) and self.jobs.tell(ask, outcome) is not None:
+                    told = ", and it is told so"
+            self.log("question %s from %s at the door: %s%s" % (ask.request_id[:8], who, TAKEN[outcome], told))
+        self.jobs.door_read(door, seq_of(message), 1)
 
     def greet(self, post):
         """A post on the board for this partner's prefix: whoever posted it gets the greeting and the door's address,
-        at the inbox on the post, sealed to the key on the post."""
-        config = self.config
+        at the inbox on the post, sealed to the key on the post.
+
+        How far the pokes are read is written last, as for a door: a stop before that meets the poke once more at the
+        next start, and a key that was greeted is not greeted again within GREET_GAP.
+        """
         if not isinstance(post, dict):
             return
-        try:
-            seq = int(post.get("seq") or 0)
-        except (TypeError, ValueError):
-            seq = 0
-        if seq > 0:
-            self.jobs.kept("poke_cursor", seq)
+        self.greeting(post)
+        if seq_of(post) > 0:
+            self.jobs.kept("poke_cursor", seq_of(post))
+
+    def greeting(self, post):
+        config = self.config
         key, w = post.get("key"), post.get("w")
         tags = post.get("tags") if isinstance(post.get("tags"), list) else []
         # The board lists a tag under the prefix with the prefix's own, and only the exact tag is a poke for this key.
@@ -271,13 +357,21 @@ class Worker:
             self.jobs.refused("poke_greeted")
             return
         body = {"from": self.rt.keys.hash[:8], "post": post.get("id"), "reply_to": address, "text": config.poke_greeting, "data": protocol.hello_data()}
-        outcome, detail = self.door.send(w, key, body)
+        outcome, detail = self.send_open(w, key, body)
         if outcome == "stored":
             self.jobs.greeted(key)
             self.log("%s poked, and was told where the door is" % who)
         else:
             self.jobs.refused("poke_" + outcome)
             self.log("%s poked, and was not told where the door is (%s: %s)" % (who, outcome, detail))
+
+    def send_open(self, to, key, body):
+        """One message through the door, as Door.send gives it. A send that fails in a way it did not foresee is a
+        message that does not go, and never a turn that fails: the address and the key are a stranger's to choose."""
+        try:
+            return self.door.send(to, key, body)
+        except Exception as error:
+            return "refused", "the send failed with %s at %s" % (error.__class__.__name__, where_of(error))
 
     def route(self, peer):
         """Whether an answer may go to peer, and the most content its route takes: (problem or None, max_content or None).
@@ -399,7 +493,7 @@ class Worker:
         if address is not None:
             # Where the next question goes: the door in use now, which may be a newer one than the question came to.
             body["reply_to"] = address
-        outcome, detail = self.door.send(job["reply_to"], job["peer"], body)
+        outcome, detail = self.send_open(job["reply_to"], job["peer"], body)
         if outcome == "stored":
             after = self.jobs.sent(job, "stored", None, detail, 0)
         elif outcome == "unknown":

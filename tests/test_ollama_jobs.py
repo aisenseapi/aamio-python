@@ -403,3 +403,25 @@ def test_the_summary_says_what_keys_nobody_listed_asked_today_in_numbers(jobs, c
     jobs.door_add("a" * 20, "r" * 26, clock.now + 3600)
     today = jobs.summary()["open"]
     assert today == {"day": "2027-01-15", "asked": 2, "keys": 2, "noticed": 1, "greeted": 0, "doors": 1}
+
+def test_keys_nobody_listed_wait_in_a_queue_of_their_own_and_take_no_partner_s_place(jobs):
+    """One queue for all let eight keys nobody listed fill it, and a partner's question was not taken for as long as
+    they kept it full."""
+    strangers = ["%s%s" % (letter, "x" * 42) for letter in "CDE"]
+    # Two may wait here. The door's queue fills, and partners are taken as before.
+    assert [at_the_door(jobs, knock(peer=key, rid="%032d" % n), pending=2)[0] for n, key in enumerate(strangers)] == ["new", "new", "full"]
+    assert [take(jobs, ask(peer=key, rid="%032d" % n), pending=2)[0] for n, key in enumerate([A, B, "F" * 43], 10)] == ["new", "new", "full"]
+
+
+def test_a_full_queue_of_partners_questions_leaves_the_door_s_own_open(jobs):
+    assert [take(jobs, ask(peer=key, rid="%032d" % n), pending=2)[0] for n, key in enumerate([A, B])] == ["new", "new"]
+    assert at_the_door(jobs, knock(peer="C" * 43, rid="c" * 32), pending=2)[0] == "new"
+
+
+def test_a_partner_s_question_goes_to_the_model_before_those_that_came_through_the_door(jobs, clock):
+    for rid, taking in (("1", lambda: at_the_door(jobs, knock(peer="C" * 43, rid="1" * 32))), ("2", lambda: at_the_door(jobs, knock(peer="D" * 43, rid="2" * 32))),
+                        ("3", lambda: take(jobs, ask(peer=A, rid="3" * 32))), ("4", lambda: take(jobs, ask(peer=B, rid="4" * 32)))):
+        assert taking()[0] == "new"
+        clock.now += 5
+    # The oldest a partner asked, then the next, and then the door's in the order they came.
+    assert [jobs.claim_question()["request_id"][0] for _ in range(4)] == ["3", "4", "1", "2"] and jobs.claim_question() is None

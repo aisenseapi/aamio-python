@@ -10,6 +10,7 @@ than the operator set, however the address was come by.
 
 import json
 import pathlib
+import sqlite3
 import sys
 import time
 
@@ -20,8 +21,8 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "programs" / "ollama" / "src"))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from aamio.crypto import Keys, hash_prefix, thread_signing_input
-from aamio_door_fake import FakeService
+from aamio.crypto import Keys, hash_prefix, thread_signing_input, verify
+from aamio_door_fake import FakeService, MixedKey
 from aamio_ollama import door as door_module
 from aamio_ollama.config import parse
 from aamio_ollama.door import Door
@@ -369,3 +370,56 @@ def test_no_more_doors_are_opened_than_are_read_at_once_however_fast_they_fill(m
     # When the oldest has run out, there is room for a new one.
     clock.now += 3601
     assert door.tend() not in seen
+
+def test_a_key_that_signs_and_that_nothing_can_be_sealed_to_is_refused_before_the_service_is_asked_anything(made):
+    """A stranger can make such a key, and the service takes what it signs. Sealing to it raises in libsodium, and
+    what came of that was a turn that failed at every try (found 5 December 2026, before 0.2.0 went out)."""
+    door, service, jobs, clock, keys = made()
+    odd = MixedKey()
+    # It is what it is said to be: its signature holds, and nothing seals to it.
+    assert verify(odd.public, "a poke", odd.sign("a poke"))
+    with pytest.raises(Exception):
+        keys.seal(odd.public, b"x")
+    address = service.inbox({})
+    asked = []
+    real = service.gate_timed
+    service.gate_timed = lambda w: asked.append(w) or real(w)
+    outcome, detail = door.send(address, odd.public, {"text": "Fire."})
+    assert outcome == "refused" and detail.startswith("seal: the message could not be sealed to this key")
+    assert asked == [] and service.messages(address) == []
+
+
+def test_a_gate_that_cannot_be_planned_for_is_a_refusal_and_never_an_error(made, monkeypatch):
+    door, service, jobs, clock, keys = made()
+    address = service.inbox({"require": {"pow": {"bits": 4}}})
+
+    def breaks(*args):
+        raise KeyError("bits")
+
+    monkeypatch.setattr(door_module.aamio_gate, "plan", breaks)
+    outcome, detail = door.send(address, Keys.generate().public, {"text": "Fire."})
+    assert (outcome, detail) == ("refused", "gate: it could not be planned for (KeyError)") and service.messages(address) == []
+
+
+def test_a_door_that_could_not_be_written_down_is_taken_down_again_and_the_next_is_opened_in_a_while(made, monkeypatch):
+    """A door the queue does not know is one nobody reads. Left standing, there was one more of them at every turn
+    for as long as the disk was full."""
+    door, service, jobs, clock, keys = made()
+    real = jobs.door_add
+    failed = []
+
+    def breaks_once(w, read_key, expire_at):
+        if not failed:
+            failed.append(w)
+            raise sqlite3.OperationalError("database or disk is full")
+        return real(w, read_key, expire_at)
+
+    monkeypatch.setattr(jobs, "door_add", breaks_once)
+    with pytest.raises(sqlite3.OperationalError):
+        door.tend()
+    assert service.deleted == failed and len(failed) == 1 and jobs.doors() == [] and not door.lines
+    # Not at the next turn: in a while.
+    assert door.tend() is None and len(service.opened) == 1
+    door.retry_at = 0
+    again = door.tend()
+    assert again is not None and again != failed[0] and [row["w"] for row in jobs.doors()] == [again] and len(service.opened) == 2

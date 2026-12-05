@@ -245,7 +245,7 @@ def ask_open(args):
     if args.json:
         print(json.dumps(reply, ensure_ascii=False))
     else:
-        print(reply["text"] if reply["kind"] == "answer" else "error %s: %s" % (reply["code"], reply["text"]))
+        print(protocol.shown(reply["text"] if reply["kind"] == "answer" else "error %s: %s" % (reply["code"], reply["text"])))
     return 0 if reply["kind"] == "answer" else 3
 
 
@@ -275,7 +275,7 @@ def ask(args):
     if args.json:
         print(json.dumps(reply, ensure_ascii=False))
     else:
-        print(reply["text"] if reply["kind"] == "answer" else "error %s: %s" % (reply["code"], reply["text"]))
+        print(protocol.shown(reply["text"] if reply["kind"] == "answer" else "error %s: %s" % (reply["code"], reply["text"])))
     return 0 if reply["kind"] == "answer" else 3
 
 

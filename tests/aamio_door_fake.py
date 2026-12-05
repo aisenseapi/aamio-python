@@ -11,12 +11,47 @@ copy of the service's own code before these tests were written, and this stand-i
 
 import hashlib
 import json
+import os
 import threading
 import time
 
+from nacl import bindings
+
 from aamio import gate as aamio_gate
 from aamio.client import make_read_key, write_address
-from aamio.crypto import board_signing_input, is_envelope, thread_signing_input, verify
+from aamio.crypto import b64url, board_signing_input, is_envelope, thread_signing_input, verify
+
+
+class MixedKey:
+    """A key that signs and that nothing can be sealed to: a key as any other, with a point of order 2 added.
+
+    The service checks a signature with libsodium, which refuses a key of small order and takes one of mixed order.
+    Sealing turns the signing key into one for X25519, and libsodium refuses to turn this one. So what such a key
+    writes is stored as verified, and whoever answers it meets an error where it seals. A signature holds when its
+    hash is even, which half of them are, and sign tries until one does.
+    """
+
+    ORDER = 2 ** 252 + 27742317777372353535851937790883648493
+    OF_ORDER_2 = (2 ** 255 - 20).to_bytes(32, "little")
+
+    def __init__(self):
+        clamped = bytearray(hashlib.sha512(os.urandom(32)).digest()[:32])
+        clamped[0] &= 248
+        clamped[31] &= 127
+        clamped[31] |= 64
+        self.scalar = int.from_bytes(clamped, "little")
+        whole = bindings.crypto_scalarmult_ed25519_base_noclamp((self.scalar % self.ORDER).to_bytes(32, "little"))
+        self.public_raw = bindings.crypto_core_ed25519_add(whole, self.OF_ORDER_2)
+        self.public = b64url(self.public_raw)
+
+    def sign(self, message):
+        text = message.encode("utf-8")
+        while True:
+            r = int.from_bytes(os.urandom(64), "little") % self.ORDER
+            point = bindings.crypto_scalarmult_ed25519_base_noclamp(r.to_bytes(32, "little"))
+            h = int.from_bytes(hashlib.sha512(point + self.public_raw + text).digest(), "little") % self.ORDER
+            if h % 2 == 0:
+                return b64url(point + ((r + h * self.scalar) % self.ORDER).to_bytes(32, "little"))
 
 
 class FakeService:

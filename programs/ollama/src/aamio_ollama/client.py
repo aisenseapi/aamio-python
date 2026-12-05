@@ -133,7 +133,7 @@ def knock(partner_key, question, host=None, board=None, wait=120, request_id=Non
         if greeting is None:
             return None
         door = greeting["reply_to"]
-        log("greeted: %s" % str(greeting.get("text") or "")[:200])
+        log("greeted: %s" % protocol.shown(str(greeting.get("text") or "")[:200]))
         envelope = keys.seal(partner_key, json.dumps({"text": question, "reply_to": inbox, "data": protocol.ask_data(request_id)}, ensure_ascii=False,
                                                      separators=(",", ":")).encode("utf-8"))
         status, gate, left = client.gate_timed(door)

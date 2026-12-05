@@ -13,6 +13,7 @@ new start reads the door it had, and answers nothing twice.
 import hashlib
 import json
 import pathlib
+import re
 import sqlite3
 import sys
 import threading
@@ -26,8 +27,10 @@ sys.path.insert(0, str(ROOT / "programs" / "ollama" / "src"))
 sys.path.insert(0, str(ROOT / "tests"))
 
 from aamio import gate
-from aamio.crypto import Keys, hash_prefix, thread_signing_input
-from aamio_door_fake import FakeService
+from aamio.crypto import Keys, board_signing_input, hash_prefix, thread_signing_input
+from aamio_door_fake import FakeService, MixedKey
+from aamio_ollama import cli
+from aamio_ollama import client
 from aamio_ollama import door as door_module
 from aamio_ollama import protocol
 from aamio_ollama import worker as worker_module
@@ -45,6 +48,10 @@ def until(condition, seconds=30, what="it never happened"):
     while not condition():
         assert time.monotonic() < deadline, what
         time.sleep(0.05)
+
+
+class Died(BaseException):
+    """The process ends here: what a test raises where it wants a stop that no code catches."""
 
 
 class Quick(Worker):
@@ -74,8 +81,15 @@ class Partner:
         self.worker.open()
         self.key = self.worker.rt.keys.public
         self.stop = threading.Event()
-        self.thread = threading.Thread(target=self.worker.run, args=(self.stop,), daemon=True)
+        self.died = threading.Event()
+        self.thread = threading.Thread(target=self.turns, daemon=True)
         self.thread.start()
+
+    def turns(self):
+        try:
+            self.worker.run(self.stop)
+        except Died:
+            self.died.set()
 
     def close(self):
         if self.worker is None:
@@ -374,8 +388,6 @@ def test_with_the_open_mode_off_an_answer_that_waits_for_a_key_nobody_listed_doe
 
 # ------------------------------------------------------------------ ask --poke: the one who asks an open partner
 
-from aamio_ollama import client
-
 
 def test_ask_with_poke_gets_an_answer_from_an_open_partner_as_a_key_it_has_never_seen(partner, service, fake):
     one = partner(poke=True)
@@ -438,7 +450,7 @@ def test_a_question_taken_in_a_turn_that_failed_is_taken_at_the_next_and_so_is_t
     def breaks_once(w, cursor, taken=0):
         if not failed:
             failed.append(cursor)
-            raise OSError("database or disk is full")
+            raise sqlite3.OperationalError("database or disk is full")
         return real(w, cursor, taken)
 
     monkeypatch.setattr(one.worker.jobs, "door_read", breaks_once)
@@ -446,5 +458,364 @@ def test_a_question_taken_in_a_turn_that_failed_is_taken_at_the_next_and_so_is_t
     first.ask(door, one.key, "Den første?", "1" * 32)
     second.ask(door, one.key, "Den andre?", "2" * 32)
     until(lambda: first.got() and second.got(), what="both answers")
-    assert failed and one.said("a turn failed with OSError")
+    assert failed and one.said("a turn failed with OperationalError")
     assert sorted(fake.questions()) == ["Den andre?", "Den første?"]
+
+def test_a_question_whose_taking_could_not_be_written_is_taken_at_the_next_turn_and_the_model_is_asked_once(partner, service, fake, monkeypatch):
+    monkeypatch.setattr(worker_module, "FAILED_TURN_PAUSE", 0.05)
+    one = partner()
+    door = one.doors()[0]
+    real = one.worker.jobs.take
+    failed = []
+
+    def breaks_once(*args, **more):
+        if not failed:
+            failed.append(1)
+            raise sqlite3.OperationalError("database is locked")
+        return real(*args, **more)
+
+    monkeypatch.setattr(one.worker.jobs, "take", breaks_once)
+    first, second = Asker(service), Asker(service)
+    first.ask(door, one.key, "Den første?", "1" * 32)
+    second.ask(door, one.key, "Den andre?", "2" * 32)
+    until(lambda: first.got() and second.got(), what="both answers")
+    time.sleep(0.3)
+    assert failed and len(first.got()) == 1 and len(second.got()) == 1 and sorted(fake.questions()) == ["Den andre?", "Den første?"]
+    one.close()
+    assert [(row["cursor"], row["taken"]) for row in one.rows("SELECT * FROM doors")] == [(2, 2)]
+
+
+@pytest.mark.parametrize("after", ["take", "door_read"])
+def test_a_stop_while_a_question_is_taken_in_does_not_lose_it_and_it_is_answered_once(partner, service, fake, monkeypatch, after):
+    """The process ends right after one write of taking a message in. How far the door is read was written first,
+    and a stop right after it lost the question: the next start read on from behind it."""
+    one = partner()
+    door = one.doors()[0]
+    real = getattr(one.worker.jobs, after)
+
+    def then_dies(*args, **more):
+        real(*args, **more)
+        raise Died()
+
+    monkeypatch.setattr(one.worker.jobs, after, then_dies)
+    asker = Asker(service)
+    asker.ask(door, one.key, "Før stoppet?", RID)
+    until(one.died.is_set, what="the stop")
+    assert asker.got() == []
+    one.close()
+    one.start()
+    until(lambda: asker.got(), what="the answer after the start")
+    time.sleep(0.3)
+    assert len(asker.got()) == 1 and fake.questions() == ["Før stoppet?"]
+    one.close()
+    assert [(row["state"], row["asked"]) for row in one.rows("SELECT * FROM jobs")] == [("delivered", 2 if after == "take" else 1)]
+    assert [(row["cursor"], row["taken"]) for row in one.rows("SELECT * FROM doors")] == [(1, 1)]
+
+
+@pytest.mark.parametrize("after", ["greeting_due", "kept"])
+def test_a_stop_while_a_poke_is_greeted_does_not_lose_the_greeting_and_it_comes_once(partner, service, fake, monkeypatch, after):
+    """How far the pokes are read was written first, and a stop right after it left a poke that was never greeted."""
+    one = partner(poke=True)
+    prefix = hash_prefix(one.key)
+    real = getattr(one.worker.jobs, after)
+
+    def then_dies(*args, **more):
+        said = real(*args, **more)
+        if after == "kept" and len(args) < 2:
+            # kept with a name alone reads a value, as the door does when it opens: the stop is after a write.
+            return said
+        raise Died()
+
+    monkeypatch.setattr(one.worker.jobs, after, then_dies)
+    asker = Asker(service)
+    post = service.poke(prefix, asker.keys.public, asker.w)
+    until(one.died.is_set, what="the stop")
+    one.close()
+    one.start()
+    until(lambda: asker.got(), what="the greeting")
+    until(lambda: service.finds[-1]["after"] >= post["seq"], what="the pokes are read past it")
+    time.sleep(0.3)
+    assert len(asker.got()) == 1 and asker.got()[0][1]["data"] == protocol.hello_data()
+
+
+def test_a_poke_from_a_key_that_nothing_can_be_sealed_to_gets_nothing_and_the_next_is_greeted_and_answered(partner, service, fake):
+    """Such a key signs, so the board takes its poke. The greeting cannot be sealed to it. That failed the turn, the
+    poke was taken again at the next, and nobody was answered until the partner was started again (found 5 December
+    2026, before 0.2.0 went out)."""
+    one = partner(poke=True)
+    prefix = hash_prefix(one.key)
+    odd = MixedKey()
+    trap = service.inbox({})
+    body = json.dumps({"kind": "need", "title": "Poke", "text": "Hei.", "tags": ["poke." + prefix], "w": trap, "ttl": 600})
+    status, post = service.board_post(body, odd.public, odd.sign(board_signing_input(odd.public, body)),
+                                      gate.solve_board(odd.public, body, service.advised))
+    assert status == 201 and post["work_bits"] == service.advised
+    asker = Asker(service)
+    service.poke(prefix, asker.keys.public, asker.w)
+    until(lambda: asker.got(), what="a greeting for the one behind it")
+    asker.ask(asker.got()[0][1]["reply_to"], one.key, "Og et spørsmål?", RID)
+    until(lambda: len(asker.got()) == 2, what="an answer")
+    assert service.messages(trap) == [] and one.said("poked, and was not told where the door is (refused: seal:")
+    assert not any("a turn failed" in line for line in one.lines)
+    one.close()
+    assert {row["reason"]: row["count"] for row in one.rows("SELECT * FROM refusals")} == {"poke_refused": 1}
+
+
+def test_a_message_from_a_key_that_nothing_opens_from_is_counted_and_the_one_behind_it_is_answered(partner, service, fake):
+    """Guards what was so before the check of 5 December as well: the message is verified, and does not open."""
+    one = partner()
+    door = one.doors()[0]
+    odd = MixedKey()
+    sealed = Keys.generate().seal(one.key, b'{"text":"Hei?","reply_to":"aaaaaaaaaaaaaaaaaaaa"}')
+    status, said = service.post(door, sealed, odd.public, odd.sign(thread_signing_input(door, sealed)), "application/json",
+                                gate.solve(door, odd.public, sealed, DOOR_BITS))
+    assert status == 201
+    asker = Asker(service)
+    asker.ask(door, one.key, "Bak den?", RID)
+    until(lambda: asker.got(), what="an answer for the one behind it")
+    assert one.said("at the door (not_opened)") and not any("a turn failed" in line for line in one.lines)
+
+
+def test_what_fails_in_a_way_nobody_foresaw_is_left_out_once_and_what_came_behind_it_is_answered(partner, service, fake, monkeypatch):
+    """Whatever a message does to the code that reads it, it does to itself alone. Handed back to be taken again, it
+    failed every turn after, and nobody was answered."""
+    monkeypatch.setattr(worker_module, "FAILED_TURN_PAUSE", 0.05)
+    one = partner()
+    door = one.doors()[0]
+    real = protocol.parse_open
+    seen = []
+
+    def breaks_on_the_first(message, *rest):
+        seen.append(message.get("seq"))
+        if message.get("seq") == 1:
+            raise ValueError("\x1b[31mnothing foresaw this")
+        return real(message, *rest)
+
+    monkeypatch.setattr(worker_module.protocol, "parse_open", breaks_on_the_first)
+    first, second = Asker(service), Asker(service)
+    first.ask(door, one.key, "Den første?", "1" * 32)
+    second.ask(door, one.key, "Den andre?", "2" * 32)
+    until(lambda: second.got(), what="the answer for the one behind it")
+    time.sleep(0.3)
+    said = [line for line in one.lines if "could not be taken" in line]
+    # Said once, by where it was raised and with none of its words, which may quote what a stranger sent. Never tried again.
+    assert len(said) == 1 and re.fullmatch(r"a message at the door could not be taken \(ValueError at test_ollama_open\.py line \d+\)\. "
+                                           r"It is left out, and what came behind it is taken as before", said[0]), said
+    assert not any("foresaw" in line or "\x1b" in line for line in one.lines)
+    assert seen == [1, 2] and first.got() == [] and fake.questions() == ["Den andre?"]
+    assert not any("a turn failed" in line for line in one.lines)
+    one.close()
+    assert {row["reason"]: row["count"] for row in one.rows("SELECT * FROM refusals")} == {"door_failed": 1}
+    assert [(row["cursor"], row["taken"]) for row in one.rows("SELECT * FROM doors")] == [(2, 2)]
+    # And the next start does not meet it again.
+    one.start()
+    late = Asker(service)
+    late.ask(door, one.key, "Etter?", "3" * 32)
+    until(lambda: late.got(), what="an answer after the start")
+    assert seen == [1, 2, 3]
+
+
+def test_what_is_left_out_while_the_queue_cannot_be_written_is_left_out_when_it_can(partner, service, fake, monkeypatch):
+    monkeypatch.setattr(worker_module, "FAILED_TURN_PAUSE", 0.05)
+    one = partner()
+    door = one.doors()[0]
+    real_parse, real_refused = protocol.parse_open, one.worker.jobs.refused
+    failed = []
+
+    def breaks_on_the_first(message, *rest):
+        if message.get("seq") == 1:
+            raise ValueError("nothing foresaw this")
+        return real_parse(message, *rest)
+
+    def breaks_once(reason):
+        if not failed:
+            failed.append(reason)
+            raise sqlite3.OperationalError("database or disk is full")
+        return real_refused(reason)
+
+    monkeypatch.setattr(worker_module.protocol, "parse_open", breaks_on_the_first)
+    monkeypatch.setattr(one.worker.jobs, "refused", breaks_once)
+    first, second = Asker(service), Asker(service)
+    first.ask(door, one.key, "Den første?", "1" * 32)
+    second.ask(door, one.key, "Den andre?", "2" * 32)
+    until(lambda: second.got(), what="the answer for the one behind it")
+    assert failed == ["door_failed"] and one.said("a turn failed with OperationalError") and first.got() == []
+    one.close()
+    assert {row["reason"]: row["count"] for row in one.rows("SELECT * FROM refusals")} == {"door_failed": 1}
+
+
+def test_an_answer_whose_send_fails_in_a_way_nobody_foresaw_is_given_up_and_said_and_the_next_goes(partner, service, fake, monkeypatch):
+    """The address and the key of an answer are a stranger's to choose. A send that raised left the answer as being
+    sent for as long as the partner ran, with nothing to say why."""
+    monkeypatch.setattr(worker_module, "FAILED_TURN_PAUSE", 0.05)
+    one = partner()
+    door = one.doors()[0]
+    real = one.worker.door.send
+    failed = []
+
+    def breaks_once(to, key, body):
+        if not failed:
+            failed.append(to)
+            raise RuntimeError("Unexpected library error")
+        return real(to, key, body)
+
+    monkeypatch.setattr(one.worker.door, "send", breaks_once)
+    first, second = Asker(service), Asker(service)
+    first.ask(door, one.key, "Den første?", "1" * 32)
+    until(lambda: one.said("refused (the send failed with RuntimeError at test_ollama_open.py line "), what="the answer is given up")
+    second.ask(door, one.key, "Den andre?", "2" * 32)
+    until(lambda: second.got(), what="the next answer")
+    assert failed == [first.w] and first.got() == [] and not any("a turn failed" in line or "Unexpected library error" in line for line in one.lines)
+    one.close()
+    row = one.rows("SELECT * FROM jobs WHERE request_id=?", "1" * 32)[0]
+    assert row["state"] == "failed" and re.fullmatch(r"refused: the send failed with RuntimeError at test_ollama_open\.py line \d+", row["note"])
+
+
+@pytest.mark.parametrize("error, held", [
+    (sqlite3.OperationalError("database or disk is full"), True),
+    (sqlite3.OperationalError("database is locked"), True),
+    (sqlite3.DatabaseError("database disk image is malformed"), True),
+    (sqlite3.IntegrityError("UNIQUE constraint failed"), False),
+    (sqlite3.InterfaceError("bad parameter"), False),
+    (OverflowError("Python int too large to convert to SQLite INTEGER"), False),
+    (OSError("no such file"), False),
+    (RuntimeError("Unexpected library error"), False),
+])
+def test_only_a_queue_that_could_not_be_read_or_written_holds_what_came(error, held):
+    assert worker_module.storage_failed(error) is held
+
+
+def test_an_error_is_said_by_where_it_was_raised_and_never_by_its_words():
+    try:
+        raise ValueError("what a stranger sent")
+    except ValueError as error:
+        assert re.fullmatch(r"test_ollama_open\.py line \d+", worker_module.where_of(error))
+    assert worker_module.where_of(ValueError("never raised")) == "nowhere known"
+
+
+def test_the_number_of_a_message_is_read_whatever_stands_in_its_place():
+    assert worker_module.seq_of({"seq": 7}) == 7 and worker_module.seq_of({"seq": "x"}) == 0 and worker_module.seq_of(None) == 0
+    assert worker_module.seq_of({"seq": float("inf")}) == 0 and worker_module.seq_of({}) == 0 and worker_module.seq_of({"seq": [1]}) == 0
+
+
+def test_ask_with_poke_shows_the_greeting_without_the_control_characters_in_it(partner, service, fake):
+    one = partner(poke=True, poke_greeting="Hei.\x1b[2J Spør her.")
+    said = []
+    assert client.knock(one.key, "Hva er 2 + 2?", wait=60, client=service, log=said.append) is not None
+    assert "greeted: Hei.?[2J Spør her." in said
+
+
+def test_the_command_line_shows_an_answer_without_the_control_characters_in_it(capsys, monkeypatch):
+    """An answer is a stranger's words, or a model's. An escape sequence in one cleared the screen of whoever asked,
+    or set the title of the window."""
+    reply = {"id": RID, "kind": "answer", "code": None, "text": "Fire.\x1b]0;owned\x07\x1b[2J\r\nOg fem.\t5", "re": "0" * 64, "sha256": "1" * 64,
+             "via": "door", "asked": 1, "asked_as": [], "other_messages": 0}
+    monkeypatch.setattr(cli.client, "knock", lambda *args, **more: dict(reply))
+    assert cli.main(["ask", "--poke", "A" * 43, "Hva?"]) == 0
+    assert capsys.readouterr().out == "Fire.?]0;owned??[2J\nOg fem.\t5\n"
+    reply.update(kind="error", code="quota\x1b[31m", text="No.\x9b0m\x7f")
+    assert cli.main(["ask", "--poke", "A" * 43, "Hva?"]) == 3
+    assert capsys.readouterr().out == "error quota?[31m: No.?0m?\n"
+
+    class NoHome:
+        def __init__(self, **settings):
+            pass
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(cli, "Runtime", NoHome)
+    monkeypatch.setattr(cli.client, "ask", lambda *args, **more: dict(reply, kind="answer", text="A\x1b[2JB"))
+    assert cli.main(["ask", "model", "Hva?"]) == 0
+    assert capsys.readouterr().out == "A?[2JB\n"
+
+
+def test_an_answer_the_queue_could_not_write_down_is_made_again_at_the_next_turn(partner, service, fake, monkeypatch):
+    """The model had answered, and the answer could not be written to the queue. The question stayed marked as with
+    the model for as long as the partner ran, and asked again it was said to be on its way."""
+    monkeypatch.setattr(worker_module, "FAILED_TURN_PAUSE", 0.05)
+    one = partner()
+    real = one.worker.jobs.answered
+    failed = []
+
+    def breaks_once(*args, **more):
+        if not failed:
+            failed.append(1)
+            raise sqlite3.OperationalError("database is locked")
+        return real(*args, **more)
+
+    monkeypatch.setattr(one.worker.jobs, "answered", breaks_once)
+    asker = Asker(service)
+    asker.ask(one.doors()[0], one.key, "Skrevet ned?", RID)
+    until(lambda: asker.got(), what="the answer, made again")
+    time.sleep(0.3)
+    assert failed and len(asker.got()) == 1 and fake.questions() == ["Skrevet ned?"] * 2
+    assert one.said("after the turn that failed: 1 question(s) go to the model again, 0 were given up, and 0 answer(s) being sent are uncertain")
+
+
+def test_an_answer_that_went_and_could_not_be_marked_so_is_uncertain_and_goes_again_when_asked_for(partner, service, fake, monkeypatch):
+    monkeypatch.setattr(worker_module, "FAILED_TURN_PAUSE", 0.05)
+    one = partner()
+    door = one.doors()[0]
+    real = one.worker.jobs.sent
+    failed = []
+
+    def breaks_once(*args, **more):
+        if not failed:
+            failed.append(1)
+            raise sqlite3.OperationalError("database or disk is full")
+        return real(*args, **more)
+
+    monkeypatch.setattr(one.worker.jobs, "sent", breaks_once)
+    asker = Asker(service)
+    asker.ask(door, one.key, "Gikk det?", RID)
+    until(lambda: one.said("after the turn that failed: 0 question(s) go to the model again, 0 were given up, and 1 answer(s) being sent are uncertain"),
+          what="the answer is uncertain")
+    assert len(asker.got()) == 1
+    asker.ask(door, one.key, "Gikk det?", RID)
+    until(lambda: len(asker.got()) == 2, what="the answer once more, asked for")
+    assert fake.questions() == ["Gikk det?"]
+    one.close()
+    assert [row["state"] for row in one.rows("SELECT * FROM jobs")] == ["delivered"]
+
+
+def test_a_greeting_whose_send_fails_in_a_way_nobody_foresaw_does_not_go_and_the_next_key_is_greeted(partner, service, fake, monkeypatch):
+    one = partner(poke=True)
+    prefix = hash_prefix(one.key)
+    real = one.worker.door.send
+    failed = []
+
+    def breaks_once(to, key, body):
+        if not failed:
+            failed.append(to)
+            raise RuntimeError("Unexpected library error")
+        return real(to, key, body)
+
+    monkeypatch.setattr(one.worker.door, "send", breaks_once)
+    first, second = Asker(service), Asker(service)
+    service.poke(prefix, first.keys.public, first.w)
+    until(lambda: one.said("poked, and was not told where the door is (refused: the send failed with RuntimeError at test_ollama_open.py line "), what="the greeting is given up")
+    service.poke(prefix, second.keys.public, second.w)
+    until(lambda: second.got(), what="a greeting for the next key")
+    assert failed == [first.w] and first.got() == [] and not any("a turn failed" in line or "could not be taken" in line for line in one.lines)
+
+
+def test_a_turn_that_fails_is_said_in_the_queue_s_own_words_or_by_where_it_failed_and_never_in_a_message_s(partner, service, fake, monkeypatch):
+    monkeypatch.setattr(worker_module, "FAILED_TURN_PAUSE", 0.05)
+    one = partner()
+    real = one.worker.follow_up
+    failures = [ValueError("words that quote what a stranger sent"), sqlite3.OperationalError("database is locked")]
+
+    def breaks_twice():
+        if failures:
+            raise failures.pop(0)
+        return real()
+
+    monkeypatch.setattr(one.worker, "follow_up", breaks_twice)
+    asker = Asker(service)
+    asker.ask(one.doors()[0], one.key, "Etter to feil?", RID)
+    until(lambda: asker.got(), what="an answer after the two turns that failed")
+    said = [line for line in one.lines if line.startswith("a turn failed")]
+    assert len(said) == 2 and re.fullmatch(r"a turn failed with ValueError at test_ollama_open\.py line \d+\. The next comes in 0 s\.", said[0]), said
+    assert said[1] == "a turn failed with OperationalError: database is locked. The next comes in 0 s."
+    assert not any("stranger" in line for line in one.lines)
