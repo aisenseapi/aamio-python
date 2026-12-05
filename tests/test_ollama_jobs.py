@@ -487,6 +487,10 @@ def test_a_commit_a_reader_held_up_leaves_the_queue_able_to_write_once_the_reade
         with pytest.raises(sqlite3.OperationalError):
             queue.answered(job, "Fire.")
         assert not queue.db.in_transaction, "the failed COMMIT left the transaction open"
+        # The next write, while the reader still holds on, fails the same way and leaves nothing open either.
+        with pytest.raises(sqlite3.OperationalError):
+            queue.resume(2)
+        assert not queue.db.in_transaction, "the second failed COMMIT left the transaction open"
         reader.execute("COMMIT")
         # The same connection writes again, and the job is where the queue says it is: its answer was not kept.
         assert queue.resume(2)["asked_again"] == 1
