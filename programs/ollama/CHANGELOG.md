@@ -4,6 +4,17 @@ aamio-ollama. Dates are the day the version was committed; it is tagged on
 release, and the two are the same day. Every entry says what changed for
 somebody using it.
 
+## 0.2.1 - 2026-12-05
+
+- **A write the queue could not finish no longer stops it.** When something
+  else held the queue's file past the timeout, as a program the operator reads
+  the queue with, the write that came then failed and left its transaction
+  open, and every write after it failed until aamio-ollama was started again.
+  The write is now undone, and the state of the job in the queue says what is
+  done again.
+- The README says how long the same question gets the same answer: as long as
+  the job is kept, 48 hours by default.
+
 ## 0.2.0 - 2026-12-05
 
 - **The open mode.** With `open = true` a key nobody named may ask. It writes

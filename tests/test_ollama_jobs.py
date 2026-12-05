@@ -468,3 +468,31 @@ def test_a_partner_s_question_goes_to_the_model_before_those_that_came_through_t
         clock.now += 5
     # The oldest a partner asked, then the next, and then the door's in the order they came.
     assert [jobs.claim_question()["request_id"][0] for _ in range(4)] == ["3", "4", "1", "2"] and jobs.claim_question() is None
+
+
+def test_a_commit_a_reader_held_up_leaves_the_queue_able_to_write_once_the_reader_is_gone(tmp_path, clock):
+    """A reader that held the database past the timeout made COMMIT fail, and the transaction stayed open: every write
+    after it failed with "cannot start a transaction within a transaction" until the program was started again. The
+    queue keeps no journal of its own beside the file, so a reader that holds its lock holds up every COMMIT (a review
+    of 5 December 2026)."""
+    path = str(tmp_path / "home" / "ollama" / "jobs.sqlite3")
+    queue = Jobs(path, clock)
+    reader = sqlite3.connect(path, isolation_level=None, timeout=1)
+    try:
+        assert take(queue, ask())[0] == "new"
+        job = queue.claim_question()
+        queue.db.execute("PRAGMA busy_timeout=40")  # the reader below holds its lock longer than this
+        reader.execute("BEGIN")
+        reader.execute("SELECT count(*) FROM jobs").fetchone()  # a shared lock, which a COMMIT has to wait for
+        with pytest.raises(sqlite3.OperationalError):
+            queue.answered(job, "Fire.")
+        assert not queue.db.in_transaction, "the failed COMMIT left the transaction open"
+        reader.execute("COMMIT")
+        # The same connection writes again, and the job is where the queue says it is: its answer was not kept.
+        assert queue.resume(2)["asked_again"] == 1
+        again = queue.claim_question()
+        assert again is not None and again["request_id"] == RID
+        assert queue.answered(again, "Fire.")["state"] == "ready"
+    finally:
+        reader.close()
+        queue.close()

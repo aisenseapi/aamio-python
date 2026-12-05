@@ -162,10 +162,18 @@ class Jobs:
         self.db.execute("BEGIN IMMEDIATE")
         try:
             yield
+            self.db.execute("COMMIT")
         except BaseException:
-            self.db.execute("ROLLBACK")
+            # A COMMIT that fails, as one a reader holds up past the timeout, leaves the transaction open, and every
+            # write after it failed with "cannot start a transaction within a transaction" until the program was started
+            # again. It is rolled back here, and the state of the job in the queue says what is done again (a review of
+            # 5 December 2026).
+            if self.db.in_transaction:
+                try:
+                    self.db.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass  # the first error says more, and is the one raised
             raise
-        self.db.execute("COMMIT")
 
     def _now(self):
         return int(self.clock())

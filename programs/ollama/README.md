@@ -203,7 +203,10 @@ The answer goes back to the key that asked:
 - **The id:** the one who asks picks a fresh id of 32 lowercase hex characters
   for each question. It uses the id again only to ask the same question again.
 - **One answer per question:** the partner answers a question once. The same id
-  again gets the same answer, without the model.
+  again gets the same answer, without the model, as long as the job is kept:
+  `keep_hours` after it ended, 48 by default. A stop between the model's answer
+  and the queue's writing of it makes the model answer again, and then the words
+  may differ.
 - **Conflicts:** the same id with another question is never answered.
 - **Errors:** `kind` is `error` when the model could not answer. A `code` says
   why, such as `unreachable`, `timeout`, `no_model` or `cloud`.
@@ -419,7 +422,7 @@ route, and start it again.
 The worker reads every message that comes to the home. Give it a home of its
 own, not one you read yourself.
 
-## Limits of 0.2.0
+## Limits of 0.2.1
 
 - **One at a time:** one question goes to the model at a time, and text only,
   with one model.
