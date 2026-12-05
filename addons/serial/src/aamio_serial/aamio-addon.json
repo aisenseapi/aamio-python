@@ -1,7 +1,7 @@
 {
   "aamio_addon": 3,
   "name": "serial",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "aamio over a serial port. Through a modem, each frame goes as TX and the frame, or as TXID with a transmission ID that the modem echoes in its answer. Frames heard come back as RX and the frame: what the modem is, a LoRa, Zigbee or ESP-NOW radio, the transport does not know. Or straight to another aamio, over a cable or a pair of radio modules that pass on what they are given. The port, the largest frame and the speed are settings. The core seals and verifies. With a radio, everyone in range sees that frames go, how big they are and when, and the radio's rules for airtime are the modem's and yours to keep: the transport counts none.",
   "transport": {
     "medium": "serial",

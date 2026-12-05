@@ -64,7 +64,7 @@ import threading
 import time
 from pathlib import Path
 
-NAME, VERSION = "serial", "0.1.0"
+NAME, VERSION = "serial", "0.1.1"
 CREDIT = 1               # one frame at a time: the modem answers each before the next is given
 BAUD = 115200
 MAX_FRAME, RATE = 64, 200.0   # the careful corner: what the smallest and the slowest of the known modems take
@@ -203,11 +203,12 @@ class Modem:
         self.given_at = 0.0
         self.inherited = False             # the answer owed is to a frame given before this start
         self.opened_at = None              # when the port that is open now was opened
-        # Frames given and not answered yet, and those of them the core has cancelled: a cancelled frame is answered
-        # cancelled when its TX has not been written, and is sent when it has (contract 3, B3.2).
+        # Frames given and not answered yet, those of them the core has cancelled, and the one handed to the driver: a
+        # cancelled frame is answered cancelled when it was not handed over, and is sent when it was (contract 3, B3.2).
         self.turns = threading.Lock()
         self.pending = set()
         self.cancelled = set()
+        self.handed = None
         self.talk = collections.deque()
         self.talk_left_out = 0
         self.not_frames = 0
@@ -390,12 +391,20 @@ class Modem:
 
     # ---------------------------------------------------------------- the frames
 
-    def remember_own(self, frame):
+    def hand_over(self, frame_id, frame):
+        """The last step before the driver is given the frame. A cancel the core gave before it holds the frame back:
+        False, and nothing is kept of it. Otherwise the frame is marked as handed over, so a cancel that comes after
+        is too late, and its bytes are kept to know its echo by. Nothing that can wait stands between this and the
+        write, so a cancel in between comes as the frame is sent, and sent is what holds (contract 3, B3.2)."""
         now = time.monotonic()
         with self.turns:
+            if frame_id in self.cancelled:
+                return False
+            self.handed = frame_id
             for digest in [digest for digest, at in self.own.items() if now - at > OWN_SECONDS]:
                 del self.own[digest]
             self.own[hashlib.sha256(frame).digest()] = now
+            return True
 
     def is_own(self, frame):
         with self.turns:
@@ -408,14 +417,22 @@ class Modem:
             self.pending.add(frame_id)
 
     def cancel(self, frame_id):
-        """The core cancelled a frame. One already answered is ignored, as contract 3 says, and is not kept."""
+        """The core cancelled a frame. One handed to the driver already, and one answered already, are ignored, as
+        contract 3 says, and not kept. It never waits for the driver, so a stop that comes next is read at once."""
         with self.turns:
-            if frame_id in self.pending:
+            if frame_id in self.pending and frame_id != self.handed:
                 self.cancelled.add(frame_id)
 
     def was_cancelled(self, frame_id):
         with self.turns:
             return frame_id in self.cancelled
+
+    def done_with(self, frame_id):
+        """A frame answered: nothing of it is kept, so the core can give the same id again."""
+        with self.turns:
+            self.pending.discard(frame_id)
+            self.cancelled.discard(frame_id)
+            self.handed = None
 
     def speak(self):
         """Give the modem what the core gives, one frame at a time, each when the one before is answered."""
@@ -432,9 +449,7 @@ class Modem:
             self.say(self.send(frame_id, message))
             if self.tx_state != "idle":
                 self.settle()
-            with self.turns:
-                self.pending.discard(frame_id)
-                self.cancelled.discard(frame_id)
+            self.done_with(frame_id)
             # Room for the next only now: the frame is answered, and no answer of the modem's is owed.
             with self.link:
                 self.ready()
@@ -509,6 +524,8 @@ class Modem:
         direct = self.settings.direct
         # Core frame IDs start at f-1 in each new process; the same bytes may also be retried.
         wire_id = secrets.token_hex(16) if self.settings.protocol == "tagged" else None
+        command = "TXID " + wire_id if wire_id is not None else ("RX" if direct else "TX")
+        line = ("%s %s\n" % (command, b64url(frame))).encode("ascii")
         with self.link:
             port = self.port
             if port is None:
@@ -524,9 +541,14 @@ class Modem:
                 self.tx_state = "waiting"
                 self.tx_id = wire_id
             began = self.given_at = time.monotonic()
-        command = "TXID " + wire_id if wire_id is not None else ("RX" if direct else "TX")
-        self.remember_own(frame)
-        line = ("%s %s\n" % (command, b64url(frame))).encode("ascii")
+        if not self.hand_over(frame_id, frame):
+            # The core cancelled it while the answer it would owe was being recorded: nothing was written, so no
+            # answer is owed, and the record of one goes before there is room again.
+            if not direct:
+                with self.link:
+                    self.tx_id = None
+                self.retire_answer()
+            return failed("cancelled", "cancelled before it was given to the modem: nothing was sent")
         try:
             try:
                 if port.write(line) != len(line):

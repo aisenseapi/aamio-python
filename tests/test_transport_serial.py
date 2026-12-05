@@ -813,6 +813,9 @@ def test_legacy_debt_still_holds_when_a_restarted_transport_cannot_open_the_port
             assert not any(m.get("t") == "ready" for m in again.said), again.said
         there.listen()
         assert there.connected(count=2, seconds=20), "the transport did not open the port that came back"
+        # The port is open when the transport says so, not when the connection is taken: pyserial empties what came in
+        # while it opens, and an RX that came then was lost, and this test with it, now and then on Windows.
+        again.wait_for(lambda m: m.get("t") == "status" and "is open, and the answer" in m.get("reason", ""))
         check_rejected_frame_after_old_reply(again, there, initial_readies=0)
     finally:
         again.stop()
@@ -1006,3 +1009,156 @@ def test_tagged_work_preserves_the_legacy_debt_of_the_same_port(tmp_path, modem)
         assert not marker.exists()
     finally:
         again.stop()
+
+
+# ------------------------------------------------------------------ a cancel, and the hand-over to the driver
+
+MODES = {
+    "legacy": {"AAMIO_SERIAL_PORT": "loop://", "AAMIO_SERIAL_ANSWER": "1"},
+    "tagged": {"AAMIO_SERIAL_PORT": "loop://", "AAMIO_SERIAL_ANSWER": "1", "AAMIO_SERIAL_PROTOCOL": "tagged"},
+    "direct": {"AAMIO_SERIAL_PORT": "loop://", "AAMIO_SERIAL_DIRECT": "1"},
+}
+
+
+class DriverPort:
+    """A port as the transport's sending half sees it: the lines the driver takes, in order, and the modem's answer to
+    each, given through the transport's own reading of a line. on_write runs while the driver holds a line."""
+
+    def __init__(self, transport, mode, short=False, on_write=None):
+        self.transport, self.mode, self.short, self.on_write = transport, mode, short, on_write
+        self.lines = []
+        self.closed = False
+
+    def write(self, line):
+        if self.on_write is not None:
+            self.on_write(line)
+        if self.closed:
+            raise OSError("the port is closed")
+        self.lines.append(line)
+        if self.short:
+            return len(line) - 1
+        if self.mode == "legacy":
+            self.transport.line("TXOK")
+        elif self.mode == "tagged":
+            self.transport.line("TXOKID " + line.decode("ascii").split()[1])
+        return len(line)
+
+    def close(self):
+        self.closed = True
+
+
+def bare_transport(tmp_path, mode, monkeypatch):
+    """The transport's own code without its threads: the settings of one mode, and what it says, kept."""
+    monkeypatch.syspath_prepend(str(SERIAL))
+    from aamio_serial.transport import Modem as Transport, Settings
+
+    transport = Transport()
+    transport.settings = Settings(MODES[mode])
+    if mode == "legacy":
+        transport.pending_file = tmp_path / "serial-pending-test"
+    transport.said_lines = []
+    transport.say = transport.said_lines.append
+    return transport
+
+
+class CancelOnFirstRelease:
+    """The transport's lock for the port, which gives the core's cancel when it is let go of the first time. In send,
+    that is when the transport has looked for a cancel once and recorded the answer the frame would owe, and has not
+    handed the frame over yet."""
+
+    def __init__(self, transport, frame_id):
+        self.lock, self.transport, self.frame_id, self.done = transport.link, transport, frame_id, False
+
+    def __enter__(self):
+        return self.lock.__enter__()
+
+    def __exit__(self, *raised):
+        result = self.lock.__exit__(*raised)
+        if not self.done:
+            self.done = True
+            self.transport.cancel(self.frame_id)
+        return result
+
+
+@pytest.mark.parametrize("mode", sorted(MODES))
+def test_a_cancel_after_the_first_look_and_before_the_hand_over_holds_the_frame_back(tmp_path, monkeypatch, mode):
+    """The transport looked for a cancel once, before it recorded the answer the frame would owe. A cancel after that
+    look was kept and not heeded: the frame was written and reported sent (a review of 5 December 2026). Contract 3,
+    B3.2: a cancel before the frame is handed over holds it back, and nothing goes out."""
+    transport = bare_transport(tmp_path, mode, monkeypatch)
+    port = transport.port = DriverPort(transport, mode)
+    transport.given("f-1")
+    transport.link = CancelOnFirstRelease(transport, "f-1")
+    outcome = transport.send("f-1", {"frame": b64url(FRAME)})
+    assert outcome == {"t": "error", "id": "f-1", "code": "cancelled", "message": "cancelled before it was given to the modem: nothing was sent"}
+    assert port.lines == [] and not transport.is_own(FRAME), "nothing was written, and no echo is waited for"
+    assert (transport.tx_state, transport.tx_id) == ("idle", None), "an answer is owed for a frame that was not written"
+    if mode == "legacy":
+        assert not transport.pending_file.exists(), "the record of an owed answer stayed"
+
+
+@pytest.mark.parametrize("short", [False, True], ids=["whole write", "short write"])
+@pytest.mark.parametrize("mode", sorted(MODES))
+def test_a_cancel_that_comes_once_the_frame_is_handed_over_is_too_late_and_the_outcome_answers_it(tmp_path, monkeypatch, mode, short):
+    """Contract 3, B3.2: a cancel that comes as the frame is sent is too late. It is not kept, the frame is written once,
+    and what the write and the modem say answers it: sent, or send_failed for a write the driver took only part of."""
+    transport = bare_transport(tmp_path, mode, monkeypatch)
+    port = transport.port = DriverPort(transport, mode, short=short, on_write=lambda line: transport.cancel("f-1"))
+    transport.given("f-1")
+    outcome = transport.send("f-1", {"frame": b64url(FRAME)})
+    assert len(port.lines) == 1 and port.lines[0].split()[-1] == b64url(FRAME).encode("ascii"), port.lines
+    if short:
+        assert (outcome["t"], outcome["code"]) == ("error", "send_failed") and "short serial write" in outcome["message"], outcome
+        assert port.closed
+    else:
+        assert outcome == {"t": "sent", "id": "f-1"}
+    assert not transport.was_cancelled("f-1"), "a cancel that came too late was kept"
+    assert transport.is_own(FRAME), "the frame was written, and its echo is not known"
+
+
+@pytest.mark.parametrize("mode", sorted(MODES))
+def test_a_cancel_and_a_stop_while_the_driver_holds_a_frame_wait_for_nothing(tmp_path, monkeypatch, mode):
+    """A driver that does not take the line, as one held up by flow control, holds the write up to its timeout. The
+    cancel the core gives then is too late, and it returns at once, so the stop that comes next is read at once. The
+    stop closes the port, and the write ends with send_failed. A cancel never waits for the driver."""
+    transport = bare_transport(tmp_path, mode, monkeypatch)
+    entered, closed = threading.Event(), threading.Event()
+
+    def held(line):
+        entered.set()
+        assert closed.wait(10), "the port was not closed"
+
+    port = transport.port = DriverPort(transport, mode, on_write=held)
+    transport.given("f-1")
+    outcomes = []
+    sender = threading.Thread(target=lambda: outcomes.append(transport.send("f-1", {"frame": b64url(FRAME)})), daemon=True)
+    sender.start()
+    assert entered.wait(10), "the frame did not reach the driver"
+    began = time.monotonic()
+    transport.cancel("f-1")
+    assert time.monotonic() - began < 0.5, "the cancel waited for the driver"
+    # What run does with a stop: the transport is stopping, and the port is closed under the held write.
+    transport.stopping = True
+    port.close()
+    closed.set()
+    sender.join(10)
+    assert not sender.is_alive(), "the write did not end when the port was closed"
+    assert (outcomes[0]["t"], outcomes[0]["code"]) == ("error", "send_failed"), outcomes
+    assert port.lines == [] and not transport.was_cancelled("f-1")
+
+
+def test_an_id_the_core_gives_again_after_its_frame_was_answered_starts_afresh(tmp_path, monkeypatch):
+    """Ids start at f-1 in each process of the core, and the same id may come again: a frame handed over and answered,
+    and one cancelled, leave nothing behind that holds the next frame with that id."""
+    transport = bare_transport(tmp_path, "legacy", monkeypatch)
+    port = transport.port = DriverPort(transport, "legacy")
+    transport.given("f-1")
+    assert transport.send("f-1", {"frame": b64url(FRAME)}) == {"t": "sent", "id": "f-1"}
+    transport.done_with("f-1")
+    transport.given("f-1")
+    transport.link = CancelOnFirstRelease(transport, "f-1")
+    assert transport.send("f-1", {"frame": b64url(OTHER)})["code"] == "cancelled", "the cancel of the new f-1 was taken as too late"
+    transport.done_with("f-1")
+    transport.given("f-1")
+    assert transport.send("f-1", {"frame": b64url(OTHER)}) == {"t": "sent", "id": "f-1"}, "the new f-1 was taken as cancelled"
+    assert port.lines == [("TX %s\n" % b64url(FRAME)).encode("ascii"), ("TX %s\n" % b64url(OTHER)).encode("ascii")]

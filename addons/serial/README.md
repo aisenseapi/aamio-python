@@ -123,12 +123,15 @@ string. The answer removes it, and so does a new start that has waited.
 
 **What this leaves open.** An answer that comes after it was taken as lost is
 let go when no frame waits. One that comes just after the next `TX` was
-written is taken for that frame's. For a frame the modem refused to be
-reported sent, the modem must give the old answer later than the
-`AAMIO_SERIAL_ANSWER` seconds it has, counted again from the new start, and in
-the moment between the next `TX` and its answer. The core takes no message as
-arrived on a `TXOK`, only on the recipient's signed receipt, and sends again
-what has none. Tagged mode closes this: there an answer names its attempt.
+written is taken for that frame's, in both directions. An old `TXOK` makes a
+frame the modem refused reported sent, and an old `TXERR` makes a frame that
+went reported failed. For either, the modem must give the old answer later
+than the `AAMIO_SERIAL_ANSWER` seconds it has, counted again from the new
+start, and in the moment between the next `TX` and its answer. The core takes
+no message as arrived on a `TXOK`, only on the recipient's signed receipt, and
+sends again what has none. A message whose frame went although it was
+reported failed is then sent twice, and the recipient's core takes it once.
+Tagged mode closes this: there an answer names its attempt.
 
 ### Tagged modems
 

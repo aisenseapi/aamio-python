@@ -4,7 +4,22 @@ aamio-serial, the add-on. Dates are the day the version was committed; it is
 tagged on release, and the two are the same day. Every entry says what changed
 for somebody using it.
 
-## 0.1.0 (unreleased)
+## 0.1.1 - 2026-12-05
+
+- **A cancel that comes while a frame is being made ready holds it back.** The
+  transport looked for a cancel once, before it recorded the answer a frame
+  would owe, and a cancel that came after that look and before the write was
+  kept and then not heeded: the frame went and was reported sent. The last
+  look is now right before the frame is handed to the driver. A cancel before
+  it gets `cancelled`, nothing is written, and the record of an owed answer
+  goes. One after it comes as the frame is sent, and the outcome answers it,
+  as contract 3 says. A cancel never waits for the driver, so a stop that
+  comes next is read at once.
+- The README says what a late answer of a legacy modem can do in both
+  directions: an old `TXOK` can make a refused frame reported sent, and an old
+  `TXERR` can make a frame that went reported failed.
+
+## 0.1.0 - 2026-12-05
 
 - The first version: aamio over a serial port, as a transport under contract 3.
   It is the general part of the three transports the field tests of November
