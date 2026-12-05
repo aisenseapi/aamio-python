@@ -1,7 +1,6 @@
 """serial: a transport under contract 3: frames over a serial port, through a modem or straight to another aamio.
 
-Through a modem. What the modem is, the transport does not know: a LoRa, Zigbee or ESP-NOW radio, a packet radio. It
-speaks four lines with it, each ended by a line feed, and a frame is base64url without padding:
+Through a modem. Each line ends with a line feed and each frame is base64url without padding. Legacy modems use:
 
     TX <frame>        to the modem: send this frame
     TXOK ...          from the modem: the frame was handed to the medium
@@ -12,12 +11,17 @@ What follows TXOK, and the frame of an RX, is the modem's own, as a signal stren
 talk and goes to the log, also one that begins with the letters of an answer, as TXOKAY: an answer is the whole first
 word. The transport gives the modem one frame at a time and waits for its answer before the next.
 
-The modem returns one terminal answer per TX, in order. A TX whose outcome is unknown holds the next frame until that
-answer arrives, also across a port that goes away and comes back. The core's state_dir records the outstanding TX, so
-a transport that is started again knows an answer is owed: it waits for it as long as the modem has to answer, and then
-takes it as lost. The core starts a transport again when it has given no room for a minute and leaves it down after
-three such stops, so one that waited for good for an answer the modem never gives would carry nothing again, in either
-direction, until somebody removed a file by hand (see the README, also for what this leaves open).
+A legacy modem returns exactly one terminal answer per TX, in order. A TX whose outcome is unknown holds the next
+frame until that answer arrives, also across a port that goes away and comes back. The core's state_dir records the
+outstanding TX, so a transport that is started again knows an answer is owed: it waits for it as long as the modem has
+to answer, and then takes it as lost. The core starts a transport again when it has given no room for a minute and
+leaves it down after three such stops, so one that waited for good for an answer the modem never gives would carry
+nothing again, in either direction, until somebody removed a file by hand. The README says what this leaves open.
+Tagged mode closes it.
+
+In tagged mode, TXID <id> <frame> requests transmission and TXOKID <id> or TXERRID <id> <reason> answers it.
+Each attempt has a fresh 32-digit lowercase hex id. RX is unchanged. A timeout or disconnect retires the id.
+Only the matching reply can acknowledge an attempt, including after a restart.
 
 Straight to another aamio, with AAMIO_SERIAL_DIRECT. The port is then a line that carries bytes as they are to the same
 transport at the other end: a cable between two machines, or a pair of radio modules that pass on what they are given.
@@ -38,6 +42,7 @@ them; one it cannot start with ends it with a line that names it.
     AAMIO_SERIAL_MAX_FRAME  the largest frame the modem takes, in bytes, 64 if left out, from 10 to 65535
     AAMIO_SERIAL_RATE       bytes a second the medium carries, 200 if left out
     AAMIO_SERIAL_DIRECT     1 when the port is a line straight to another aamio and no modem answers, 0 if left out
+    AAMIO_SERIAL_PROTOCOL   legacy (default) or tagged; tagged requires a modem that supports TXID
     AAMIO_SERIAL_ANSWER     seconds the modem has to answer a TX, 12 if left out, from 1 to 25
     AAMIO_SERIAL_LATE       seconds after a TX before a missing answer is reported as link down (default: twice ANSWER)
     AAMIO_SERIAL_LINK_ACK   1 when the modem says TXOK only once the medium confirmed the frame, 0 if left out
@@ -53,6 +58,7 @@ import json
 import math
 import os
 import queue
+import secrets
 import sys
 import threading
 import time
@@ -147,6 +153,10 @@ class Settings:
             raise SettingError("AAMIO_SERIAL_LATE is more than AAMIO_SERIAL_ANSWER: an answer is late only after the time it has")
         self.direct = choice_of(env, "AAMIO_SERIAL_DIRECT", False, {"1": True, "0": False},
                                 "1 when the port is a line straight to another aamio and no modem answers, or 0")
+        self.protocol = choice_of(env, "AAMIO_SERIAL_PROTOCOL", "legacy", {"legacy": "legacy", "tagged": "tagged"},
+                                  "legacy or tagged")
+        if self.direct and self.protocol == "tagged":
+            raise SettingError("AAMIO_SERIAL_PROTOCOL=tagged needs a modem that answers; turn off AAMIO_SERIAL_DIRECT")
         self.link_ack = choice_of(env, "AAMIO_SERIAL_LINK_ACK", False, {"1": True, "0": False},
                                   "1 when TXOK means the medium confirmed the frame, or 0")
         if self.direct and self.link_ack:
@@ -188,6 +198,7 @@ class Modem:
         self.reported_up = None
         self.reported_reason = None
         self.tx_state = "idle"             # idle -> waiting (write attempted) -> answered -> idle (marker removed)
+        self.tx_id = None                  # tagged attempt whose terminal reply the reader can still accept
         self.pending_file = None
         self.given_at = 0.0
         self.inherited = False             # the answer owed is to a frame given before this start
@@ -228,7 +239,7 @@ class Modem:
         except ImportError:
             raise SettingError("pyserial is not installed in this Python: pip install pyserial") from None
         self.serial = serial
-        if state_dir and not self.settings.direct:
+        if state_dir and not self.settings.direct and self.settings.protocol == "legacy":
             port_id = hashlib.sha256(self.settings.port.encode("utf-8")).hexdigest()
             self.pending_file = Path(state_dir) / ("serial-pending-" + port_id)
             if self.pending_file.exists():
@@ -271,7 +282,7 @@ class Modem:
                 if self.tx_state != "idle" and self.inherited:
                     self.status(False, "the port %s is open, and the answer to a frame given before this start is owed: it "
                                 "has %g seconds to come and is then taken as lost" % (self.settings.port, self.settings.answer))
-                elif self.tx_state != "idle":
+                elif self.tx_state != "idle" and self.settings.protocol == "legacy":
                     self.status(False, "the port %s is open, and the answer to the frame given last is still owed: no frame "
                                 "is given until it has come" % self.settings.port)
                 else:
@@ -283,6 +294,7 @@ class Modem:
                 if not self.stopping:
                     self.status(False, "the port %s went away: %s" % (self.settings.port, why))
                     if self.tx_state == "waiting":
+                        self.tx_id = None
                         self.answers.put(None)
             try:
                 port.close()
@@ -346,11 +358,18 @@ class Modem:
                 if self.not_frames in (1, 10, 100) or self.not_frames % 1000 == 0:
                     note("%d RX line(s) so far did not hold a frame of 10 to %d bytes that begins with AF: let go"
                          % (self.not_frames, self.settings.max_frame))
-        elif word in ("TXOK", "TXERR"):
+        elif word in ("TXOK", "TXERR", "TXOKID", "TXERRID"):
             with self.link:
                 if self.tx_state == "waiting":
-                    self.answers.put(text)
-                    return
+                    if self.settings.protocol == "tagged":
+                        parts = text.split(None, 2)
+                        if word in ("TXOKID", "TXERRID") and len(parts) >= 2 and parts[1] == self.tx_id:
+                            self.tx_id = None  # consume the id before a duplicate can enter the queue
+                            self.answers.put(text)
+                            return
+                    elif word in ("TXOK", "TXERR"):
+                        self.answers.put(text)
+                        return
             self.said("an answer nobody waited for: %s" % text[:120])
         elif text:
             self.said("modem: " + text[:200])
@@ -433,8 +452,8 @@ class Modem:
             self.tx_state = "idle"
 
     def settle(self):
-        """Retire a TX only after its terminal reply, also across a port that went away and came back. An answer owed
-        from before this start has the time the modem has to answer, and is then taken as lost."""
+        """Retire a legacy TX only after its terminal reply, also across a port that went away and came back. An answer
+        owed from before this start has the time the modem has to answer, and is then taken as lost."""
         threshold = self.settings.late or 2 * self.settings.answer
         said_down = False
         while self.tx_state == "waiting" and not self.stopping:
@@ -474,7 +493,7 @@ class Modem:
             self.inherited = False
 
     def send(self, frame_id, message):
-        """Give one frame to the modem. An ambiguous write or read leaves its terminal answer outstanding."""
+        """Give one frame to the modem. A legacy write with no terminal reply keeps the slot outstanding."""
         def failed(code, text):
             return {"t": "error", "id": frame_id, "code": code, "message": text}
 
@@ -488,6 +507,8 @@ class Modem:
         if self.was_cancelled(frame_id):
             return failed("cancelled", "cancelled before it was given to the modem: nothing was sent")
         direct = self.settings.direct
+        # Core frame IDs start at f-1 in each new process; the same bytes may also be retried.
+        wire_id = secrets.token_hex(16) if self.settings.protocol == "tagged" else None
         with self.link:
             port = self.port
             if port is None:
@@ -501,33 +522,49 @@ class Modem:
                     except OSError as error:
                         return failed("send_failed", "could not record the pending TX in %s: %s" % (self.pending_file, error))
                 self.tx_state = "waiting"
+                self.tx_id = wire_id
             began = self.given_at = time.monotonic()
+        command = "TXID " + wire_id if wire_id is not None else ("RX" if direct else "TX")
         self.remember_own(frame)
-        line = ("%s %s\n" % ("RX" if direct else "TX", b64url(frame))).encode("ascii")
+        line = ("%s %s\n" % (command, b64url(frame))).encode("ascii")
         try:
-            if port.write(line) != len(line):
-                raise OSError("short serial write")
-        except (OSError, ValueError, TypeError, AttributeError) as error:
-            # Let the reader reopen the port. A failed write may already have handed bytes to the modem.
             try:
-                port.close()
-            except (OSError, ValueError):
-                pass
-            return failed("send_failed", "the %s could not be written to: %s" % ("line" if direct else "modem", error))
-        if direct:
-            # Nobody answers on a line: the frame is sent when it is written and its time at the rate has passed, so
-            # the next one is not written into a line that still carries this one.
-            self.sleep(len(frame) / self.settings.rate - (time.monotonic() - began))
-            return {"t": "sent", "id": frame_id}
-        try:
-            said = self.answers.get(timeout=self.settings.answer)
-        except queue.Empty:
-            return failed("send_failed", "the modem did not answer within %g seconds: whether the frame went is not known"
-                          % self.settings.answer)
-        if said is None:
-            return failed("send_failed", "the port went away before the modem answered: whether the frame went is not known")
-        self.retire_answer()
-        if said.split(None, 1)[0] == "TXOK":
+                if port.write(line) != len(line):
+                    raise OSError("short serial write")
+            except (OSError, ValueError, TypeError, AttributeError) as error:
+                # Do not grant new credit for this failed handle before the reader reopens it.
+                if wire_id is not None:
+                    with self.link:
+                        if self.port is port:
+                            self.port = None
+                        self.tx_id = None
+                # A failed write may already have handed bytes to the modem.
+                try:
+                    port.close()
+                except (OSError, ValueError):
+                    pass
+                return failed("send_failed", "the %s could not be written to: %s" % ("line" if direct else "modem", error))
+            if direct:
+                # Nobody answers on a line: the frame is sent when it is written and its time at the rate has passed, so
+                # the next one is not written into a line that still carries this one.
+                self.sleep(len(frame) / self.settings.rate - (time.monotonic() - began))
+                return {"t": "sent", "id": frame_id}
+            try:
+                said = self.answers.get(timeout=self.settings.answer)
+            except queue.Empty:
+                return failed("send_failed", "the modem did not answer within %g seconds: whether the frame went is not known"
+                              % self.settings.answer)
+            if said is None:
+                return failed("send_failed", "the port went away before the modem answered: whether the frame went is not known")
+        finally:
+            if wire_id is not None:
+                # A stale answer (including one arriving just as the wait expires) cannot acquire the next credit.
+                with self.link:
+                    self.tx_id = None
+                    self.tx_state = "idle"
+        if wire_id is None:
+            self.retire_answer()
+        if said.split(None, 1)[0] in ("TXOK", "TXOKID"):
             if self.settings.link_ack:
                 self.say({"t": "sent", "id": frame_id})
                 return {"t": "link_ack", "id": frame_id}

@@ -2,12 +2,12 @@
   "aamio_addon": 3,
   "name": "serial",
   "version": "0.1.0",
-  "description": "aamio over a serial port. Through a modem, each frame goes to it as one line, TX and the frame, and each frame the modem hears comes back as one, RX and the frame: what the modem is, a LoRa, Zigbee or ESP-NOW radio, the transport does not know. Or straight to another aamio, over a cable or a pair of radio modules that pass on what they are given. The port, the largest frame and the speed are settings. The core seals and verifies. With a radio, everyone in range sees that frames go, how big they are and when, and the radio's rules for airtime are the modem's and yours to keep: the transport counts none.",
+  "description": "aamio over a serial port. Through a modem, each frame goes as TX and the frame, or as TXID with a transmission ID that the modem echoes in its answer. Frames heard come back as RX and the frame: what the modem is, a LoRa, Zigbee or ESP-NOW radio, the transport does not know. Or straight to another aamio, over a cable or a pair of radio modules that pass on what they are given. The port, the largest frame and the speed are settings. The core seals and verifies. With a radio, everyone in range sees that frames go, how big they are and when, and the radio's rules for airtime are the modem's and yours to keep: the transport counts none.",
   "transport": {
     "medium": "serial",
     "start": {"python": "aamio_serial.transport"},
     "platforms": ["linux", "darwin", "win32"],
     "permissions": ["serial", "radio"]
   },
-  "environment": ["AAMIO_SERIAL_PORT", "AAMIO_SERIAL_BAUD", "AAMIO_SERIAL_MAX_FRAME", "AAMIO_SERIAL_RATE", "AAMIO_SERIAL_DIRECT", "AAMIO_SERIAL_ANSWER", "AAMIO_SERIAL_LATE", "AAMIO_SERIAL_LINK_ACK", "AAMIO_SERIAL_VISIBLE", "AAMIO_SERIAL_DTR", "AAMIO_SERIAL_RTS"]
+  "environment": ["AAMIO_SERIAL_PORT", "AAMIO_SERIAL_BAUD", "AAMIO_SERIAL_MAX_FRAME", "AAMIO_SERIAL_RATE", "AAMIO_SERIAL_DIRECT", "AAMIO_SERIAL_PROTOCOL", "AAMIO_SERIAL_ANSWER", "AAMIO_SERIAL_LATE", "AAMIO_SERIAL_LINK_ACK", "AAMIO_SERIAL_VISIBLE", "AAMIO_SERIAL_DTR", "AAMIO_SERIAL_RTS"]
 }

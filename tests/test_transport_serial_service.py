@@ -142,6 +142,46 @@ def test_with_nothing_set_but_the_port_a_sealed_message_goes_in_frames_of_64_byt
         b.close()
 
 
+def test_a_tagged_modem_that_loses_an_answer_keeps_working_without_restarting_the_transport(serial_env, air, monkeypatch):
+    """One tagged TX vanishes, while all subsequent attempts, including the retry, can be acknowledged."""
+    for modem in air:
+        modem.tagged = True
+    monkeypatch.setattr(transport_host, "HANG_ROOM_SECONDS", 3)
+    a, b = pair(serial_env, air, max_frame=240, rate=20000, answer=1, protocol="tagged")
+    logged = []
+    a.log = logged.append
+    sender = threading.Thread(target=lambda: a.send("b", "to"), daemon=True)
+    try:
+        a.start(require_inbox=False)
+        b.start(require_inbox=False)
+        assert a.send("b", "en")["status"] == "confirmed"
+        assert [message["body"].get("text") for message in b.read(wait=10)] == ["en"]
+
+        taken = len(air[0].taken)
+        air[0].answers = "silent"
+        sender.start()
+        until = time.monotonic() + 10
+        while len(air[0].taken) == taken and time.monotonic() < until:
+            time.sleep(0.005)
+        air[0].answers = "ok"
+        assert len(air[0].taken) == taken + 1, "one TX was taken and is never answered"
+
+        # Nobody intervenes. The next attempt has its own ID, and reaches B.
+        got = b.read(wait=40)
+        assert [message["body"].get("text") for message in got] == ["to"], (got, logged)
+        said = [line for line in logged if "transport serial" in line]
+        assert not any("started again" in line or "stays down" in line for line in said), said
+        assert air[0].lines and all(line.startswith("TXID ") for line in air[0].lines), air[0].lines
+        answered = b.send("a", "tre")
+        assert answered["status"] == "confirmed", (answered, said)
+        assert [message["body"].get("text") for message in a.read(wait=10)] == ["tre"]
+        assert not list((serial_env / "state").rglob("serial-pending-*")), "no answer is owed any more"
+    finally:
+        sender.join(60)
+        a.close()
+        b.close()
+
+
 def test_an_answer_the_modem_never_gives_stops_the_transport_for_a_while_and_not_for_good(serial_env, air, monkeypatch):
     """As aamio serve runs it. A's modem takes one TX and never answers it, and answers as before from then on. The core
     starts a transport again when it has given no room for a minute, here three seconds. The transport waited for good

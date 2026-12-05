@@ -6,7 +6,7 @@ over whatever a serial port reaches:
 
 - **straight to another aamio**, over a cable between two serial ports, or a
   pair of radio modules that pass on what they are given
-- **through a modem** that speaks four lines, whatever radio it drives: LoRa,
+- **through a modem** that supports one of the serial protocols, over LoRa,
   Zigbee, ESP-NOW or something else
 
 The transport is a dumb pipe. The core seals each message for its recipient,
@@ -70,83 +70,82 @@ lines were made for take. Numbers that have carried aamio:
 | ESP-NOW | 240 | 20000 | `AAMIO_SERIAL_LINK_ACK=1` when the modem waits for the acknowledgement |
 | Zigbee, one command a frame | 64 | 2000 | |
 
-### The lines a modem speaks
+### Modem lines
 
-Each line ends with a line feed, and a carriage return before it is ignored. A
-frame is base64url without padding.
+Each line ends in LF. A CR before LF is allowed. A frame is base64url without
+padding. Both protocols accept `RX <frame> [meta]` from the modem. The decoded
+frame must start with the two bytes `AF` and have 10 to
+`AAMIO_SERIAL_MAX_FRAME` bytes. The host ignores optional RX metadata, such
+as signal strength. Brackets below denote optional fields. Terminal words
+match exactly. For example, `TXOKAY` is modem chatter.
 
-| Line | From | Meaning |
-|---|---|---|
-| `TX <frame>` | the transport | send this frame |
-| `TXOK ...` | the modem | the frame was handed to the medium |
-| `TXERR <why>` | the modem | it was not, and why |
-| `RX <frame> ...` | the modem | a frame it heard |
+| Protocol | Host requests transmission | Modem accepts | Modem reports failure |
+|---|---|---|---|
+| `legacy` (default) | `TX <frame>` | `TXOK [meta]` | `TXERR [reason]` |
+| `tagged` | `TXID <id> <frame>` | `TXOKID <id> [meta]` | `TXERRID <id> [reason]` |
 
-- What follows `TXOK`, and what follows the frame of an `RX`, is the modem's
-  own, as a signal strength. The transport does not read it.
-- The transport gives the modem one frame at a time, and the modem answers each
-  `TX` with one `TXOK` or `TXERR`, within `AAMIO_SERIAL_ANSWER` seconds.
-- Any other line is the modem's own talk. It goes to the log, at most 20 lines
-  a minute. An answer is the whole first word: `TXOKAY` is talk.
-- An `RX` comes in only when it holds a frame as contract 3 makes them: 10
-  bytes or more, `AF` first, and no larger than `AAMIO_SERIAL_MAX_FRAME`.
+A positive modem answer reports local handoff to the medium. Set
+`AAMIO_SERIAL_LINK_ACK=1` only when the firmware actually waits for a
+link-layer acknowledgement before answering. In either case, only the
+recipient's signed receipt confirms delivery of the aamio message. A timeout
+returns `send_failed` even when the modem may already have sent the frame.
 
-### What an answer can say, when it names no frame
+### Legacy modems and outstanding answers
 
-The lines do not say which `TX` an answer is for, so the transport ties an
-answer to a frame by order alone: one frame, its answer, the next frame.
+Legacy firmware must return exactly one terminal answer per `TX`, in order.
+The host allows one outstanding transmission. Before writing it, the host
+records that an answer is owed. Later frames wait until the old `TXOK` or
+`TXERR` arrives, also after a timeout and on a port that went away and came
+back. The old answer releases the port for another frame. The original
+timed-out attempt keeps its failure result.
 
-- **An answer in time** is the answer to the frame that was given.
-- **No answer in time.** The frame is said not sent, with `send_failed`: the
-  modem may have sent it all the same. No frame is given to the modem until
-  that answer has come, so an answer that comes late is the late frame's and
-  not the next one's. What the modem hears meanwhile still comes in.
-- **A late answer.** `AAMIO_SERIAL_LATE` is when the transport says `down`
-  for an answer that is missing, twice `AAMIO_SERIAL_ANSWER` if left out. It
-  goes on waiting, and says `up` when the answer has come and the port is
-  open.
-- **A port that went away and came back.** The modem may still hold the
-  answer, so the transport waits for it on the port that is open again, and
-  says so. With no answer owed it takes frames at once.
-- **A transport that is started again.** The frame without an answer is
-  written down, see below, so a new start knows an answer is owed. It waits
-  for it for `AAMIO_SERIAL_ANSWER` seconds on the open port, then takes it as
-  lost and gives frames again.
+While the port is open, incoming `RX` frames can still be read.
+`AAMIO_SERIAL_LATE` controls when the transport reports a missing answer as
+link down. The transport goes on waiting.
 
-What the transport says of a frame is what the modem said of it. Whether the
-other aamio got the message is said by its signed receipt, which the core
-reads, and never by a `TXOK`.
-
-### An answer the modem never gives
+### An answer a legacy modem never gives
 
 A modem that restarts in the middle of a `TX`, as one whose power dips when it
 sends, never answers that `TX`. The transport cannot tell that from an answer
 that is only late, and while it waits, nothing goes out.
 
 The core ends that wait. It starts a transport again when it has given no room
-for a minute, and the new start waits `AAMIO_SERIAL_ANSWER` seconds more and
-then takes the answer as lost. About a minute and a half after an answer that
-never came, frames go again, with nothing to do by hand, and the core sends
-the message that was on its way again. After three such stops in ten minutes
-the core leaves a transport down until aamio is started again, as it does with
-any transport.
+for a minute. The new start finds the record of the owed answer, waits for it
+for `AAMIO_SERIAL_ANSWER` seconds on the open port, and then takes it as
+lost. About a minute and a half after an answer that never came, frames go
+again with nothing to do by hand, and the core sends the message that was on
+its way again. After three such stops in ten minutes the core leaves a
+transport down until aamio is started again, as it does with any transport.
 
-What is written down: before a `TX` is written, the transport makes an empty
-file `serial-pending-<sha256>` in the folder the core gives it, where the
-suffix is the SHA-256 of the port setting. The answer removes it, and so does
-a new start that has waited. A line straight to another aamio has no answers
-and no file.
+The record is an empty file `serial-pending-<digest>` in the transport's
+working directory, where the digest is the SHA-256 of the configured port
+string. The answer removes it, and so does a new start that has waited.
 
 **What this leaves open.** An answer that comes after it was taken as lost is
 let go when no frame waits. One that comes just after the next `TX` was
-written is taken for that frame's. So for a frame the modem refused to be
-said sent, the modem must give the old answer later than the
-`AAMIO_SERIAL_ANSWER` seconds it has, counted again from the new start, and
-in the moment between the next `TX` and its answer. What that can do is say
-`sent` of one frame that did not go: the core takes no message as arrived on a
-`TXOK`, only on the other side's signed receipt, and sends again what has
-none. Answers that name their frame would close this, and these four lines
-have no place for a name.
+written is taken for that frame's. For a frame the modem refused to be
+reported sent, the modem must give the old answer later than the
+`AAMIO_SERIAL_ANSWER` seconds it has, counted again from the new start, and in
+the moment between the next `TX` and its answer. The core takes no message as
+arrived on a `TXOK`, only on the recipient's signed receipt, and sends again
+what has none. Tagged mode closes this: there an answer names its attempt.
+
+### Tagged modems
+
+Set `AAMIO_SERIAL_PROTOCOL=tagged` only with firmware that implements both
+tagged terminal replies. The host generates a fresh ID of 32 lowercase
+hexadecimal characters for every attempt, including a retry of the same
+frame. The modem copies that exact ID into its single terminal reply. The
+ID travels only between host and modem. It adds no bytes to the radio frame,
+changes no recipient keys or receipts, and leaves `RX` unchanged.
+
+Only a terminal reply bearing the active attempt's ID can complete it. A
+timeout or disconnect retires the ID. Once the port is available another
+attempt can use a fresh ID, even after a process restart. Late, duplicate
+and untagged replies cannot acknowledge a new attempt. There is no automatic
+downgrade to legacy. An incompatible modem can therefore time out every
+request. Direct cable mode (`AAMIO_SERIAL_DIRECT=1`) rejects `tagged` because
+there is no modem to answer.
 
 ## Settings
 
@@ -159,9 +158,10 @@ The manifest declares these variables, and the core passes them on:
 | `AAMIO_SERIAL_MAX_FRAME` | the largest frame in bytes, 10 to 65535, 64 if left out |
 | `AAMIO_SERIAL_RATE` | bytes a second the medium carries. Left out: 200 through a modem, and what the port's speed carries straight |
 | `AAMIO_SERIAL_DIRECT` | `1`: the port is a line straight to another aamio, and no modem answers |
-| `AAMIO_SERIAL_ANSWER` | seconds the modem has to answer a `TX`, 1 to 25, 12 if left out |
-| `AAMIO_SERIAL_LATE` | seconds after a `TX` before a missing reply triggers link-down status, greater than `AAMIO_SERIAL_ANSWER`. Defaults to twice that value. The transport still waits for the reply. |
-| `AAMIO_SERIAL_LINK_ACK` | `1`: the modem says `TXOK` only once the medium confirmed the frame. Not with `AAMIO_SERIAL_DIRECT` |
+| `AAMIO_SERIAL_PROTOCOL` | modem protocol, `legacy` by default. Select `tagged` only with compatible firmware and direct mode off. |
+| `AAMIO_SERIAL_ANSWER` | seconds the modem has to answer a transmission, 1 to 25, 12 if left out |
+| `AAMIO_SERIAL_LATE` | in legacy mode, seconds after a `TX` before a missing reply triggers link-down status, greater than `AAMIO_SERIAL_ANSWER`. Defaults to twice that value. The transport still waits for the reply. |
+| `AAMIO_SERIAL_LINK_ACK` | `1`: the modem returns a positive terminal answer only once the medium confirmed the frame. Not with `AAMIO_SERIAL_DIRECT` |
 | `AAMIO_SERIAL_VISIBLE` | who sees that frames go: `range` (a radio, if left out), `local` (a cable) or `operator` |
 | `AAMIO_SERIAL_DTR`, `AAMIO_SERIAL_RTS` | `on` or `off`: the line is set so before the port opens. Left out, the driver decides |
 
@@ -209,15 +209,17 @@ comes late and one that comes later than twice its time, a line of talk that
 begins as an answer does, what the modem hears and says, a cancel, a stop, an
 echo, and a port that does not open or goes away and comes back. The tests
 also hold an old reply across a disconnect and a restart of the transport
-process, let an answer never come, and run that as `aamio serve` runs it: the
-core starts the transport again, and the message that was on its way arrives.
-`tests/test_transport_serial_service.py` sends a sealed message each way
-between two homes through the core's carrier: through two modems that hear each
-other, and straight over a line, also one that echoes.
+process: a legacy start waits for the old reply as long as the modem has to
+answer and then takes it as lost. Tagged tests distinguish previous and
+current attempts, including retries of the same frame.
+`tests/test_transport_serial_service.py` exercises sealed messages between
+two homes through a pair of modems and over a direct line. With a terminal
+answer dropped, it checks through the core that a legacy modem is back after
+one restart of the transport, and that a tagged modem never stops.
 
-The four lines are the ones the modems of the field tests in November 2026
-speak, for LoRa, Zigbee and ESP-NOW, and the numbers in the table are from
-those tests.
+The modems in the November 2026 field tests spoke the legacy lines over LoRa,
+Zigbee and ESP-NOW. The rate and size examples above come from those tests.
+Tagged firmware still needs verification on each physical modem.
 
 `tests/test_transport_serial_pty.py` runs the transport on a real tty: a pty
 opened by its name through pyserial's own port class, as `/dev/ttyUSB0` is, with

@@ -98,6 +98,7 @@ def test_the_manifest_names_every_variable_the_transport_reads_and_its_version()
     assert MANIFEST["transport"]["start"] == {"python": "aamio_serial.transport"}
     assert MANIFEST["transport"]["permissions"] == ["serial", "radio"]
     source = (SERIAL / "aamio_serial" / "transport.py").read_text(encoding="utf-8")
+    assert "AAMIO_SERIAL_PROTOCOL" in MANIFEST["environment"]
     assert set(re.findall(r'"(AAMIO_SERIAL_[A-Z_]+)"', source)) == set(MANIFEST["environment"])
     package = re.search(r'__version__ = "([^"]+)"', (SERIAL / "aamio_serial" / "__init__.py").read_text(encoding="utf-8")).group(1)
     module = re.search(r'NAME, VERSION = "serial", "([^"]+)"', source).group(1)
@@ -129,6 +130,8 @@ def test_a_probe_describes_it_without_a_setting_and_opens_no_port(tmp_path, mode
 
 @pytest.mark.parametrize("settings, said", [
     ({}, "AAMIO_SERIAL_PORT is the modem's serial port"),
+    ({"AAMIO_SERIAL_PORT": "COM99", "AAMIO_SERIAL_PROTOCOL": "unknown"}, "AAMIO_SERIAL_PROTOCOL"),
+    ({"AAMIO_SERIAL_PORT": "COM99", "AAMIO_SERIAL_PROTOCOL": "tagged", "AAMIO_SERIAL_DIRECT": "1"}, "AAMIO_SERIAL_PROTOCOL"),
     ({"AAMIO_SERIAL_PORT": "COM99", "AAMIO_SERIAL_BAUD": "fast"}, "AAMIO_SERIAL_BAUD is the port's speed"),
     ({"AAMIO_SERIAL_PORT": "COM99", "AAMIO_SERIAL_BAUD": "0"}, "AAMIO_SERIAL_BAUD is the port's speed"),
     ({"AAMIO_SERIAL_PORT": "COM99", "AAMIO_SERIAL_MAX_FRAME": "9"}, "AAMIO_SERIAL_MAX_FRAME is the largest frame"),
@@ -488,11 +491,11 @@ class Spoken:
     def send(self, frame_id, frame):
         self.write({"t": "send", "id": frame_id, "to": None, "frame": b64url(frame), "deadline_ms": 30000})
 
-    def wait_for(self, wanted, seconds=20):
+    def wait_for(self, wanted, seconds=20, after=0):
         until = time.monotonic() + seconds
         while time.monotonic() < until:
             with self.lock:
-                found = [message for message in self.said if wanted(message)]
+                found = [message for message in self.said[after:] if wanted(message)]
             if found:
                 return found
             time.sleep(0.05)
@@ -784,10 +787,8 @@ def test_a_new_transport_process_takes_an_answer_that_never_comes_as_lost_when_t
     finally:
         again.stop()
 
-def test_the_time_an_old_answer_has_is_counted_on_a_port_that_is_open(tmp_path, modem):
-    """A start that finds an answer owed and cannot open the port has heard nothing from the modem: the time the answer
-    has begins when the port is open. Counted from the start, it was taken as lost while no answer could come, and the
-    old answer on the port that then opened was the next frame's."""
+def test_legacy_debt_still_holds_when_a_restarted_transport_cannot_open_the_port(tmp_path, modem):
+    """Reopening USB does not discharge an untagged reply still held by the modem."""
     there = modem(answers="silent")
     first = Spoken(tmp_path, port=there.url, link_ack=1, answer=1)
     try:
@@ -872,3 +873,136 @@ def check_rejected_frame_after_old_reply(spoken, there, initial_readies):
         assert not any(m.get("id") == "b" and m["t"] in ("sent", "link_ack") for m in spoken.said)
     assert there.taken == [FRAME, OTHER, FRAME + b"c"]
     assert frames_before_ack == [FRAME] and len(readies_before_ack) == initial_readies, "no TX or new credit before A's reply"
+
+
+@pytest.mark.parametrize("boundary", ["timeout", "reopen", "restart"])
+def test_tagged_answers_apply_only_to_their_attempt_even_when_the_core_reuses_the_id_and_frame(tmp_path, modem, boundary):
+    there = modem(answers="silent", tagged=True)
+    spoken = Spoken(tmp_path, port=there.url, protocol="tagged", answer=2, link_ack=1)
+    try:
+        spoken.hello(tmp_path)
+        spoken.wait_for(lambda m: m["t"] == "ready")
+        spoken.send("same", FRAME)
+        assert there.wait_for_frames(1) == [FRAME]
+        old_tag = there.lines[0].split()[1]
+        with spoken.lock:
+            cursor = len(spoken.said)
+
+        if boundary == "restart":
+            # Abruptly kill the old transport with A still outstanding. The new core reuses its ID.
+            spoken.process.kill()
+            spoken.process.wait(10)
+            spoken.stop()
+            spoken = Spoken(tmp_path, port=there.url, protocol="tagged", answer=2, link_ack=1)
+            spoken.hello(tmp_path)
+            cursor = 0
+            assert there.connected(count=2)
+        else:
+            if boundary == "reopen":
+                there.connection.shutdown(socket.SHUT_RDWR)
+            error = spoken.wait_for(lambda m: m["t"] == "error" and m.get("id") == "same", after=cursor)[0]
+            assert error["code"] == "send_failed"
+            if boundary == "reopen":
+                assert there.connected(count=2)
+        spoken.wait_for(lambda m: m["t"] == "ready" and m["credit"] > 0, after=cursor)
+        with spoken.lock:
+            cursor = len(spoken.said)
+
+        spoken.send("same", FRAME)
+        assert there.wait_for_frames(2) == [FRAME, FRAME]
+        new_tag = there.lines[1].split()[1]
+        assert new_tag != old_tag
+        assert [line.split() for line in there.lines] == [
+            ["TXID", old_tag, b64url(FRAME)], ["TXID", new_tag, b64url(FRAME)]
+        ]
+        assert all(re.fullmatch("[0-9a-f]{32}", tag) for tag in (old_tag, new_tag))
+
+        # Old, unsolicited, untagged and malformed responses interleaved with valid RX must not settle this TX.
+        for line in ("TXOKID " + old_tag, "TXERRID " + old_tag + " old error",
+                     "TXOK 22 10", "TXERR old error", "TXOKID", "TXOKID " + new_tag[:-1],
+                     "TXOKID " + new_tag + "0", "TXOKIDx " + new_tag, "TXERRID nonsense"):
+            there.say(line)
+        there.hear(OTHER)
+        spoken.wait_for(lambda m: m["t"] == "received" and m["frame"] == b64url(OTHER), after=cursor)
+        with spoken.lock:
+            outcomes = [m for m in spoken.said[cursor:] if m.get("id") == "same"]
+        assert outcomes == [], outcomes
+        there.say("TXERRID " + new_tag + " channel busy")
+        refused = spoken.wait_for(lambda m: m.get("id") == "same", after=cursor)[0]
+        assert refused["t"] == "error" and refused["code"] == "send_failed" and "channel busy" in refused["message"], refused
+
+        # A fresh command succeeds only on its own ID, even when the previous modem ACK is duplicated.
+        spoken.send("third", OTHER)
+        assert there.wait_for_frames(3) == [FRAME, FRAME, OTHER]
+        third = there.lines[2].split()[1]
+        assert third not in (old_tag, new_tag)
+        there.say("TXERRID " + new_tag + " duplicate")
+        there.say("TXOKID " + third + " 32 12")
+        spoken.wait_for(lambda m: m.get("id") == "third" and m["t"] == "link_ack")
+        with spoken.lock:
+            assert [m["t"] for m in spoken.said if m.get("id") == "third"] == ["sent", "link_ack"]
+        assert not list(tmp_path.glob("serial-pending-*"))
+    finally:
+        spoken.stop()
+
+
+def test_tagged_mode_never_replays_a_frame_as_legacy_on_an_old_modem(tmp_path, modem):
+    there = modem()  # understands only TX
+    process = transport(tmp_path / "t", port=there.url, protocol="tagged", answer=1)
+    try:
+        process.start("0.0.0-test", "python", str(tmp_path / "t"))
+        with_room(process)
+        for _ in range(2):
+            assert sent(process, FRAME)[:2] == ("not_sent", "send_failed")
+            with_room(process)
+        assert len(there.lines) == 2 and all(line.startswith("TXID ") for line in there.lines)
+        assert there.taken == []
+    finally:
+        process.stop()
+
+
+def test_tagged_work_preserves_the_legacy_debt_of_the_same_port(tmp_path, modem):
+    there = modem(answers="silent")
+    legacy = Spoken(tmp_path, port=there.url)
+    try:
+        legacy.hello(tmp_path)
+        legacy.wait_for(lambda m: m["t"] == "ready")
+        legacy.send("old", FRAME)
+        assert there.wait_for_frames(1) == [FRAME]
+        legacy.process.kill()
+        legacy.process.wait(10)
+    finally:
+        legacy.stop()
+    marker, = tmp_path.glob("serial-pending-*")
+
+    # Simulate dual-protocol firmware. Tagged success has no bearing on the pending, legacy TX.
+    there.tagged = True
+    there.answers = "ok"
+    tagged = transport(tmp_path, port=there.url, protocol="tagged")
+    try:
+        tagged.start("0.0.0-test", "python", str(tmp_path))
+        with_room(tagged)
+        status, _, frame_id = sent(tagged, FRAME)
+        assert status == "sent" and not tagged.frames[frame_id].get("link_ack")
+        assert marker.exists()
+    finally:
+        tagged.stop()
+
+    there.tagged = False
+    there.answers = "silent"
+    # Twenty seconds for the old answer, so the start does not take it as lost while this is tried.
+    again = Spoken(tmp_path, port=there.url, answer=20)
+    try:
+        again.hello(tmp_path)
+        again.wait_for(lambda m: m["t"] == "status" and m["state"] == "down")
+        there.say("TXOKID " + there.lines[1].split()[1])
+        there.hear(OTHER)
+        again.wait_for(lambda m: m["t"] == "received")
+        with again.lock:
+            assert not any(m["t"] == "ready" for m in again.said)
+        assert marker.exists()
+        there.say("TXERR old attempt")
+        again.wait_for(lambda m: m["t"] == "ready")
+        assert not marker.exists()
+    finally:
+        again.stop()

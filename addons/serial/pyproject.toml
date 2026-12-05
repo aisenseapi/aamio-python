@@ -3,13 +3,13 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-# A transport under contract 3: aamio over a serial port, through a modem that speaks four lines or straight to another
+# A transport under contract 3: aamio over a serial port, through a modem with ordered legacy replies or ID-matched replies, or straight to another
 # aamio over a line that carries bytes as they are. A distribution of its own: `pip install aamio-serial` brings it,
 # and `pip install aamio` alone does not. It lives in the aamio-python repository and is tested with the core, and the
 # core finds it through the entry point below.
 name = "aamio-serial"
 dynamic = ["version"]
-description = "aamio over a serial port: a transport under contract 3, through a modem that speaks four lines, as a LoRa, Zigbee or ESP-NOW radio, or straight to another aamio over a cable or a pair of radio modules."
+description = "aamio transport under contract 3 for serial modems with ordered legacy replies or ID-matched replies. Supports LoRa, Zigbee and ESP-NOW modems, plus direct links over cables or transparent radio modules."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }

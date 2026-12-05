@@ -1,7 +1,7 @@
 """A modem and a wire for the tests of addons/serial.
 
-The modem speaks the four lines a modem speaks, TX, TXOK, TXERR and RX, to whoever connects to its port on 127.0.0.1,
-where the transport reaches it through a pyserial URL, socket://127.0.0.1:PORT. Two of them joined are an air between
+The modem accepts either legacy TX or tagged TXID with an echoed attempt ID. The transport reaches it through a
+pyserial URL, socket://127.0.0.1:PORT. Two of them joined are an air between
 two homes: what one is given with TX, the other says with RX. It can also answer wrongly, late or not at all, say lines
 of its own, and go away and come back, as a port that leaves USB does.
 
@@ -10,6 +10,7 @@ The wire carries bytes as they are between its two ends, for two transports that
 
 import base64
 import os
+import re
 import socket
 import threading
 import time
@@ -24,7 +25,8 @@ def unb64url(text):
 
 
 class Modem:
-    def __init__(self, answers="ok", listening=True, port=0):
+    def __init__(self, answers="ok", listening=True, port=0, tagged=False):
+        self.tagged = tagged
         self.answers = answers          # ok, err, silent, talk_then_err, or hold: TXOK only once release is set
         self.release = threading.Event()
         self.other = None               # the modem at the other end of the air, if any
@@ -85,35 +87,36 @@ class Modem:
 
     def _line(self, connection, text):
         self.lines.append(text)
-        if not text.startswith("TX "):
-            return
-        frame = unb64url(text[3:])
+        if self.tagged:
+            parts = re.fullmatch(r"TXID ([0-9a-f]{32}) ([A-Za-z0-9_-]+)", text)
+            if not parts:
+                return
+            tag, encoded = parts.groups()
+        else:
+            if not text.startswith("TX "):
+                return
+            tag, encoded = None, text[3:]
+        frame = unb64url(encoded)
         self.taken.append(frame)
         if self.answers == "silent":
             return
         if self.answers == "hold":
-            threading.Thread(target=self._after_release, args=(connection, frame), daemon=True).start()
+            threading.Thread(target=self._after_release, args=(connection, frame, tag), daemon=True).start()
             return
-        self._answer(connection, frame)
+        if self.answers == "talk_then_err":
+            self._write(connection, "TXOKAY heard 12")
+        if self.answers in ("err", "talk_then_err"):
+            self._write(connection, ("TXERRID " + tag if tag else "TXERR") + " channel busy")
+            return
+        self._sent(connection, frame, tag)
 
-    def _after_release(self, connection, frame):
+    def _after_release(self, connection, frame, tag):
         """A frame held back is sent in the end, whatever the modem answers to the frames after it."""
         self.release.wait(60)
-        self._sent(connection, frame)
+        self._sent(connection, frame, tag)
 
-    def _answer(self, connection, frame):
-        if self.answers == "talk_then_err":
-            # A line of the modem's own that begins as an answer does, and then the answer.
-            self._write(connection, "TXOKAY heard 12")
-            self._write(connection, "TXERR channel busy")
-            return
-        if self.answers == "err":
-            self._write(connection, "TXERR channel busy")
-            return
-        self._sent(connection, frame)
-
-    def _sent(self, connection, frame):
-        self._write(connection, "TXOK %d 12" % len(frame))
+    def _sent(self, connection, frame, tag):
+        self._write(connection, ("TXOKID " + tag if tag else "TXOK") + " %d 12" % len(frame))
         if self.other is not None:
             self.other.hear(frame)
 

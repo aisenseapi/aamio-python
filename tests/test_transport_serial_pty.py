@@ -325,6 +325,39 @@ def test_an_old_reply_on_a_reopened_tty_cannot_confirm_the_next_frame():
         assert code == 0
 
 
+def test_tagged_answers_on_a_tty_only_settle_the_matching_attempt():
+    port = Tty()
+    transport = Transport(port=port.name, protocol="tagged", answer=1, link_ack=1)
+    try:
+        transport.started()
+        first = transport.send(FRAME)
+        verb, old_id, data = port.line().split()
+        assert (verb, data) == ("TXID", b64url(FRAME))
+        missing = transport.answer()
+        assert (missing["t"], missing["id"], missing["code"]) == ("error", first, "send_failed")
+        transport.until(kind("ready"))
+
+        second = transport.send(FRAME)
+        verb, current_id, data = port.line().split()
+        assert (verb, data) == ("TXID", b64url(FRAME))
+        assert old_id != current_id
+        port.write(("TXOKID %s\nTXOK untagged\nTXERRID %s busy\n" % (old_id, current_id)).encode("ascii"))
+        events = transport.until(kind("ready"))
+        results = [m for m in events if m.get("id") == second]
+        assert [(m["t"], m.get("code")) for m in results] == [("error", "send_failed")]
+
+        third = transport.send(OTHER)
+        verb, third_id, data = port.line().split()
+        assert (verb, data) == ("TXID", b64url(OTHER))
+        port.write(("TXOKID %s\n" % third_id).encode("ascii"))
+        events = transport.until(kind("ready"))
+        assert [m["t"] for m in events if m.get("id") == third] == ["sent", "link_ack"]
+    finally:
+        code, _ = transport.stop()
+        port.close()
+    assert code == 0
+
+
 def test_straight_between_two_transports_over_two_ptys_joined_as_a_cable():
     a, b = Tty(), Tty()
     joined = threading.Event()
