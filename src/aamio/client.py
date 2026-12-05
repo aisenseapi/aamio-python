@@ -328,6 +328,10 @@ class AamioClient:
     def board_find(self, filter_body: dict, wait: int = 0):
         return self.http("POST", self.board + "/find", filter_body, timeout=wait + 15 if wait else None)
 
+    def board_watch(self, body: dict, wait: int = 0):
+        """Several places of the board in one call: {"places": [...], "after", "wait"}, from the service 0.7.58."""
+        return self.http("POST", self.board + "/watch", body, timeout=wait + 15 if wait else None)
+
     def board_get(self, post_id: str):
         return self.http("GET", self.board + "/" + post_id)
 

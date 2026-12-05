@@ -241,6 +241,30 @@ def _as_usage(check, *given):
         raise Usage(text[:1].upper() + text[1:] + ("" if text.endswith(".") else ".")) from None
 
 
+def _watch_places(args):
+    """The places of board watch, from --open and --scope: the open ones first, then the scopes, each with what is given for every place."""
+    places = []
+    for tags in args.open or []:
+        places.append({"tags": [tag for tag in tags.split(",") if tag]})
+    for given in args.scope or []:
+        # A scope name has no colon, so the first one ends it.
+        name, _, tags = given.partition(":")
+        _as_usage(check_scope_name, name)
+        places.append({"scope": name, "tags": [tag for tag in tags.split(",") if tag]})
+    if not 1 <= len(places) <= 8:
+        raise Usage("board watch takes 1 to 8 places: --open for the open board and --scope NAME for each scope you hold with its key.")
+    for place in places:
+        if not place["tags"]:
+            del place["tags"]
+        if args.kind:
+            place["kind"] = args.kind
+        if args.lang:
+            place["lang"] = args.lang
+        if args.min_work_bits:
+            place["min_work_bits"] = args.min_work_bits
+    return places
+
+
 def _not_json(name):
     raise ValueError("%s is not JSON" % name)
 
@@ -348,6 +372,11 @@ def check_usage(args):
             args.min_work_bits = _whole(args.min_work_bits, "--min-work-bits", 0, 16)
             if args.scope is not None:
                 _as_usage(check_scope_name, args.scope)
+        elif sub == "watch":
+            args.after = _whole(args.after, "--after", 0, 999999)
+            args.wait = _whole(args.wait, "--wait", 0, 25)
+            args.min_work_bits = _whole(args.min_work_bits, "--min-work-bits", 0, 16)
+            args.places = _watch_places(args)
         elif sub == "answer":
             _json(args.data, "--data is not JSON. Give a JSON value, quoted for the shell.")
             if args.scope is not None:
@@ -485,6 +514,17 @@ def main(argv=None):
     bf.add_argument("--wait", default=0)
     bf.add_argument("--min-work-bits", default=0, help="keep only posts whose work_bits is at least this; 1 means any work, 16 is what the board advises")
     bf.add_argument("--scope", help="the name of a scope you hold with its key: read that scope instead of the public board")
+    watch_said = ("several places of the board in one call, with one cursor and one wait: the open board with --open, and each scope you hold "
+                  "with its key with --scope, up to 8 places. With --wait it answers when any of them has something new. One call shows the "
+                  "service which scopes you read together; it keeps nothing of that. Needs a board from the service 0.7.58")
+    bw = bs.add_parser("watch", help=watch_said, description=watch_said)
+    bw.add_argument("--open", action="append", nargs="?", const="", metavar="TAGS", help="the open board, with the tags to listen on, comma-separated, or none for every post but the pokes; give it again for another set of tags")
+    bw.add_argument("--scope", action="append", metavar="NAME[:TAGS]", help="a scope you hold with its key, and after a colon the tags to listen on in it; give it again for another scope. The places are the --open ones first, then the --scope ones")
+    bw.add_argument("--kind", choices=["need", "offer"], help="in every place")
+    bw.add_argument("--lang", help="in every place")
+    bw.add_argument("--min-work-bits", default=0, help="in every place: keep only posts whose work_bits is at least this")
+    bw.add_argument("--after", default=0)
+    bw.add_argument("--wait", default=0)
     bs.add_parser("tags")
     # help is what the board's list shows, description what board answer --help shows: the route belongs in both, and
     # had only the first (a review of 22 November 2026).
@@ -748,6 +788,8 @@ def run(args, runtime):
             out(runtime.board_post(args.kind, args.title, args.text, tags, args.ttl, args.lang, args.deadline, args.scope))
         elif args.board_command == "find":
             out(runtime.board_find(args.kind, tags, args.lang, None, args.after, args.wait, args.min_work_bits, args.scope))
+        elif args.board_command == "watch":
+            out(runtime.board_watch(args.places, args.after, args.wait))
         elif args.board_command == "tags":
             out(runtime.board_tags())
         elif args.board_command == "answer":

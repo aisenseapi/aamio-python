@@ -3006,6 +3006,79 @@ class Runtime:
                 self._bind_settled(post["w"], post["key"])
         return data
 
+    # What a place in a watch takes: what board_find takes, but after and wait,
+    # which are given once for all places.
+    WATCH_PLACE_FIELDS = ("kind", "tags", "lang", "key", "min_work_bits", "scope")
+    WATCH_MAX_PLACES = 8
+
+    def board_watch(self, places, after=0, wait=0):
+        """Several places of the board in one call, with one cursor and one wait.
+
+        places is a list of 1 to 8 places, each a dict of what board_find takes but
+        after and wait: kind, tags, lang, key, min_work_bits, and scope, the name of
+        a scope held here with its key. A place without scope is the open board.
+        The answer has places, one list per place in the order given, and one next
+        for all of them, since the board numbers every post in one sequence.
+
+        One call shows the service which scopes this runtime reads together. The
+        service keeps nothing of it, and a runtime that would rather not show it
+        reads each scope with board_find.
+        """
+        if not isinstance(places, (list, tuple)) or not 1 <= len(places) <= self.WATCH_MAX_PLACES:
+            raise CodedValueError("invalid_places", "board watch takes 1 to %d places, each the open board or a scope held here with its key" % self.WATCH_MAX_PLACES)
+        bodies = []
+        held_by_place = []
+        for number, place in enumerate(places, 1):
+            if not isinstance(place, dict):
+                raise CodedValueError("invalid_places", "place %d is not an object of what board find takes" % number)
+            odd = sorted(str(field) for field in place if field not in self.WATCH_PLACE_FIELDS)
+            if odd:
+                raise CodedValueError("invalid_places", "place %d has %s, which a place does not take. A place takes %s, and after and wait are given once for all places" % (number, ", ".join(odd), ", ".join(self.WATCH_PLACE_FIELDS)))
+            held = self._scope_named(place["scope"]) if place.get("scope") is not None else None
+            if held is not None and not held.get("key"):
+                raise CodedValueError("scope_write_only", "scope %s is held to post only. Reading it takes the key, which a partner can share with access read" % held["name"])
+            body = {}
+            if place.get("kind"):
+                body["kind"] = place["kind"]
+            if place.get("tags"):
+                body["tags"] = list(place["tags"])[:20]
+            if place.get("lang"):
+                body["lang"] = place["lang"]
+            if place.get("key"):
+                body["key"] = place["key"]
+            if place.get("min_work_bits"):
+                body["min_work_bits"] = int(place["min_work_bits"])
+            if held is not None:
+                # In the body and nowhere else, as for a find.
+                body["scope_key"] = held["key"]
+            bodies.append(body)
+            held_by_place.append(held)
+        request = {"places": bodies, "after": int(after)}
+        if wait:
+            request["wait"] = min(int(wait), 25)
+        status, data = self.client.board_watch(request, int(wait or 0))
+        if status == 404:
+            # A board older than watch has no such route, and says so with 404.
+            raise CodedRuntimeError("board_watch_unsupported", "the board answered 404 to watch, which came with the service 0.7.58, so it is older than that. Read each place with board find instead")
+        if status != 200:
+            raise CodedRuntimeError(_board_code(status), "board watch failed: %s %s" % (status, data))
+        answers = data.get("places") if isinstance(data, dict) else None
+        if not isinstance(answers, list) or len(answers) != len(bodies) or not all(isinstance(answer, dict) for answer in answers):
+            raise CodedRuntimeError("board_failed", "the board did not answer one list for each of the %d places asked for, so nothing is shown" % len(bodies))
+        for held, answer in zip(held_by_place, answers):
+            # Each place names the part of the board it read, as a find does: a
+            # scope place its address, an open place none.
+            if held is not None and answer.get("scope") != held["address"]:
+                raise CodedRuntimeError("board_failed", "the board did not say it read scope %s, so these posts are not shown" % held["name"])
+            if held is None and answer.get("scope") is not None:
+                raise CodedRuntimeError("board_failed", "the board answered an open place as a scope, so these posts are not shown")
+            if held is not None:
+                answer["scope_name"] = held["name"]
+            for post in answer.get("posts", []):
+                if post.get("w") and post.get("key"):
+                    self._bind_settled(post["w"], post["key"])
+        return data
+
     def board_get(self, post_id):
         """The post, or None when the board says there is none. Anything else raises.
 

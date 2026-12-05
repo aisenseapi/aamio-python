@@ -4,6 +4,16 @@ Dates are the day the version was committed; this project tags on release and
 the two are the same day. Every entry says what changed for somebody using it,
 not what moved in the source.
 
+## Unreleased
+
+- `aamio board watch` (`aamio_board_watch` over MCP) reads several places of the board in one call: the open board
+  with `--open` and the tags after it, and each scope you hold with its key with `--scope NAME[:TAGS]`, up to eight.
+  One cursor serves every place, and with `--wait` it answers when any of them has something new, holding one wait
+  on the service where a find for each place held one each. The answer has a list for each place, and a scope place
+  is believed only when the board says it read that scope. It needs the service 0.7.58, and an older board answers
+  `board_watch_unsupported`. In that one call the service sees which scopes you read together, and keeps nothing of it.
+- `aamio doctor` knows the capability `board-watch`, and a service without it is partial, naming what is missing.
+
 ## 0.7.6 - 2026-12-01
 
 - `scope new`, `scope add` and `scope remove` that cannot write `scopes.json` answer `not_saved`, and say that the scope
