@@ -568,6 +568,8 @@ def main(argv=None):
     pk.add_argument("--off", action="store_true", help="take the mark off again")
     pk = pks.add_parser("listen", help="whether serve listens for pokes from its start, which it does unless this turned it off")
     pk.add_argument("state", choices=["on", "off"])
+    from .wake_cli import arguments as wake_arguments
+    wake_arguments(pks)
     p = sub.add_parser("scope")
     ss = p.add_subparsers(dest="scope_command", required=True)
     sn = ss.add_parser("new")
@@ -655,6 +657,17 @@ def main(argv=None):
     args = parser.parse_args(argv)
     for field, value in vars(args).items():
         setattr(args, field, _given_back(value))
+    if args.command == "poke" and args.poke_command == "wake" and args.wake_command == "status":
+        # Reading results must also work while the listener owns this home.
+        from .wake_cli import status as wake_status
+        from .runtime import home_dir
+        import sqlite3
+        try:
+            out(wake_status(args.home or home_dir()))
+            return 0
+        except (OSError, ValueError, sqlite3.Error) as error:
+            out({"error": "wake outcomes could not be read", "error_code": type(error).__name__})
+            return 1
     # Before the runtime: creating one takes the home's lock and tidies the home.
     # Listing the add-ons reads nothing, and an add-on may have commands of its
     # own that need no home, as a check of a local file beside a running server.
@@ -839,6 +852,9 @@ def run(args, runtime):
             out(runtime.poke_door(args.scope, not args.off))
         elif args.poke_command == "listen":
             out(runtime.poke_listen(args.state == "on"))
+        elif args.poke_command == "wake":
+            from .wake_cli import run as run_wake
+            return run_wake(args, runtime, out)
     elif args.command == "board":
         tags = [t for t in getattr(args, "tags", "").split(",") if t]
         if args.board_command == "post":

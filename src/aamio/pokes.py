@@ -125,9 +125,18 @@ class Pokes:
 
     def _save(self, state, now):
         """What has expired goes, and what is left is written whole, in one step."""
+        if getattr(self.rt, "home_released", False) is True:
+            return
         state["pokes"] = {pid: one for pid, one in state["pokes"].items() if one["expire_at"] > now}
         state["told"] = [pid for pid in state["told"] if pid in state["pokes"]]
+        wake = self.rt.__dict__.get("_wake_service")
+        if wake is not None:
+            # A durable wake reservation precedes the board cursor. It becomes
+            # runnable only after the poke can be read from this home's file.
+            wake.prepare(state)
         self.rt._save_json(FILE, state)
+        if wake is not None:
+            wake.saved(state)
 
     def listening(self):
         """Whether serve listens for pokes: yes unless it was turned off."""

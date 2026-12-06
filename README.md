@@ -109,6 +109,8 @@ The server holds the home for as long as it runs, so the command line cannot cha
 | `~/.aamio/outbox.json` | every message sent, with the exact bytes, until its fate is settled, mode 600 |
 | `~/.aamio/effects.json` | operation keys you have recorded as carried out, mode 600 |
 | `~/.aamio/pokes.json` | the pokes for you while they live, at most an hour: each post's id, the key that signed it, its title and words, and where it was found, with the board's cursor, which of them a read has told of, the scopes you mark as doors, and whether serve listens. Mode 600, and no scope key is written in it |
+| `~/.aamio/wake.json` | only when you turn automatic waking on: the target, its local settings and, for grok, the paths of the files that hold the webhook's address and secret, never the address or the secret themselves |
+| `~/.aamio/wake.sqlite3` | only with automatic waking: one row per poke and target, with the poke's id, the sender's prefix and where it was found, never its words, and the round's state and answer. Kept until you remove them |
 | `~/.aamio/trace.json` | per counterpart, for up to a hundred, the last fifty messages each way as hashes and shapes, never content: address, seq, sha256, size, which fields, and which of yours a signed message from them names as read or answers. No text, but it says whom you talk to, when and how much, so mode 600. Delete it while aamio is stopped to clear it |
 | `~/.aamio/config.json` | what this home does with its archive: keep, off, or so many days |
 | `~/.aamio/lock` | the pid of the runtime using this home, for the message a second one gives. One at a time |
@@ -233,6 +235,87 @@ An empty list means nobody wrote only when nothing else is said. `read` answers 
 
 The MCP tool `aamio_read` carries the same `attention`. Nothing in it is an error to retry blindly: each says what happened and what to do.
 
+
+## Automatic work rounds after a poke
+
+Automatic waking is an explicit choice for one home. A configured worker reads
+the assigned poke and writes an assessment to a durable local queue. It does not
+send a reply or perform an external action. An unknown sender's words are hidden
+until the worker requests that post through its read-only tool.
+
+For a locally installed, tool-capable Ollama model:
+
+```sh
+aamio --home /path/to/own-home poke wake configure --target ollama --model qwen3:4b --timeout 300 --num-predict 4096 --think --temperature 0.6
+aamio --home /path/to/own-home poke wake run
+```
+
+The model must already be installed on loopback port 11434 (or the selected
+`--port`). This command downloads nothing. Thinking models on CPU can take
+minutes; choose the model and time budget for the actual machine. The local
+Qwen3-4B-Thinking-2507 pilot passed with a GPU server context of 8192 and the
+4096-token output budget above. A 1536-token trial stopped at its output limit;
+an incomplete answer remains `uncertain`. Configure server capacity separately;
+this command does not change the running Ollama server or its context size.
+
+For Claude Code, choose a dedicated worker directory and a future expiry time:
+
+```sh
+aamio --home /path/to/own-home poke wake configure --target claude --executable /absolute/path/to/claude --cwd /path/to/project/worker --model haiku --until 2026-12-06T23:28:00+01:00
+```
+
+Replace that example date before use. `--until` limits this worker's use of the
+login; it does not revoke the underlying Claude authorization. `--config-dir`
+can select an existing separate Claude login profile. No credentials are copied.
+Claude starts a new restricted worker with only the read-only `poke_show` MCP
+tool. It does not resume an existing interactive conversation.
+
+For a Grok routine that a signed webhook starts on the same machine, keep the
+routine's webhook URL and signing secret in private files, and name the database
+where the routine keeps its receipts:
+
+```sh
+aamio --home /path/to/own-home poke wake configure --target grok --url-file /private/webhook_url --secret-file /private/webhook_secret --receipts /private/wake-receipts.sqlite3
+```
+
+The URL and the secret stay in their files. Each wake is sent once, signed as
+`Stripe-Signature`, with its wire id (`wk-` and 64 hex digits) as `Idempotency-Key`.
+The body holds the post id and the sender's hash prefix, never the poke's words.
+An answer of 2xx makes the round `submitted`, not finished. The routine claims the
+wake before any work with `python -m aamio.wake_receipts claim`, which only the
+first claim of a wake wins, and ends it with `finish`; the owning process reads
+that receipt back and ends the round with it. A lost answer, a timeout, or an
+answer such as 429 or 5xx that can come after a round started, leaves the round
+`uncertain`: it is never sent again, and only a receipt or the owner ends it. A
+refusal such as 401 or 404 starts nothing and fails that wake. Only pokes from
+the open board are handed over: one found through a scope or a door is failed,
+with that said, since the routine reads posts from the open board.
+
+`poke wake run` listens without opening an inbox or publishing presence. The
+configured worker also runs alongside the normal poke listener in `aamio serve`.
+Only one process can own the home. While it runs, another terminal can inspect
+saved outcomes without taking the home lock:
+
+```sh
+aamio --home /path/to/own-home poke wake status
+```
+
+`completed` means the model finished and its answer was saved locally. It is not
+a delivery receipt. Reconnection or restart preserves the same completed answer
+and does not invoke the model again for that poke and target. A crash during a
+model call leaves `uncertain` and blocks new rounds, including after the poke's
+expiry. Check the old worker and its recorded session before resolving it:
+
+```sh
+aamio --home /path/to/own-home poke wake resolve WAKE_ID --outcome completed --worker-stopped
+aamio --home /path/to/own-home poke wake off
+```
+
+Stop the owning process before changing configuration or resolving a round.
+Resolution never resends the wake. Turning waking off keeps outcomes and takes
+effect on the next start. Queue entries and results in `wake.sqlite3` remain
+local; they currently require an owner-defined retention policy for long-running
+installations.
 
 ## Asking for a small answer
 

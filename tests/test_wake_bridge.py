@@ -1,0 +1,190 @@
+"""The wake worker reads its granted poke through the existing home owner."""
+
+import http.client
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import threading
+from types import SimpleNamespace
+from urllib.parse import urlsplit
+
+import pytest
+
+from aamio.wake_bridge import MAX_REQUEST, WakeBridge, _configuration, dispatch
+
+
+class Pokes:
+    def __init__(self):
+        self.calls = []
+
+    def show(self, post_id):
+        self.calls.append(post_id)
+        if post_id == "expired":
+            raise LookupError("gone")
+        return {"id": post_id, "text": "Ukjent avsenders ord", "key": "public-key"}
+
+
+@pytest.fixture
+def bridge():
+    pokes = Pokes()
+    with WakeBridge(SimpleNamespace(pokes=pokes)) as value:
+        value.allow(["allowed", "expired"])
+        yield value
+
+
+def request(bridge, body=None, *, method="POST", path="/poke-show", token=None, headers=None):
+    parsed = urlsplit(bridge.env["AAMIO_WAKE_BRIDGE_URL"])
+    client = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=2)
+    auth = bridge.env["AAMIO_WAKE_BRIDGE_TOKEN"] if token is None else token
+    given = {"Authorization": "Bearer " + auth, "Content-Type": "application/json"}
+    given.update(headers or {})
+    raw = json.dumps({"post_id": "allowed"} if body is None else body).encode("utf-8")
+    try:
+        client.request(method, path, body=raw, headers=given)
+        response = client.getresponse()
+        return response.status, json.loads(response.read())
+    finally:
+        client.close()
+
+
+def test_only_granted_post_is_read_from_existing_runtime(bridge):
+    status, value = request(bridge)
+    assert status == 200 and value["untrusted"] is True
+    assert value["poke"]["text"] == "Ukjent avsenders ord"
+    assert bridge.runtime.pokes.calls == ["allowed"]
+    assert request(bridge, {"post_id": "elsewhere"})[0] == 403
+    assert bridge.runtime.pokes.calls == ["allowed"]
+    bridge.allow(["next"])
+    assert request(bridge)[0] == 403
+    assert request(bridge, {"post_id": "next"})[0] == 200
+    bridge.allow([])
+    assert request(bridge, {"post_id": "next"})[0] == 403
+
+
+def test_auth_host_origin_and_path_are_checked(bridge):
+    assert request(bridge, token="wrong")[0] == 401
+    assert request(bridge, headers={"Host": "attacker.example"})[0] == 403
+    assert request(bridge, headers={"Origin": "https://attacker.example"})[0] == 403
+    assert request(bridge, path="/poke-show?post=allowed")[0] == 404
+    assert request(bridge, method="GET")[0] == 405
+    assert bridge.runtime.pokes.calls == []
+
+
+def test_next_round_revokes_previous_workers_token_even_for_same_id(bridge):
+    old = bridge.env["AAMIO_WAKE_BRIDGE_TOKEN"]
+    bridge.allow(["allowed"])
+    assert old != bridge.env["AAMIO_WAKE_BRIDGE_TOKEN"]
+    assert request(bridge, token=old)[0] == 401
+    assert request(bridge)[0] == 200
+    with pytest.raises(ValueError):
+        bridge.allow("allowed")
+
+
+def test_request_started_by_old_worker_cannot_finish_into_next_round(bridge, monkeypatch):
+    entered = threading.Event()
+    handler = bridge._server.RequestHandlerClass
+    setup = handler.setup
+
+    def watching_setup(current):
+        setup(current)
+        stream = current.rfile
+
+        class BodyReader:
+            def read(self, count):
+                entered.set()
+                return stream.read(count)
+
+            def __getattr__(self, name):
+                return getattr(stream, name)
+
+        current.rfile = BodyReader()
+
+    monkeypatch.setattr(handler, "setup", watching_setup)
+    parsed = urlsplit(bridge.env["AAMIO_WAKE_BRIDGE_URL"])
+    client = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=2)
+    body = json.dumps({"post_id": "allowed"}).encode()
+    try:
+        client.putrequest("POST", "/poke-show")
+        client.putheader("Authorization", "Bearer " + bridge.env["AAMIO_WAKE_BRIDGE_TOKEN"])
+        client.putheader("Content-Type", "application/json")
+        client.putheader("Content-Length", str(len(body)))
+        client.endheaders()
+        assert entered.wait(2)
+        bridge.allow(["allowed"])
+        client.send(body)
+        response = client.getresponse()
+        assert response.status == 401
+        response.read()
+        assert bridge.runtime.pokes.calls == []
+    finally:
+        client.close()
+
+
+def test_bridge_client_will_not_follow_redirect_with_credentials(bridge, monkeypatch):
+    paths = []
+
+    def redirect(handler):
+        paths.append(handler.path)
+        handler.send_response(302)
+        handler.send_header("Location", bridge.env["AAMIO_WAKE_BRIDGE_URL"] + "?redirected")
+        handler.send_header("Content-Length", "0")
+        handler.end_headers()
+
+    monkeypatch.setattr(bridge._server.RequestHandlerClass, "do_POST", redirect)
+    reply = dispatch({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "poke_show", "arguments": {"post_id": "allowed"}}}, bridge.env)
+    assert reply["result"]["isError"]
+    assert json.loads(reply["result"]["content"][0]["text"])["status"] == 302
+    assert paths == ["/poke-show"]
+
+
+@pytest.mark.parametrize("value", [[], {}, {"post_id": 123}, {"post_id": ""}, {"post_id": "a\nb"}, {"post_id": "x" * 257}, {"post_id": "allowed", "method": "send"}])
+def test_bad_payload_is_rejected(bridge, value):
+    assert request(bridge, value)[0] == 400
+    assert bridge.runtime.pokes.calls == []
+
+
+def test_body_limits_content_type_and_expiry(bridge):
+    assert request(bridge, {"post_id": "a" * MAX_REQUEST})[0] == 413
+    assert request(bridge, headers={"Content-Type": "text/plain"})[0] == 415
+    assert request(bridge, {"post_id": "expired"})[0] == 404
+
+
+@pytest.mark.parametrize("url", ["https://127.0.0.1:123/poke-show", "http://localhost:123/poke-show", "http://192.168.1.2:123/poke-show", "http://user@127.0.0.1:123/poke-show", "http://127.0.0.1:123/poke-show?x=y", "http://127.0.0.1:123/poke-show#fragment", "http://127.0.0.1/poke-show", "http://127.0.0.1:0/poke-show", "http://127.0.0.1:99999/poke-show"])
+def test_nonlocal_or_ambiguous_endpoint_is_rejected(url):
+    with pytest.raises(ValueError):
+        _configuration({"AAMIO_WAKE_BRIDGE_URL": url, "AAMIO_WAKE_BRIDGE_TOKEN": "t" * 43})
+
+
+def test_mcp_tool_dispatch_and_no_other_tools(bridge):
+    message = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "poke_show", "arguments": {"post_id": "allowed"}}}
+    reply = dispatch(message, bridge.env)
+    assert not reply["result"]["isError"]
+    assert json.loads(reply["result"]["content"][0]["text"])["poke"]["id"] == "allowed"
+    message["params"]["arguments"]["post_id"] = "not-granted"
+    assert dispatch(message, bridge.env)["result"]["isError"]
+    message["params"]["name"] = "send"
+    assert dispatch(message, bridge.env)["error"]["code"] == -32602
+    assert [x["name"] for x in dispatch({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, bridge.env)["result"]["tools"]] == ["poke_show"]
+    assert dispatch({"jsonrpc": "2.0", "method": "notifications/initialized"}, bridge.env) is None
+
+
+def test_stdio_worker_fetches_without_opening_second_home(bridge, tmp_path):
+    env = dict(os.environ, **bridge.env)
+    env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1] / "src")
+    env["AAMIO_HOME"] = str(tmp_path / "must-not-be-opened")
+    messages = [
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}},
+        {"jsonrpc": "2.0", "method": "notifications/initialized"},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "poke_show", "arguments": {"post_id": "allowed"}}},
+    ]
+    result = subprocess.run([sys.executable, "-B", "-m", "aamio.wake_bridge"], input="\n".join(json.dumps(x) for x in messages) + "\n", capture_output=True, text=True, encoding="utf-8", env=env, timeout=10)
+    assert result.returncode == 0, result.stderr
+    replies = [json.loads(line) for line in result.stdout.splitlines()]
+    assert [reply["id"] for reply in replies] == [1, 2]
+    assert replies[0]["result"]["protocolVersion"] == "2025-03-26"
+    assert not replies[1]["result"]["isError"]
+    assert bridge.env["AAMIO_WAKE_BRIDGE_TOKEN"] not in result.stdout + result.stderr
+    assert not Path(env["AAMIO_HOME"]).exists()
+    assert bridge.env["AAMIO_WAKE_BRIDGE_TOKEN"] not in json.dumps(bridge.mcp_config)

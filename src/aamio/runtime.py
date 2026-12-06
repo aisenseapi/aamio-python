@@ -1161,7 +1161,7 @@ class Runtime:
     # Files a runtime writes back. One that is there and cannot be read stops
     # the runtime before anything is saved over it: a save is how a broken
     # file becomes a lost one, with the channels, partners or scope keys in it.
-    KEPT_FILES = ("partners.json", "scopes.json", "state.json", "outbox.json", "effects.json", "pokes.json")
+    KEPT_FILES = ("partners.json", "scopes.json", "state.json", "outbox.json", "effects.json", "pokes.json", "wake.json")
 
     # How long close waits for its threads. A poller sits in a long poll of up
     # to twenty seconds, and close does not wait that out: what comes back
@@ -5543,6 +5543,15 @@ class Runtime:
         if self.__dict__.get("poke_listener") is not None:
             return
         try:
+            from .wake import start_configured
+            if self.pokes.listening():
+                import sqlite3
+                try:
+                    start_configured(self)
+                except (RuntimeError, ValueError, OSError, sqlite3.Error) as error:
+                    # Optional model waking must not take the inbox or the
+                    # plain poke listener down when its local state is broken.
+                    self._note_trouble("wake", "stopped", "automatic waking could not start: %s" % type(error).__name__)
             self.poke_listener = self.pokes.start(self.stop)
         except RuntimeError as error:
             # pokes.json that cannot be read stops the listening and says so,
@@ -5957,6 +5966,9 @@ class Runtime:
 
     def _wait_for_threads(self):
         """A moment for the threads to finish what they hold, and no longer."""
+        wake = self.__dict__.get("_wake_service")
+        if wake is not None:
+            wake.close()
         until = time.time() + self.CLOSE_WAIT
         threads = [channel.poller for channel in list(getattr(self, "channels", {}).values()) if channel.poller is not None]
         if getattr(self, "listener", None) is not None:
@@ -5978,6 +5990,9 @@ class Runtime:
     def release(self):
         """Lets go of the home without saving, for a command that saved what it changed as it went."""
         try:
+            wake = self.__dict__.get("_wake_service")
+            if wake is not None:
+                wake.close()
             self._stop_transports()
         finally:
             self._let_go()

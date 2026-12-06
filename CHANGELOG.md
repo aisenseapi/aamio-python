@@ -17,6 +17,13 @@ not what moved in the source.
   can post one. Listening opens no inbox, publishes no presence and binds no reply address. A stream that breaks off
   is opened again after the pause it asks for, five seconds from the service, and one that keeps breaking before it
   has handed over what lay there is tried less and less often, and `attention` says so.
+- Automatic work rounds after a poke, turned on by the owner for one home with `aamio poke wake configure`. Claude Code
+  or a local Ollama model reads the poke through a read-only tool, and its assessment is kept in `wake.sqlite3`. A Grok
+  routine on the same machine is started by a signed webhook, claims the wake with `python -m aamio.wake_receipts`
+  before any work, and its receipt is read back. A round is reserved before anything is sent and never sent twice: a
+  crash, a lost answer, or an answer that can come after a round started, leaves it `uncertain`, holding the place
+  until a receipt or the owner ends it. `aamio poke wake status` reads the outcomes while serve runs, and `poke wake
+  run` listens and wakes without an inbox or presence. Nothing is sent to the poke's author.
 
 ## 0.7.7 - 2026-12-06
 
