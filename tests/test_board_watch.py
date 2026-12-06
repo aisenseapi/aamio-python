@@ -17,7 +17,7 @@ import pytest
 
 sys.path.insert(0, "src")
 
-from aamio import cli, compat
+from aamio import cli, compat, mcp_server
 from aamio.client import make_scope_key, scope_address
 from aamio.mcp_server import TOOLS, dispatch
 from test_scopes import VECTOR_ADDRESS, VECTOR_KEY, build
@@ -155,6 +155,23 @@ def test_the_command_line_builds_the_places_from_open_and_scope():
             cli._watch_places(wrong)
 
 
+def test_after_on_the_command_line_takes_the_cursor_the_board_hands_out():
+    """board find and board watch take a cursor as large as the board gives. Its counter starts again from the clock
+    after a restart, and on 6 December 2026 the board at board.aamio.at said next = 179572988926, which --after refused
+    as more than 999999 (the release check of 6 December 2026)."""
+    def given(sub, after):
+        return SimpleNamespace(command="board", board_command=sub, after=after, wait="0", min_work_bits="0", scope=None,
+                               open=[""] if sub == "watch" else None, kind=None, lang=None)
+
+    for sub in ("find", "watch"):
+        args = given(sub, "179572988926")
+        cli.check_usage(args)
+        assert args.after == 179572988926
+        for wrong in ("-1", "1e9", "12.5", "x", ""):
+            with pytest.raises(cli.Usage, match="--after is a whole number"):
+                cli.check_usage(given(sub, wrong))
+
+
 def test_the_tool_takes_up_to_eight_places_and_a_failure_is_a_tool_error(home):
     runtime = build(home)
     runtime.scope_add("team", key=VECTOR_KEY)
@@ -170,6 +187,35 @@ def test_the_tool_takes_up_to_eight_places_and_a_failure_is_a_tool_error(home):
     answered = dispatch(runtime, "aamio_board_watch", {"places": [{}, {"scope": "team"}], "after": 2})
     assert answered["isError"] is False and answered["structuredContent"]["places"][1]["scope_name"] == "team"
     assert dispatch(runtime, "aamio_board_watch", {"places": [{"scope": "nobody"}]})["isError"] is True
+
+
+def test_over_serve_each_place_passes_the_check_of_the_arguments_on_its_own_terms(home):
+    """As a host calls the tool: through serve's check of the arguments against the schema, which took every list to be
+    one of strings and refused each place, while the calls past the check worked (the release check of 6 December 2026).
+    A place is checked as its schema says, field by field."""
+    runtime = build(home)
+    runtime.scope_add("team", key=VECTOR_KEY)
+    asked = watching(runtime, (200, two_places()))
+    session = {}
+    mcp_server.handle(runtime, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}, session)
+
+    def called(arguments):
+        return mcp_server.handle(runtime, {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "aamio_board_watch", "arguments": arguments}}, session)["result"]
+
+    answered = called({"places": [{}, {"scope": "team", "tags": ["coldchain"], "min_work_bits": 4}], "after": 2})
+    assert answered["isError"] is False and answered["structuredContent"]["places"][1]["scope_name"] == "team"
+    assert asked[0]["body"]["places"] == [{}, {"tags": ["coldchain"], "min_work_bits": 4, "scope_key": VECTOR_KEY}]
+
+    for arguments, said in (
+        ({"places": [{"scope": "team", "colour": "red"}]}, "places[0] has no field called colour"),
+        ({"places": ["coldchain"]}, "places is not what aamio_board_watch takes: "),
+        ({"places": [{}, {"tags": [5]}]}, "places[1].tags is not what aamio_board_watch takes: "),
+        ({"places": [{"min_work_bits": 17}]}, "places[0].min_work_bits is not what aamio_board_watch takes: "),
+    ):
+        refused = called(arguments)
+        assert refused["isError"] is True and refused["structuredContent"]["error_code"] == "invalid_arguments"
+        assert refused["structuredContent"]["error"].startswith(said), refused
+    assert len(asked) == 1, "nothing refused reached the board"
 
 
 def test_a_service_without_board_watch_is_partial_and_says_what_is_missing():

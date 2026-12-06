@@ -367,13 +367,16 @@ def check_usage(args):
             if args.scope is not None:
                 _as_usage(check_scope_name, args.scope)
         elif sub == "find":
-            args.after = _whole(args.after, "--after", 0, 999999)
+            # No ceiling but the length of the number. The board's counter starts again from the clock after a
+            # restart, and on 6 December 2026 the board at board.aamio.at handed out next = 179572988926, which a
+            # ceiling of 999999 refused, so --after could not take the cursor the board itself gave.
+            args.after = _whole(args.after, "--after", 0)
             args.wait = _whole(args.wait, "--wait", 0, 25)
             args.min_work_bits = _whole(args.min_work_bits, "--min-work-bits", 0, 16)
             if args.scope is not None:
                 _as_usage(check_scope_name, args.scope)
         elif sub == "watch":
-            args.after = _whole(args.after, "--after", 0, 999999)
+            args.after = _whole(args.after, "--after", 0)
             args.wait = _whole(args.wait, "--wait", 0, 25)
             args.min_work_bits = _whole(args.min_work_bits, "--min-work-bits", 0, 16)
             args.places = _watch_places(args)

@@ -651,11 +651,22 @@ def _wrong_value(tool, path, want, value):
     elif kind == "object":
         fits = isinstance(value, dict)
     elif kind == "array":
-        fits = isinstance(value, list) and all(isinstance(item, str) for item in value) and len(value) <= want.get("maxItems", float("inf"))
+        # A list of objects, as the places of a watch, is a list of objects, each
+        # checked as its schema says. Every list was taken to be one of strings,
+        # so aamio_board_watch refused every place it was given over MCP, while
+        # the tests that called the runtime past this check passed (the release
+        # check of 6 December 2026).
+        objects = isinstance(want.get("items"), dict) and want["items"].get("type") == "object"
+        fits = isinstance(value, list) and all(isinstance(item, dict if objects else str) for item in value) and len(value) <= want.get("maxItems", float("inf"))
     else:
         fits = False
     if not fits:
         return path, "%s is not what %s takes: %s" % (path, tool["name"], json.dumps(want, ensure_ascii=False, separators=(",", ":")))
+    if kind == "array" and isinstance(want.get("items"), dict) and want["items"].get("type") == "object":
+        for at, item in enumerate(value):
+            wrong = _wrong_value(tool, "%s[%d]" % (path, at), want["items"], item)
+            if wrong is not None:
+                return wrong
     if kind == "object" and isinstance(want.get("properties"), dict):
         for key, inner in value.items():
             if key not in want["properties"]:

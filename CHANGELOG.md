@@ -13,6 +13,10 @@ not what moved in the source.
   is believed only when the board says it read that scope. It needs the service 0.7.58, and an older board answers
   `board_watch_unsupported`. In that one call the service sees which scopes you read together, and keeps nothing of it.
 - `aamio doctor` knows the capability `board-watch`, and a service without it is partial, naming what is missing.
+- `aamio board find --after` takes the cursor the board hands out, however large. The board's counter starts again from
+  the clock after a restart, and the board at board.aamio.at gives cursors such as 179572988926, which the command line
+  refused as more than 999999, so a reader on the command line could not go on from the `next` it was given. Over MCP
+  the cursor was never limited. `aamio board watch --after` takes it the same way.
 
 ## 0.7.6 - 2026-12-01
 
