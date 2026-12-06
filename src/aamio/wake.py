@@ -196,7 +196,8 @@ class WakeQueue:
         """The webhook answered 2xx: handed over, not done, and not yet claimed by a routine."""
         now = time.time()
         with self.lock, self._db() as db:
-            db.execute("UPDATE rounds SET dispatch_phase='submitted',submitted_at=?,updated=? "
+            # The transport answered: a connection that failed at an earlier try is no longer what holds.
+            db.execute("UPDATE rounds SET dispatch_phase='submitted',submitted_at=?,error=NULL,updated=? "
                        "WHERE wake_id=? AND state='dispatching' AND dispatch_phase='reserved'", (now, now, request.wake_id))
 
     def not_started(self, request, code, retry):
@@ -251,7 +252,8 @@ class WakeQueue:
             if state == "accepted":
                 if current["state"] == "dispatching" and current["dispatch_phase"] == "accepted" and current["provider_request_id"] == provider:
                     return False
-                db.execute("UPDATE rounds SET state='dispatching',dispatch_phase='accepted',provider_request_id=?,updated=? "
+                # The routine has the wake: an unknown outcome of the hand-over, and its provisional code, are settled.
+                db.execute("UPDATE rounds SET state='dispatching',dispatch_phase='accepted',provider_request_id=?,result=NULL,error=NULL,updated=? "
                            "WHERE wake_id=? AND state IN ('dispatching','uncertain')", (provider, now, row["wake_id"]))
                 return True
             if state == "uncertain":
@@ -267,7 +269,10 @@ class WakeQueue:
                 if encoded is not None and len(encoded.encode("utf-8")) > MAX_RESULT:
                     encoded = json.dumps({"code": "result_too_large"})
                 error = "resolved by the owner of the receipts" if receipt.get("owner_resolution") else None
-                db.execute("UPDATE rounds SET state=?,result=?,provider_request_id=?,error=COALESCE(?,error),updated=? "
+                # The phase says a hand-over in progress, and error what holds now: an ended round has neither. It
+                # kept answer_lost and accepted after the receipt had completed it, as if it were still failing (the
+                # host test of 6 December 2026). A failed receipt says its own why, in its result.
+                db.execute("UPDATE rounds SET state=?,dispatch_phase=NULL,result=?,provider_request_id=?,error=?,updated=? "
                            "WHERE wake_id=? AND state IN ('dispatching','uncertain')", (state, encoded, provider, error, now, row["wake_id"]))
                 return True
             return False
@@ -290,7 +295,7 @@ class WakeQueue:
         if state not in ("completed", "failed"):
             raise ValueError("resolve only as completed or failed after checking the worker")
         with self.lock, self._db() as db:
-            changed = db.execute("UPDATE rounds SET state=?,error='resolved by owner; old worker checked',updated=? WHERE wake_id=? "
+            changed = db.execute("UPDATE rounds SET state=?,dispatch_phase=NULL,error='resolved by owner; old worker checked',updated=? WHERE wake_id=? "
                                  "AND (state='uncertain' OR (state='dispatching' AND dispatch_kind='webhook'))",
                                  (state, time.time(), wake_id)).rowcount
             if changed != 1:

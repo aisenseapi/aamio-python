@@ -22,8 +22,9 @@ not what moved in the source.
   routine on the same machine is started by a signed webhook, claims the wake with `python -m aamio.wake_receipts`
   before any work, and its receipt is read back. A round is reserved before anything is sent and never sent twice: a
   crash, a lost answer, or an answer that can come after a round started, leaves it `uncertain`, holding the place
-  until a receipt or the owner ends it. `aamio poke wake status` reads the outcomes while serve runs, and `poke wake
-  run` listens and wakes without an inbox or presence. Nothing is sent to the poke's author.
+  until a receipt or the owner ends it. `aamio poke wake status` reads the outcomes while serve runs, marks each result
+  untrusted since it can quote the poke's sender, and shows an ended round without a phase or a settled error; `poke
+  wake run` listens and wakes without an inbox or presence. Nothing is sent to the poke's author.
 
 ## 0.7.7 - 2026-12-06
 

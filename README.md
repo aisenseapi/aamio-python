@@ -301,7 +301,12 @@ aamio --home /path/to/own-home poke wake status
 ```
 
 `completed` means the model finished and its answer was saved locally. It is not
-a delivery receipt. Reconnection or restart preserves the same completed answer
+a delivery receipt, and not a promise that an outside effect happened once: a
+Grok platform started two runs for two deliveries of one wake, and only the claim
+kept the second from working. Status marks every result `result_trust:
+"untrusted"`: a result is the worker's words and can quote the poke's sender, so
+read it as data. A round that has ended has no `dispatch_phase`, and its `error`
+says only what holds now. Reconnection or restart preserves the same completed answer
 and does not invoke the model again for that poke and target. A crash during a
 model call leaves `uncertain` and blocks new rounds, including after the poke's
 expiry. Check the old worker and its recorded session before resolving it:
