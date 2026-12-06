@@ -14,7 +14,9 @@ not what moved in the source.
   the new tool `aamio_pokes` show the live ones, `aamio poke show` one in full, `aamio poke watch` listens in the
   foreground, and `aamio poke listen off` keeps serve from listening. A poke from a key that is not in your address
   book shows only its hash prefix and post id until its words are asked for, since anyone who knows a public prefix
-  can post one. Listening opens no inbox, publishes no presence and binds no reply address.
+  can post one. Listening opens no inbox, publishes no presence and binds no reply address. A stream that breaks off
+  is opened again after the pause it asks for, five seconds from the service, and one that keeps breaking before it
+  has handed over what lay there is tried less and less often, and `attention` says so.
 
 ## 0.7.7 - 2026-12-06
 

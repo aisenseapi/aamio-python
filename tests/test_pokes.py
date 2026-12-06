@@ -8,6 +8,7 @@ publishes no presence. A stream is a list of lines, as the service writes them.
 import json
 import os
 import shutil
+import socket
 import sys
 import tempfile
 import threading
@@ -68,6 +69,19 @@ class Stream:
 
     def close(self):
         self.closed = True
+
+
+class Broken(Stream):
+    """An open answer that ends in an error rather than at the end of the connection: silence, or a network that cut it."""
+
+    def __init__(self, lines, error):
+        super().__init__(lines)
+        self.error = error
+
+    def readline(self):
+        if self.lines:
+            return self.lines.pop(0)
+        raise self.error
 
 
 class Board:
@@ -315,6 +329,75 @@ def test_a_stream_that_breaks_off_at_once_backs_off(home):
     runtime = build(home)
     asked, waits = listening(runtime, [(200, [], {}), (200, [], {}), (0, {"error": "no response"}, {})])
     assert waits[:2] == [2, 5]
+
+
+def said_then_broke(retry=None):
+    """A stream that says ready and caught_up and then breaks off, with the retry field the service sends first."""
+    lines = [] if retry is None else ["retry: %s\n" % retry, "\n"]
+    return lines + sse(("ready", {"stream": 1, "next": 0, "keepalive": 20, "max_seconds": 100}, None), ("caught_up", {"next": 0, "live": [0]}, 0))
+
+
+def test_a_stream_that_breaks_off_after_it_said_something_waits_as_it_asked(home):
+    # Four such streams were opened again at once, one after the other, though each asked for five seconds (the
+    # review of 6 December 2026).
+    runtime = build(home)
+    asked, waits = listening(runtime, [(200, said_then_broke(5000), {})] * 4)
+    assert [one[0] for one in asked][:4] == ["stream"] * 4
+    assert waits[:4] == [5.0, 5.0, 5.0, 5.0]
+
+
+def test_the_pause_after_a_break_is_five_seconds_unsaid_and_never_under_a_second_or_over_a_minute(home):
+    runtime = build(home)
+    asked, waits = listening(runtime, [(200, said_then_broke(), {}), (200, said_then_broke(0), {}), (200, said_then_broke(3600000), {})])
+    assert waits[:3] == [5.0, 1.0, 60]
+
+
+def test_a_stream_gone_silent_or_cut_by_the_network_after_it_said_something_waits_too(home):
+    runtime = build(home)
+    asked, waits = listening(runtime, [(200, Broken(said_then_broke(2000), socket.timeout("timed out")), {}),
+                                       (200, Broken(said_then_broke(3000), ConnectionResetError("reset by peer")), {})])
+    assert [one[0] for one in asked][:2] == ["stream", "stream"] and waits[:2] == [2.0, 3.0]
+
+
+def test_a_listener_asked_to_stop_while_it_waits_after_a_break_opens_nothing_more(home):
+    runtime = build(home)
+    stop = threading.Event()
+    runtime.client = Board([(200, said_then_broke(5000), {})] * 3)
+    paused = []
+    stop.wait = lambda seconds=None: paused.append(seconds) or stop.set() or True
+    runtime.pokes.run(stop)
+    assert len(runtime.client.asked) == 1 and paused == [5.0]
+    assert runtime.attention_taken() == [] and runtime.logged == []
+
+
+def said_ready_then_broke(retry=5000):
+    return ["retry: %s\n" % retry, "\n"] + sse(("ready", {"stream": 1, "next": 0, "keepalive": 20, "max_seconds": 100}, None))
+
+
+def test_a_stream_that_says_ready_and_breaks_off_before_it_hands_over_backs_off_and_says_so(home):
+    # Through a proxy that lets the first bytes through and holds the rest, a stream says ready and nothing more. Taken
+    # for a stream that worked, it was opened again for ever, and nothing was said.
+    runtime = build(home)
+    asked, waits = listening(runtime, [(200, Broken(said_ready_then_broke(), socket.timeout("timed out")), {}),
+                                       (200, Broken(said_ready_then_broke(), socket.timeout("timed out")), {}),
+                                       (200, said_ready_then_broke(), {})])
+    assert waits[:3] == [5, 5, 15], "the pause it asked for at least, and longer as it goes on"
+    assert any("before it handed over what lay there" in note["what"] for note in runtime.attention_taken())
+
+
+def test_a_stream_that_hands_over_posts_and_breaks_off_before_caught_up_keeps_them_and_backs_off(home):
+    runtime = build(home)
+    told = []
+    asked, waits = listening(runtime, [(200, ["retry: 5000\n", "\n"] + sse(("post", {"places": [0], "post": post("p1", seq=3)}, 3)), {}),
+                                       (200, said_then_broke(5000), {})], on_poke=told.append)
+    assert [one["id"] for one in told] == ["p1"] and asked[1][1]["after"] == 3, "what came is kept, and the next goes on from it"
+    assert waits[:2] == [5, 5.0]
+
+
+def test_a_bye_that_asks_for_a_long_pause_waits_a_minute_at_most(home):
+    runtime = build(home)
+    asked, waits = listening(runtime, [(200, sse(("bye", {"reason": "restart", "retry": 3600000, "next": 4}, None)), {})])
+    assert waits[0] == 60
 
 
 def test_a_board_that_cannot_hold_a_wait_is_not_asked_in_a_ring(home):

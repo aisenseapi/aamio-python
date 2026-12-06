@@ -7,9 +7,10 @@ compared here exactly, and poke.<prefix>.x is not a poke for <prefix>.
 
 serve listens for them from the start, with one stream of the board for all the places at once (POST /watch asked for
 as text/event-stream, from the service 0.7.60). A stream ends itself within two minutes with bye, and the next one goes
-on from where it got to. A board that does not stream, or says a stream cannot be held there, is read with a wait
-instead. What came is kept in pokes.json with the cursor, before the cursor moves past it, so a poke that came while
-this process was away is found when it starts, and none is lost between two streams.
+on from where it got to. A stream that breaks off is opened again after the pause it asked for, 5 s from the
+service. A board that does not stream, or says a stream cannot be held there, is read with a wait instead. What came
+is kept in pokes.json with the cursor, before the cursor moves past it, so a poke that came while this process was away
+is found when it starts, and none is lost between two streams.
 
 Listening is not being reachable. It opens no inbox, publishes no presence and binds no reply address: answering a poke
 is a choice of its own, with board answer. A poke from a key that is not in the address book is told as that and no
@@ -33,6 +34,12 @@ SILENT = 45
 WAIT = 25
 # The pauses before trying again after a failure, the last one over and over.
 BACKOFF = (2, 5, 15, 30, 60)
+# The pause before a stream that broke off after it said something is opened again: what it asked for in its retry
+# field, which the service sends before its first event, and 5 s, what the service asks, when it did not say. Never
+# under a second, so a stream that breaks as soon as it has said ready is not opened again in a ring, and no pause a
+# stream asks for is longer than the longest after a failure.
+RETRY_MS = 5000
+SHORTEST = 1.0
 MAX_PLACES = 8
 
 
@@ -42,6 +49,11 @@ def poke_tag(hash_prefix):
 
 def _digits(value):
     return bool(value) and all("0" <= char <= "9" for char in value)
+
+
+def _pause(ms, shortest=0.0):
+    """A pause a stream asked for, in milliseconds, as the seconds waited: at least shortest, at most a minute."""
+    return min(BACKOFF[-1], max(shortest, ms / 1000.0))
 
 
 class Events:
@@ -345,21 +357,25 @@ class Pokes:
             self._take_page(got, where, cursor, on_poke)
             return ("json",)
         events = Events()
-        heard = False
+        # Whether the stream handed over what lay there, which caught_up says. One that broke off before that did not
+        # work, whatever it said first: a stream that said ready and nothing more, as through a proxy that lets the
+        # first bytes through and holds the rest, was taken for one that worked and opened again for ever, with
+        # nothing said.
+        whole = False
         try:
             while not stop.is_set():
+                # A stream that ends without bye says whether it handed over what lay there, and the pause it asked for.
                 try:
                     line = got.readline()
                 except (socket.timeout, TimeoutError):
-                    return ("silent", heard)
+                    return ("silent", whole, events.retry)
                 except OSError:
-                    return ("ended", heard)
+                    return ("ended", whole, events.retry)
                 if not line:
-                    return ("ended", heard)
+                    return ("ended", whole, events.retry)
                 event = events.feed(line.decode("utf-8", "replace").rstrip("\r\n"))
                 if event is None:
                     continue
-                heard = True
                 name, data, last_id = event
                 try:
                     body = json.loads(data)
@@ -374,6 +390,7 @@ class Pokes:
                 elif name == "caught_up" and type(body.get("next")) is int and body["next"] >= 0:
                     cursor = body["next"]
                     self._cursor(cursor)
+                    whole = True
                 elif name == "reset":
                     # The cursor was past every number the board has given out, and what follows is read from 0.
                     cursor = 0
@@ -425,7 +442,7 @@ class Pokes:
                         # ends at once. Waiting is what works there.
                         mode = "wait"
                     if end[2]:
-                        stop.wait(end[2] / 1000.0)
+                        stop.wait(_pause(end[2]))
                     elif end[3] < 2 and end[1] != "limit":
                         # A stream that said bye as soon as it opened is not opened again at once, so a worker that
                         # keeps ending its streams is not asked in a ring.
@@ -453,8 +470,12 @@ class Pokes:
                         continue
                     kind, end = "failed", ("failed", "the board answered %s" % status if status else "the board did not answer")
                 if kind in ("ended", "silent") and end[1]:
-                    # It worked for a while and then broke off: open it again at once.
+                    # It handed over what lay there and then broke off: open it again after the pause it asked for, as
+                    # a browser does. It was opened again at once, and a stream that broke off each time it had said
+                    # caught_up was opened in a ring, four times in a row with no pause though each asked for five
+                    # seconds (the review of 6 December 2026).
                     tries = 0
+                    stop.wait(_pause(RETRY_MS if end[2] is None else end[2], SHORTEST))
                     continue
                 if stop.is_set():
                     # Asked to stop while it was on the network: nothing more is said, since the process may be
@@ -462,8 +483,10 @@ class Pokes:
                     return
                 tries += 1
                 if tries == 3:
-                    self.rt._note_trouble("pokes", "stopped", "listening for pokes keeps failing and tries again: %s" % (end[1] if kind == "failed" else "the stream broke off before it said anything"))
-                stop.wait(BACKOFF[min(tries, len(BACKOFF)) - 1])
+                    self.rt._note_trouble("pokes", "stopped", "listening for pokes keeps failing and tries again: %s" % (end[1] if kind == "failed" else "the stream broke off before it handed over what lay there"))
+                # Never less than the pause a stream asked for before it broke off.
+                asked_ms = end[2] if kind in ("ended", "silent") and end[2] is not None else 0
+                stop.wait(max(BACKOFF[min(tries, len(BACKOFF)) - 1], _pause(asked_ms)))
         finally:
             self.running = False
 
