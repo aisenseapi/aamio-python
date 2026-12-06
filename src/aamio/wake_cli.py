@@ -1,5 +1,6 @@
 """Local owner controls for automatic poke work rounds."""
 
+import json
 import os
 import shutil
 import threading
@@ -112,7 +113,9 @@ def run(args, runtime, out):
         if service is None:
             raise ValueError("configure a wake target first")
         stop = threading.Event()
-        out({"listening": True, "target": service.target, "presence": False})
+        # One line, out at once: a supervisor or a pipe reading it waited for the process to end, since out() indents
+        # its JSON over several lines and leaves it in the buffer while the listener runs.
+        print(json.dumps({"listening": True, "target": service.target, "presence": False}), flush=True)
         try:
             runtime.pokes.run(stop)
         except KeyboardInterrupt:
