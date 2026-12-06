@@ -423,7 +423,7 @@ def test_the_tool_and_the_readme_say_the_same():
                  "**One runtime per home.**", "**If a send is refused with 403**", "asks every open channel at once before it waits",
                  "tests/test_first_exchange.py", "tests/test_partner_add_asks_the_user.py"):
         assert said in readme, said
-    for gone in ("twenty-two tools", "twenty-three tools", "twenty-four tools", "spends the wait on the first channel it holds", "Over MCP this cannot be done yet", "There is no tool for it"):
+    for gone in ("twenty-two tools", "twenty-three tools", "twenty-four tools", "twenty-five tools", "spends the wait on the first channel it holds", "Over MCP this cannot be done yet", "There is no tool for it"):
         assert gone not in readme, gone
 
 
@@ -432,7 +432,7 @@ def test_the_readme_counts_what_pip_installs():
     the last release is named apart, and the next version stops here until the words follow."""
     readme = open(os.path.join(os.path.dirname(HERE), "README.md"), encoding="utf-8").read()
 
-    assert "twenty-five tools" in readme, "the core, whatever is installed beside it"
+    assert "twenty-six tools" in readme, "the core, whatever is installed beside it"
     if mcp_server.__version__ == "0.6.24":
         assert "In the source and not yet in a package: `aamio_addon_domain_check`" in readme
     elif mcp_server.__version__ == "0.7.4":

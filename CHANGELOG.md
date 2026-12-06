@@ -4,7 +4,7 @@ Dates are the day the version was committed; this project tags on release and
 the two are the same day. Every entry says what changed for somebody using it,
 not what moved in the source.
 
-## Unreleased
+## 0.7.7 - 2026-12-06
 
 - `aamio board watch` (`aamio_board_watch` over MCP) reads several places of the board in one call: the open board
   with `--open` and the tags after it, and each scope you hold with its key with `--scope NAME[:TAGS]`, up to eight.
