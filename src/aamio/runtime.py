@@ -7,6 +7,8 @@ State lives under AAMIO_HOME (default ~/.aamio):
     scopes.json      [{"name": ..., "key": ..., "address": ...}], mode 600. Scope keys stay here.
                      A scope made here also has "made_here": true, and only its card is signed.
     state.json       open channels (read keys, mode 600), learned peers, tags.
+    pokes.json       the pokes for this key while they live, the board's cursor, the doors and
+                     whether serve listens, mode 600. No scope key; see pokes.py.
     archive/*.jsonl  decrypted messages and receipts, per channel. The party's own record.
 
 The inbox is a thread with the maximum lifetime. Before it expires the runtime
@@ -29,6 +31,7 @@ from .client import AamioClient, DEFAULT_HOST, is_scope_address, is_scope_key, m
 from .gate import GateStop, board_advised_bits, describe as describe_seconds, plan as gate_plan, solve as gate_solve, solve_board
 from .errors import CodedLookupError, CodedRuntimeError, CodedValueError, SecretInReadable
 from .carry import CarryRefused
+from .pokes import Pokes
 from .crypto import Keys, board_delete_signing_input, board_signing_input, check_message, is_envelope, is_key, key_hash, presence_signing_input, sha256hex, thread_signing_input, unb64url
 
 # What asking the transports for what they hold can raise: bindings that cannot be read, or a carrier state that cannot
@@ -1158,7 +1161,7 @@ class Runtime:
     # Files a runtime writes back. One that is there and cannot be read stops
     # the runtime before anything is saved over it: a save is how a broken
     # file becomes a lost one, with the channels, partners or scope keys in it.
-    KEPT_FILES = ("partners.json", "scopes.json", "state.json", "outbox.json", "effects.json")
+    KEPT_FILES = ("partners.json", "scopes.json", "state.json", "outbox.json", "effects.json", "pokes.json")
 
     # How long close waits for its threads. A poller sits in a long poll of up
     # to twenty seconds, and close does not wait that out: what comes back
@@ -5521,6 +5524,84 @@ class Runtime:
             self._start_transports()
         return self
 
+    # ------------------------------------------------------------ pokes --
+    #
+    # Needs on the board that ask this key to get in touch: pokes.py has what
+    # counts as one, the stream that listens and what is kept. serve listens
+    # from its start unless it was turned off, and start() does not: a program
+    # that embeds the runtime, as aamio-ollama with its own reading of pokes,
+    # gets no second listener it did not ask for.
+
+    @property
+    def pokes(self):
+        found = self.__dict__.get("_pokes")
+        if found is None:
+            found = self.__dict__["_pokes"] = Pokes(self)
+        return found
+
+    def _start_pokes(self):
+        if self.__dict__.get("poke_listener") is not None:
+            return
+        try:
+            self.poke_listener = self.pokes.start(self.stop)
+        except RuntimeError as error:
+            # pokes.json that cannot be read stops the listening and says so,
+            # and nothing else: the inbox and the channels go on.
+            self._note_trouble("pokes", "stopped", "pokes are not listened for: %s" % error)
+
+    def _pokes_fresh(self):
+        """Without a listener in this process, the board is read once, so what is told is current."""
+        if self.pokes.running:
+            return None
+        status, data = self.pokes.read_once(0)
+        if status == 404:
+            return "the board has no watch, which came with the service 0.7.58, so this is what was kept"
+        if status != 200:
+            return "the board could not be read just now (%s), so this is what was kept" % status
+        return None
+
+    def poke_list(self):
+        """The live pokes for this key, and where they are listened for."""
+        note = self._pokes_fresh()
+        with self.lock:
+            state = self.pokes._state()
+            bodies, where, left_out, signature = self.pokes.places(state)
+        found = self.pokes.live()
+        answer = {"pokes": found, "count": len(found), "listening": state["listen"], "places": [one["place"] for one in where], "doors": state["doors"]}
+        if left_out:
+            answer["left_out"] = left_out
+            answer["left_out_note"] = "a stream takes at most %d places, so these scopes are not listened to for pokes" % len(where)
+        if note:
+            answer["note"] = note
+        return answer
+
+    def poke_show(self, post_id):
+        """One poke in full, its words included, also from a key that is not in the address book."""
+        return self.pokes.show(post_id)
+
+    def poke_door(self, name, on=True):
+        """Mark a scope as a door: every need in it is a poke, with the poke tag or without."""
+        return self.pokes.set_door(name, on)
+
+    def poke_listen(self, on):
+        return self.pokes.set_listen(on)
+
+    def pokes_taken(self):
+        """The pokes the listener kept and nobody was told of yet, each once, for a read to carry.
+
+        A read asks the board nothing for them: in serve the listener keeps them as they come, and a read on the
+        command line, with no listener, carries what aamio poke list or an earlier serve kept. A fault is said, and
+        never breaks the read.
+        """
+        if getattr(self, "home", None) is None:
+            # A runtime with no home, as one a test builds by hand, keeps no pokes.
+            return []
+        try:
+            return self.pokes.taken()
+        except Exception as error:
+            self._note_trouble("pokes", "stopped", "the pokes could not be read: %s: %s" % (error.__class__.__name__, error))
+            return []
+
     def read(self, wait=0, limit=50, max_bytes=None):
         """Messages the listener has received and nobody has read yet.
 
@@ -5880,6 +5961,11 @@ class Runtime:
         threads = [channel.poller for channel in list(getattr(self, "channels", {}).values()) if channel.poller is not None]
         if getattr(self, "listener", None) is not None:
             threads.append(self.listener)
+        # The poke listener as well: left out, it could still be on the network
+        # when the process ends, and a daemon thread that comes back from there
+        # at shutdown can take the interpreter down with it.
+        if self.__dict__.get("poke_listener") is not None:
+            threads.append(self.poke_listener)
         for thread in threads:
             if thread is not threading.current_thread():
                 thread.join(max(0.0, until - time.time()))

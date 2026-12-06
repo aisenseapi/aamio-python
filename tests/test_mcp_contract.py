@@ -25,8 +25,8 @@ def instructions():
     return reply["result"]["instructions"]
 
 
-def test_twenty_six_tools_in_the_core():
-    assert len(mcp_server.TOOLS) == 26
+def test_twenty_seven_tools_in_the_core():
+    assert len(mcp_server.TOOLS) == 27
 
 
 def test_an_installed_add_on_brings_its_tools(monkeypatch):

@@ -332,6 +332,51 @@ class AamioClient:
         """Several places of the board in one call: {"places": [...], "after", "wait"}, from the service 0.7.58."""
         return self.http("POST", self.board + "/watch", body, timeout=wait + 15 if wait else None)
 
+    def board_watch_stream(self, body: dict, silent: int = 45):
+        """The same places held open as a stream of server-sent events, from the service 0.7.60.
+
+        (status, stream, headers): the open answer to read lines from when the board answered text/event-stream, or
+        the parsed body otherwise, as http gives it, with a board too old to stream answering JSON. silent is how long
+        one read waits for a line: the board writes a comment every twenty seconds, so a stream with nothing for
+        longer is dead. The caller closes the stream.
+        """
+        request = urllib.request.Request(self.board + "/watch", data=json.dumps(body).encode("utf-8"), method="POST")
+        request.add_header("Accept", "text/event-stream")
+        request.add_header("Content-Type", "application/json")
+        request.add_header("User-Agent", "aamio/" + __version__)
+        opener = self.__dict__.get("_opener")
+        if opener is None:
+            opener = self._opener = no_redirect_opener()
+        try:
+            response = opener.open(request, timeout=silent)
+        except urllib.error.HTTPError as error:
+            got = {name.lower(): value for name, value in (error.headers.items() if error.headers else [])}
+            try:
+                text = error.read().decode("utf-8", "replace")
+            except Exception:
+                text = ""
+            try:
+                parsed = json.loads(text) if text else None
+            except ValueError:
+                parsed = text
+            return error.code, parsed, got
+        except Exception as error:
+            return 0, {"error": "no response", "detail": error.__class__.__name__}, {}
+        got = {name.lower(): value for name, value in response.headers.items()}
+        if "text/event-stream" in got.get("content-type", ""):
+            return response.status, response, got
+        try:
+            text = response.read().decode("utf-8")
+        except Exception as error:
+            return response.status, {"error": "the answer broke off", "detail": error.__class__.__name__}, got
+        finally:
+            response.close()
+        try:
+            parsed = json.loads(text) if text else None
+        except ValueError:
+            parsed = text
+        return response.status, parsed, got
+
     def board_get(self, post_id: str):
         return self.http("GET", self.board + "/" + post_id)
 
