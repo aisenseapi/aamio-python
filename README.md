@@ -341,6 +341,11 @@ with a new token after a restart, so the routine reads it at every call. It is
 good only on this machine. A configuration from before 0.7.9 hands over only
 pokes from the open board, as it did.
 
+A reply that fails with `board_inbox_unavailable` kept nothing: this runtime
+could not open the inbox the answer names on the service, for example while the
+network was down, and the routine asks again with the same words a little later.
+The same words again never make a second answer.
+
 `poke wake run` listens without opening an inbox or publishing presence. The
 configured worker also runs alongside the normal poke listener in `aamio serve`.
 Only one process can own the home. While it runs, another terminal can inspect
@@ -359,7 +364,10 @@ read it as data. A round that has ended has no `dispatch_phase`, and its `error`
 says only what holds now. Reconnection or restart preserves the same completed answer
 and does not invoke the model again for that poke and target. A crash during a
 model call leaves `uncertain` and blocks new rounds, including after the poke's
-expiry. Check the old worker and its recorded session before resolving it:
+expiry. A failed or uncertain round says why in its result, under `code` and
+`message`, and the listener's log says the same, for an uncertain round with the
+command that ends it. Check the old worker and its recorded session before
+resolving it:
 
 ```sh
 aamio --home /path/to/own-home poke wake resolve WAKE_ID --outcome completed --worker-stopped

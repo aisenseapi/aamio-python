@@ -254,3 +254,24 @@ def test_invalid_context_never_contacts_model(fake):
 def test_operator_configuration_is_checked(kwargs):
     with pytest.raises(ValueError):
         OllamaAdapter("test:local", **kwargs)
+
+
+def test_a_turn_that_runs_out_of_room_says_the_limit_and_what_to_change(fake):
+    # A model that thinks wrote its reasoning into its answer and used all 1024 tokens before its first tool call, and its
+    # owner saw only a class name (a field test of 7 December 2026).
+    fake.show["capabilities"] = ["completion", "tools", "thinking"]
+    fake.responses = [answer(done_reason="length")]
+    with pytest.raises(OllamaWakeError) as error:
+        adapter(fake, num_predict=1024).perform(request())
+    said = str(error.value)
+    assert error.value.code == "incomplete" and error.value.uncertain is True
+    assert "1024 tokens" in said and "--think" in said and "4096" in said and "every other option" in said
+    fake.responses = [answer(done_reason="length")]
+    with pytest.raises(OllamaWakeError) as error:
+        adapter(fake, num_predict=4096, think=True).perform(request())
+    said = str(error.value)
+    assert "4096 tokens" in said and "--think" not in said and "--num-predict" in said
+    fake.responses = [answer(done=False)]
+    with pytest.raises(OllamaWakeError) as error:
+        adapter(fake).perform(request())
+    assert error.value.code == "incomplete" and str(error.value) == "Ollama did not finish the model turn"

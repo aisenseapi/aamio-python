@@ -490,10 +490,18 @@ class WakeService:
             # transport says nothing about whether work was performed.
             state = "uncertain" if dispatched and getattr(error, "uncertain", True) else "failed"
             detail = {"code": getattr(error, "code", type(error).__name__)}
+            # Why, in the adapter's and this runtime's own words: an owner who saw only a class name could not tell a
+            # model that ran out of room from one that never answered (a field test of 7 December 2026).
+            said = str(error).strip()
+            if said:
+                detail["message"] = said[:400]
             if getattr(error, "session_id", None):
                 detail["session_id"] = error.session_id
             self.queue.finish(request.wake_id, state, result=detail, error=type(error).__name__)
-            self.rt.log("wake %s: %s (%s)" % (request.wake_id, state, type(error).__name__))
+            self.rt.log("wake %s: %s (%s)%s" % (request.wake_id, state, detail["code"], ": " + detail["message"] if "message" in detail else ""))
+            if state == "uncertain":
+                self.rt.log("wake %s holds back new rounds until you end it, after checking that its worker has stopped: "
+                            "aamio poke wake resolve %s --outcome failed --worker-stopped" % (request.wake_id, request.wake_id))
         finally:
             # The round has ended: an answer it began and has not yet sent sends nothing now.
             if grant is not None:

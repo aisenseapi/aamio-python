@@ -51,7 +51,7 @@ REPLY_TOOL = {
 PATHS = {"/poke-show": "poke_show", "/poke-reply": "poke_reply"}
 # What a refusal from the owner's answer is said with over the bridge.
 REPLY_STATUS = {"invalid_answer": 400, "contact_conflict": 409, "contact_not_available": 409, "too_large": 413,
-                "poke_not_found": 404, "contact_not_allowed": 403}
+                "poke_not_found": 404, "contact_not_allowed": 403, "board_inbox_unavailable": 503}
 
 
 def _post_id(value):
@@ -234,9 +234,15 @@ class WakeBridge:
                                                                          authority=ContactAuthority.worker(grant.wake_id, grant.check))
                     except Exception as error:
                         code = code_of(error)
-                        status = REPLY_STATUS.get(code, 503)
-                        return self.answer(status, {"error": code if status != 503 else "runtime_unavailable", "message": str(error)[:400],
-                                                    "note": "Asked again with the same words, the owner returns the first reply this poke has, if it has one."})
+                        said = {"error": code if code in REPLY_STATUS else "runtime_unavailable", "message": str(error)[:400],
+                                "note": "Asked again with the same words, the owner returns the first reply this poke has, if it has one."}
+                        if code == "board_inbox_unavailable":
+                            # Said as what it is: a routine told only runtime_unavailable read it as the owner being
+                            # down, and ended a round it could have finished a minute later (a field test of 7 December
+                            # 2026, while the network on the host's side was down).
+                            said["note"] = ("Nothing was kept for this poke: the owner's runtime could not open the inbox the answer "
+                                            "names on the service. Ask again with the same words in a little while.")
+                        return self.answer(REPLY_STATUS.get(code, 503), said)
                     return self.answer(200, {"contact": contact})
 
                 def wrong_method(self):

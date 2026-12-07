@@ -180,6 +180,16 @@ class OllamaAdapter:
                 timer.cancel()
             connection.close()
 
+    def _out_of_room(self, info):
+        """Why a turn that stopped at its output limit stopped, and what the owner changes, said where it happens: a
+        model that thinks wrote its reasoning into its answer and ran out before its first tool call, and the owner saw
+        only a class name (a field test of 7 December 2026)."""
+        said = "the model used its whole output limit of %d tokens before it finished" % self.num_predict
+        if "thinking" in (info.get("capabilities") or []) and not self.think:
+            return (said + "; it is a model that thinks, and without --think its thinking goes into its answer. Configure the wake again "
+                    "with --think and a larger --num-predict, such as 4096, and every other option you use")
+        return said + ". Configure the wake again with a larger --num-predict, and every other option you use"
+
     def perform(self, request):
         """Return output/model/tool_calls; the caller durably saves the result before declaring completion."""
         started = [False]
@@ -225,7 +235,9 @@ class OllamaAdapter:
             started[0] = True
             result = self._call("/api/chat", payload, deadline)
             message = result.get("message")
-            if result.get("done") is not True or result.get("done_reason") == "length":
+            if result.get("done_reason") == "length":
+                raise OllamaWakeError("incomplete", self._out_of_room(info))
+            if result.get("done") is not True:
                 raise OllamaWakeError("incomplete", "Ollama did not finish the model turn")
             if not isinstance(message, dict) or message.get("role") != "assistant":
                 raise OllamaWakeError("invalid", "Ollama returned no assistant message")

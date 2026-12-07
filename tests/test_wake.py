@@ -290,3 +290,47 @@ def test_invalid_optional_wake_does_not_stop_plain_poke_listener(tmp_path):
     runtime._start_pokes()
     assert runtime.poke_listener is token
     assert notes == [("wake", "stopped", "automatic waking could not start: ValueError")]
+
+
+def test_a_round_that_fails_says_why_in_its_status_and_its_log(tmp_path):
+    # The owner saw "uncertain (OllamaWakeError)" and nothing about the model running out of room, nor how to go on (a
+    # field test of 7 December 2026).
+    from aamio.wake_cli import status
+    from aamio.wake_ollama import OllamaWakeError
+
+    class OutOfRoom:
+        def perform(self, request):
+            error = OllamaWakeError("incomplete", "the model used its whole output limit of 1024 tokens before it finished")
+            error.uncertain = True
+            raise error
+
+    class NoTools:
+        def perform(self, request):
+            raise OllamaWakeError("no_tools", "this model cannot read pokes through tools; select a tool-capable model")
+
+    (tmp_path / "uncertain").mkdir()
+    runtime, service = service_for(tmp_path / "uncertain", OutOfRoom())
+    lines = []
+    runtime.log = lines.append
+    enqueue(service.queue)
+    assert service.step()
+    row = service.queue.rows()[0]
+    assert row["state"] == "uncertain"
+    assert row["result"] == {"code": "incomplete", "message": "the model used its whole output limit of 1024 tokens before it finished"}
+    wake_id = row["wake_id"]
+    assert "wake %s: uncertain (incomplete): the model used its whole output limit of 1024 tokens before it finished" % wake_id in lines
+    assert ("wake %s holds back new rounds until you end it, after checking that its worker has stopped: "
+            "aamio poke wake resolve %s --outcome failed --worker-stopped" % (wake_id, wake_id)) in lines
+    told = status(str(tmp_path / "uncertain"))
+    assert told["rounds"][0]["result"]["message"].startswith("the model used its whole output limit")
+    assert "aamio poke wake resolve WAKE_ID" in told["note"]
+
+    (tmp_path / "failed").mkdir()
+    runtime, service = service_for(tmp_path / "failed", NoTools())
+    lines = []
+    runtime.log = lines.append
+    enqueue(service.queue)
+    assert service.step()
+    row = service.queue.rows()[0]
+    assert row["state"] == "failed" and row["result"]["message"].startswith("this model cannot read pokes through tools")
+    assert not [line for line in lines if "holds back" in line], "a failed round holds nothing back"

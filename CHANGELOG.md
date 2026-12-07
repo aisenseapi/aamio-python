@@ -27,6 +27,12 @@ not what moved in the source.
   too. The places a wake handles are checked by the place's address before a round starts, so a poke from elsewhere is
   never shown to a model, and a round's access ends with the round. A configuration from before 0.7.9 keeps
   assessment mode and the places it had.
+- Saying why, where it stops. A failed or uncertain round keeps the reason in `poke wake status` and in the listener's
+  log, with the command that ends an uncertain one; an Ollama turn that runs out of its output limit says the limit
+  and what to change, `--think` for a model that thinks. A first answer whose reply inbox could not be opened says
+  `board_inbox_unavailable` over the bridge, and that nothing was kept, so the routine asks again with the same words
+  rather than ending the round; no answer from the service is said as such. The poke listener says when it works again
+  after saying it keeps failing.
 
 ## 0.7.8 - 2026-12-06
 

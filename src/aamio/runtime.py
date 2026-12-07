@@ -2884,7 +2884,13 @@ class Runtime:
         ttl = min(INBOX_TTL, max(int(seconds) + 60, 900))
         status, data, read_key, w = self.client.open_thread(ttl, ["*"])
         if status != 201:
-            raise CodedRuntimeError("board_inbox_unavailable", "could not open the board inbox: %s %s" % (status, data))
+            # No answer at all is said as such, with the service it was asked of: a 0 and a class name read as a refusal,
+            # when the network on a host's side was down for a minute (a field test of 7 December 2026).
+            if status == 0:
+                said = "no answer from %s (%s)" % (self.host, data.get("detail") if isinstance(data, dict) else data)
+            else:
+                said = "%s %s" % (status, data)
+            raise CodedRuntimeError("board_inbox_unavailable", "could not open the board inbox: %s. Nothing was posted or sent, so it can be tried again" % said)
         channel = Channel("board", read_key, w, data["expire_at"], ["*"])
         with self.lock:
             before = dict(self.channels)

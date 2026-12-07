@@ -472,3 +472,16 @@ def test_the_command_line_lists_shows_marks_and_turns_off(home, monkeypatch, cap
     assert cli.main(["--home", home, "poke", "listen", "off"]) == 0
     assert json.loads(capsys.readouterr().out)["listening"] is False
     assert json.load(open(os.path.join(home, "pokes.json"), encoding="utf-8"))["listen"] is False
+
+
+def test_the_listener_says_when_it_works_again_after_saying_it_keeps_failing(home):
+    # The log said that listening for pokes keeps failing, and nothing said when it worked again (a field test of 7
+    # December 2026, while the network on the host's side was down).
+    runtime = build(home)
+    failed = (0, {"error": "no response"}, {})
+    working = (200, sse(("ready", {"stream": 1, "next": 0, "keepalive": 20, "max_seconds": 100}, None), ("caught_up", {"next": 0}, None),
+                        ("bye", {"reason": "lifetime", "retry": 0, "next": 0}, None)), {})
+    listening(runtime, [failed, failed, failed, working, failed, working])
+    said = [line for line in runtime.logged if line.startswith("pokes: ")]
+    assert said == ["pokes: listening for pokes keeps failing and tries again: the board did not answer",
+                    "pokes: listening for pokes works again"], "said once each, and one failure after that is not trouble"

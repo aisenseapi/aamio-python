@@ -451,6 +451,17 @@ class Pokes:
         self.running = True
         mode = "stream"
         tries = 0
+        # Said once it has said it keeps failing, so the log that told of the trouble also tells of its end: the
+        # listener went on and nothing said so (a field test of 7 December 2026).
+        troubled = False
+
+        def working():
+            nonlocal tries, troubled
+            tries = 0
+            if troubled:
+                troubled = False
+                self.rt.log("pokes: listening for pokes works again")
+
         try:
             while not stop.is_set():
                 try:
@@ -474,7 +485,7 @@ class Pokes:
                 if kind == "stopped":
                     return
                 if kind == "bye":
-                    tries = 0
+                    working()
                     if end[1] == "limit":
                         # The service says a stream cannot be held where it runs: it hands over what lay there and
                         # ends at once. Waiting is what works there.
@@ -491,7 +502,7 @@ class Pokes:
                         mode = "wait"
                     elif end[1]:
                         stop.wait(5)
-                    tries = 0
+                    working()
                     continue
                 if kind == "refused":
                     status, headers = end[1], end[3] or {}
@@ -512,7 +523,7 @@ class Pokes:
                     # a browser does. It was opened again at once, and a stream that broke off each time it had said
                     # caught_up was opened in a ring, four times in a row with no pause though each asked for five
                     # seconds (the review of 6 December 2026).
-                    tries = 0
+                    working()
                     stop.wait(_pause(RETRY_MS if end[2] is None else end[2], SHORTEST))
                     continue
                 if stop.is_set():
@@ -521,6 +532,7 @@ class Pokes:
                     return
                 tries += 1
                 if tries == 3:
+                    troubled = True
                     self.rt._note_trouble("pokes", "stopped", "listening for pokes keeps failing and tries again: %s" % (end[1] if kind == "failed" else "the stream broke off before it handed over what lay there"))
                 # Never less than the pause a stream asked for before it broke off.
                 asked_ms = end[2] if kind in ("ended", "silent") and end[2] is not None else 0

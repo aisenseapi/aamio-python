@@ -1142,3 +1142,47 @@ def test_cli_mcp_and_worker_share_contact_contract(capsys):
     for name in ("aamio_poke_send", "aamio_poke_answer"):
         assert tools[name]["annotations"]["readOnlyHint"] is False
     assert "maxLength" not in tools["aamio_poke_answer"]["inputSchema"]["properties"]["text"]
+
+
+# --------------------------------------------------------------------- an answer whose reply inbox cannot be opened --
+
+def no_answer(detail):
+    return lambda ttl, allow_keys=None, gate=None: (0, {"error": "no response", "detail": detail}, "x" * 26, "w" * 20)
+
+
+def test_owner_answer_whose_inbox_cannot_be_opened_keeps_nothing(monkeypatch):
+    from aamio.errors import code_of
+    pair = Pair("open")
+    post_id, _ = pair.invited()
+    opened = pair.receiver.client.open_thread
+    monkeypatch.setattr(pair.receiver.client, "open_thread", no_answer("TimeoutError"))
+    with pytest.raises(CodedRuntimeError) as error:
+        pair.receiver.poke_answer(post_id, "Hei!")
+    assert code_of(error.value) == "board_inbox_unavailable"
+    assert "no answer from https://fake.test (TimeoutError)" in str(error.value) and "Nothing was posted or sent" in str(error.value)
+    monkeypatch.setattr(pair.receiver.client, "open_thread", opened)
+    answered = pair.receiver.poke_answer(post_id, "Hei!")
+    assert answered["outcome"] == "delivered" and answered["reused"] is False, "nothing was kept by the first try"
+    assert [one["body"]["text"] for one in answers_of(pair.sender, post_id)] == ["Hei!"]
+
+
+def test_routine_reply_whose_inbox_cannot_be_opened_is_said_so_and_goes_later(hosted, monkeypatch):
+    # The network on the host's side was down for a minute: the owner's runtime could not open the inbox the answer names,
+    # and the routine, told only runtime_unavailable, ended a round it could have finished (a field test of 7 December
+    # 2026).
+    host = hosted("open")
+    post_id, _ = host.pair.invited(text="Hei C.")
+    assert host.service.step() is True
+    body = json.loads(host.hook.requests[0]["body"])
+    assert host.store.claim(body, provider_request_id="run-1")["claimed"]
+    receiver = host.pair.receiver
+    opened = receiver.client.open_thread
+    monkeypatch.setattr(receiver.client, "open_thread", no_answer("URLError"))
+    value, code = host.routine("reply", "--grant", host.config["grant_file"], post_id, "--text", "Hei, mottatt!")
+    assert code == 1 and value["error"] == "board_inbox_unavailable" and value["status"] == 503
+    assert "no answer from https://fake.test (URLError)" in value["message"] and value["note"].startswith("Nothing was kept for this poke")
+    assert answers_of(host.pair.sender, post_id) == []
+    monkeypatch.setattr(receiver.client, "open_thread", opened)
+    value, code = host.routine("reply", "--grant", host.config["grant_file"], post_id, "--text", "Hei, mottatt!")
+    assert code == 0 and value["contact"]["outcome"] == "delivered" and value["contact"]["reused"] is False
+    assert [one["body"]["text"] for one in answers_of(host.pair.sender, post_id)] == ["Hei, mottatt!"]
