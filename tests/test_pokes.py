@@ -5,6 +5,7 @@ streams were opened, from which cursor, and that nothing but the board was asked
 publishes no presence. A stream is a list of lines, as the service writes them.
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -248,6 +249,49 @@ def test_a_reset_reads_from_0_and_keeps_what_comes(home):
 
 
 # ----------------------------------------------------------------- what the agent is told --
+
+def kept_as_0_7_8(runtime, home, cursor=9):
+    """pokes.json as 0.7.8 left it: p1 kept without its reply address and origin, under the signature 0.7.8 wrote."""
+    with runtime.lock:
+        where = runtime.pokes.places(runtime.pokes._state())[1]
+    signature = hashlib.sha256(json.dumps([[one["place"], one["address"], one["door"]] for one in where]).encode("utf-8")).hexdigest()[:16]
+    record = {key: value for key, value in post("p1", seq=3).items() if key not in ("w", "seq", "kind")}
+    record.update(places=["open"], came=int(time.time()) - 60)
+    with open(os.path.join(home, "pokes.json"), "w", encoding="utf-8") as handle:
+        json.dump({"listen": True, "doors": [], "places": signature, "cursor": cursor, "pokes": {"p1": record}, "told": ["p1"]}, handle)
+
+
+def kept(home):
+    with open(os.path.join(home, "pokes.json"), encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def test_a_stream_ends_the_read_again_only_once_it_has_caught_up(home):
+    # A read again from 0 that is not done is kept as not done, so a stream that breaks off before caught_up, and the
+    # next process, go on with it; only caught_up, everything up to the cursor handed over, ends it (a review of 7
+    # December 2026).
+    runtime = build(home)
+    kept_as_0_7_8(runtime, home)
+    listening(runtime, [(200, sse(("post", {"places": [0], "post": post("p1", seq=3)}, 3)), {})])
+    assert kept(home)["pokes"]["p1"]["w"] == "w" * 20 and kept(home)["read_again"] is True and kept(home)["cursor"] == 3
+    asked, waits = listening(runtime, [(200, sse(("caught_up", {"next": 5, "live": [1]}, 5)), {})])
+    assert asked[0][1]["after"] == 3, "the next stream goes on from the cursor, not from 0 again"
+    assert kept(home)["read_again"] is False and kept(home)["cursor"] == 5
+
+
+def test_a_page_ends_the_read_again_only_when_it_is_whole_and_the_last(home):
+    runtime = build(home)
+    kept_as_0_7_8(runtime, home)
+    runtime.client = Board([(200, dict(page(([post("p1", seq=3)], None), next_seq=3), more=True), {}),
+                            (200, page(([], "q" * 20), next_seq=4), {}),
+                            (200, page(([], None), next_seq=5), {})])
+    runtime.pokes.read_once(0)
+    assert kept(home)["read_again"] is True and kept(home)["pokes"]["p1"]["w"] == "w" * 20, "more is waiting"
+    runtime.pokes.read_once(0)
+    assert kept(home)["read_again"] is True, "a page that names the wrong scope was not taken whole"
+    runtime.pokes.read_once(0)
+    assert kept(home)["read_again"] is False and kept(home)["cursor"] == 5
+
 
 def test_a_read_carries_each_new_poke_once_also_after_a_restart(home):
     runtime = build(home)

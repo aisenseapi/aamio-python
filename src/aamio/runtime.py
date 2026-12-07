@@ -5761,7 +5761,7 @@ class Runtime:
             w = contact_reply_address(record.get("w"))
             if w is None:
                 if trouble:
-                    raise CodedValueError("contact_not_available", "poke %s was kept without its reply address, and the board could not be read again to find it (%s), so nothing was sent. Ask again when the board answers" % (post_id, trouble))
+                    raise CodedValueError("contact_not_available", "poke %s was kept without its reply address, and reading the board again to find it did not finish (%s), so nothing was sent. Ask again: the reading goes on where it stopped" % (post_id, trouble))
                 try:
                     back = ". A poke back reaches its sender: aamio poke send --to %s" % key_hash(record["key"])[:8]
                 except Exception:

@@ -46,8 +46,10 @@ MAX_PLACES = 8
 # came from. 0.7.8 kept neither and wrote the same signature for the same places, so its cursor was never read again
 # from 0 and a poke it kept could not be answered as a contact (the release check of 7 December 2026). With this in the
 # signature, the places are read again from 0 once after an upgrade, and each poke still on the board gets what this
-# version keeps of it on its second sight.
-KEPT = 2
+# version keeps of it on its second sight. 3 rather than 2: whether that read has finished is kept beside the cursor,
+# and a home an unreleased build left with the new signature and no such mark reads once more (a review of 7 December
+# 2026).
+KEPT = 3
 # The most pages a read again takes at once. The listener reads the rest.
 PAGES = 10
 
@@ -128,6 +130,9 @@ class Pokes:
             "doors": [name for name in raw.get("doors") or [] if isinstance(name, str)] if isinstance(raw.get("doors"), list) else [],
             "places": raw.get("places") if isinstance(raw.get("places"), str) else "",
             "cursor": cursor if type(cursor) is int and cursor >= 0 else 0,
+            # A read from 0 for a new signature that has not handed over everything yet: the cursor says how far it
+            # got, and this that it is not done, also after a failure or in the next process.
+            "read_again": raw.get("read_again") is True,
             "pokes": {pid: one for pid, one in pokes.items() if isinstance(pid, str) and isinstance(one, dict) and type(one.get("expire_at")) is int and isinstance(one.get("key"), str)},
             "told": [pid for pid in raw.get("told") or [] if isinstance(pid, str)] if isinstance(raw.get("told"), list) else [],
         }
@@ -212,23 +217,26 @@ class Pokes:
             if state["places"] != signature:
                 state["places"] = signature
                 state["cursor"] = 0
+                state["read_again"] = True
                 self._save(state, int(time.time()))
         return bodies, where, left_out, state["cursor"]
 
     def read_again(self):
-        """Read the places from 0 now, when a poke an earlier version kept is here without where it came from and
-        nothing has been read since the cursor was that version's.
+        """Read the places from 0 now, or go on from where that read stopped, when a poke an earlier version kept is
+        here without where it came from and the read from 0 for this signature has not finished.
 
         An answer asked for first after the upgrade, with no listener in this process, found the poke without its
-        reply address and was refused, and a show said it had none. Never while a listener runs in this process, which
-        reads them itself. None, or why the board could not be read; it never raises.
+        reply address and was refused, and a show said it had none. A cursor above 0 is no sign that the read finished:
+        after a first page and a refusal of the next, the next answer read nothing and said the poke had left the board
+        (a review of 7 December 2026). Never while a listener runs in this process, which reads them itself. None when
+        the read has finished, else why not; it never raises.
         """
         now = int(time.time())
         with self.rt.lock:
             state = self._state()
             signature = self.places(state)[3]
             older = any(not one.get("origins") for one in state["pokes"].values() if one["expire_at"] > now)
-        if self.running or not older or (state["places"] == signature and state["cursor"] > 0):
+        if self.running or not older or (state["places"] == signature and not state["read_again"]):
             return None
         for _ in range(PAGES):
             try:
@@ -238,8 +246,12 @@ class Pokes:
             if status != 200:
                 return "the board answered %s" % status if status else "the board did not answer"
             if not (isinstance(data, dict) and data.get("more") is True):
-                return None
-        return None
+                break
+        else:
+            return "the board had more than %d pages for these places" % PAGES
+        with self.rt.lock:
+            done = not self._state()["read_again"]
+        return None if done else "the board's answer could not be taken whole"
 
     # ------------------------------------------------- what counts, and how --
 
@@ -364,12 +376,15 @@ class Pokes:
         if record is not None:
             self._told(record, on_poke)
 
-    def _cursor(self, cursor):
+    def _cursor(self, cursor, whole=False):
+        """The cursor kept. whole: the stream has handed over everything up to it, so a read from 0 is done."""
         now = int(time.time())
         with self.rt.lock:
             state = self._state()
-            if state["cursor"] != cursor:
+            if state["cursor"] != cursor or (whole and state["read_again"]):
                 state["cursor"] = cursor
+                if whole:
+                    state["read_again"] = False
                 self._save(state, now)
 
     def _told(self, record, on_poke):
@@ -398,21 +413,27 @@ class Pokes:
             self.rt._note_trouble("pokes", "board_failed", "the board's answer to the watch for pokes was not one list for each place with a cursor, so nothing of it was kept")
             return
         new = []
+        whole = True
         now = int(time.time())
         with self.rt.lock:
             state = self._state()
             for index, answer in enumerate(answers):
                 if not isinstance(answer, dict) or not isinstance(answer.get("posts"), list):
+                    whole = False
                     continue
                 # A scope place names the scope it read, and the open board none, as a find does. A place that says
                 # otherwise is not believed.
                 if answer.get("scope") != where[index]["address"]:
                     self.rt._note_trouble("pokes", "board_failed", "the board did not say it read %s, so the pokes there were not kept" % where[index]["place"])
+                    whole = False
                     continue
                 for post in answer["posts"]:
                     if self._consider(state, post, [index], where, now):
                         new.append(post["id"])
             state["cursor"] = data["next"]
+            if whole and data.get("more") is not True:
+                # Every place handed over everything up to the cursor: a read from 0 is done.
+                state["read_again"] = False
             self._save(state, now)
             records = [state["pokes"][pid] for pid in new if pid in state["pokes"]]
         for record in records:
@@ -462,7 +483,7 @@ class Pokes:
                     self._keep(body.get("post"), body.get("places") if isinstance(body.get("places"), list) else [], where, cursor, on_poke)
                 elif name == "caught_up" and type(body.get("next")) is int and body["next"] >= 0:
                     cursor = body["next"]
-                    self._cursor(cursor)
+                    self._cursor(cursor, whole=True)
                     whole = True
                 elif name == "reset":
                     # The cursor was past every number the board has given out, and what follows is read from 0.

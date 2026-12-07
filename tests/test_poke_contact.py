@@ -477,6 +477,39 @@ def as_0_7_8_kept_it(runtime, post_id):
     return state
 
 
+class Paged(BoardClient):
+    """The board's watch as a busy board answers it: a page of at most size posts in all, the lowest numbers first,
+    with more while any is left and the cursor at the last one handed over. The calls numbered in fail, counted from 1,
+    are answered 503."""
+
+    def __init__(self, service, size=1, fail=()):
+        super().__init__(service)
+        self.size, self.fail, self.calls = size, set(fail), 0
+
+    def board_watch(self, request, wait=0):
+        self.calls += 1
+        if self.calls in self.fail:
+            return 503, {"error": "busy, ask again"}
+        status, whole = super().board_watch(request, wait)
+        numbers = sorted({one["seq"] for answer in whole["places"] for one in answer["posts"]})
+        taken, more = set(numbers[:self.size]), len(numbers) > self.size
+        places = [dict(answer, posts=[one for one in answer["posts"] if one["seq"] in taken], more=more) for answer in whole["places"]]
+        for answer in places:
+            answer["count"] = answer["live"] = len(answer["posts"])
+        return status, dict(whole, places=places, count=len(taken), more=more, next=max(taken) if more else whole["next"])
+
+
+def kept_by_0_7_8(pair, count):
+    """count pokes from the sender, oldest first, kept by the receiver as 0.7.8 kept them: (post ids, the inbox)."""
+    sent = [pair.send(text="Poke %d, before the upgrade." % number) for number in range(count)]
+    assert len({one["inbox"] for one in sent}) == 1, "one reply inbox for all of them"
+    pair.receive()
+    pair.receiver.pokes.taken()
+    for one in sent:
+        as_0_7_8_kept_it(pair.receiver, one["post"]["id"])
+    return [one["post"]["id"] for one in sent], sent[-1]["inbox"]
+
+
 def test_old_cache_hydrates_without_another_wake():
     pair = Pair("open")
 
@@ -584,10 +617,49 @@ def test_a_board_that_cannot_be_read_again_is_said_and_asked_again():
     pair.receiver.client.board_watch = lambda *args: (0, {"error": "no answer"})
     with pytest.raises(CodedValueError) as refused:
         pair.receiver.poke_answer(post_id, "Hei.")
-    assert refused.value.error_code == "contact_not_available" and "could not be read again" in str(refused.value)
+    assert refused.value.error_code == "contact_not_available" and "did not finish" in str(refused.value)
     assert pair.service.stored == []
     pair.receiver.client.board_watch = real
-    assert pair.receiver.poke_answer(post_id, "Hei.")["outcome"] == "delivered", "the cursor still 0, so the next answer reads it"
+    assert pair.receiver.poke_answer(post_id, "Hei.")["outcome"] == "delivered", "the read again not done, so the next answer reads it"
+
+
+def test_a_read_again_broken_off_after_a_page_goes_on_at_the_next_answer():
+    # The board answered the first page and refused the next. The read again took a cursor above 0 as done, so the
+    # next answer read nothing and said the poke had left the board, though the answer before asked to ask again (a
+    # review of 7 December 2026).
+    pair = Pair("open")
+    (first, last), inbox = kept_by_0_7_8(pair, 2)
+    pair.receiver.client = Paged(pair.service, size=1, fail=[2])
+    with pytest.raises(CodedValueError) as refused:
+        pair.receiver.poke_answer(last, "Hei.")
+    assert refused.value.error_code == "contact_not_available" and "did not finish" in str(refused.value) and "503" in str(refused.value)
+    assert pair.receiver.pokes.record(first)["w"] == inbox and pair.service.bodies_at(inbox) == []
+    answer = pair.receiver.poke_answer(last, "Hei.")
+    assert answer["outcome"] == "delivered" and pair.receiver.pokes.record(last)["w"] == inbox
+    assert pair.receiver._load_json("pokes.json", {})["read_again"] is False and len(pair.service.bodies_at(inbox)) == 1
+
+
+def test_a_read_again_broken_off_goes_on_in_a_new_process():
+    pair = Pair("scope")
+    (first, last), inbox = kept_by_0_7_8(pair, 2)
+    pair.receiver.client = Paged(pair.service, size=1, fail=[2])
+    with pytest.raises(CodedValueError):
+        pair.receiver.poke_answer(last, "Hei.")
+    again = restarted(pair.service, pair.receiver)
+    assert again.poke_answer(last, "Hei.")["outcome"] == "delivered"
+    assert again.pokes.record(last)["w"] == inbox and len(pair.service.bodies_at(inbox)) == 1
+
+
+def test_a_read_again_longer_than_ten_pages_goes_on_at_the_next_answer():
+    pair = Pair("door")
+    ids, inbox = kept_by_0_7_8(pair, 12)
+    pair.receiver.client = Paged(pair.service, size=1)
+    with pytest.raises(CodedValueError) as refused:
+        pair.receiver.poke_answer(ids[-1], "Hei.")
+    assert "did not finish" in str(refused.value) and pair.receiver.pokes.record(ids[9])["w"] == inbox
+    assert pair.receiver.pokes.record(ids[10]).get("w") is None and pair.service.bodies_at(inbox) == []
+    assert pair.receiver.poke_answer(ids[-1], "Hei.")["outcome"] == "delivered"
+    assert all(pair.receiver.pokes.record(one)["w"] == inbox for one in ids) and len(pair.service.bodies_at(inbox)) == 1
 
 
 def test_conflicting_duplicate_cannot_change_reply():

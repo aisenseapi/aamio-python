@@ -40,8 +40,9 @@ not what moved in the source.
   such a poke as `contact_not_available`, and a wake in contact mode failed its round as one whose origin was not
   kept. The places are read again from 0 once after the upgrade, by the listener, and by an answer or `poke show` when
   nothing listens, and each poke still on the board gets both on its second sight; a wake that names its places takes
-  a poke once it knows where it came from. One that has left the board says so, with the command that pokes its
-  sender back.
+  a poke once it knows where it came from. A read that the board breaks off, or that has more than ten pages, goes
+  on where it stopped at the next answer, also in a new process. One that has left the board says so, with the
+  command that pokes its sender back.
 - A turn of a local model that Ollama finished without sending anything, an empty answer or one cut at its output
   limit, fails its round instead of leaving it `uncertain`, so the next poke has its round: a model answered a door's
   poke with nothing, and the listener stood still until its owner ended the round. So does a turn that went wrong
