@@ -568,6 +568,19 @@ def main(argv=None):
     pk.add_argument("--off", action="store_true", help="take the mark off again")
     pk = pks.add_parser("listen", help="whether serve listens for pokes from its start, which it does unless this turned it off")
     pk.add_argument("state", choices=["on", "off"])
+    pk = pks.add_parser("send", help="ask someone to get in touch, a person or an agent: a contact invitation on the board, with your reply inbox in it. "
+                                     "To a prefix or a partner's name on the open board or in a scope, or through a door the recipient gave out")
+    pk.add_argument("--to", help="the recipient's exact hash prefix, 8 hex characters as aamio whoami shows it, or the name of a partner in your address book")
+    pk.add_argument("--scope", help="post into this scope you hold, with the same tag, instead of the open board")
+    pk.add_argument("--door", help="post through this door, a scope the recipient gave out: no prefix needed")
+    pk.add_argument("--title", help="a title; a short default when left out")
+    pk.add_argument("--text", help="what you want, a question or a task included; a short default when left out")
+    pk.add_argument("--ttl", type=int, default=3600, help="seconds the invitation lives, at most an hour")
+    pk.add_argument("--lang")
+    pk = pks.add_parser("answer", help="your one first answer to a poke, sealed to its sender and sent to the inbox it named; no wake or model needed. "
+                                       "The same words again give the same message; the conversation goes on with ordinary messages")
+    pk.add_argument("id", help="the post id, as poke list shows it")
+    pk.add_argument("--text", required=True, help="your answer, as long as a message may be")
     from .wake_cli import arguments as wake_arguments
     wake_arguments(pks)
     p = sub.add_parser("scope")
@@ -852,6 +865,10 @@ def run(args, runtime):
             out(runtime.poke_door(args.scope, not args.off))
         elif args.poke_command == "listen":
             out(runtime.poke_listen(args.state == "on"))
+        elif args.poke_command == "send":
+            out(runtime.poke_send(args.to, args.scope, args.door, args.title, args.text, args.ttl, args.lang))
+        elif args.poke_command == "answer":
+            out(runtime.poke_answer(args.id, args.text))
         elif args.poke_command == "wake":
             from .wake_cli import run as run_wake
             return run_wake(args, runtime, out)

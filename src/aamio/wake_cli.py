@@ -7,7 +7,8 @@ import threading
 import time
 from datetime import datetime
 
-from .wake import CONFIG, DATABASE, WakeQueue, configuration, read_status, start_configured
+from .contact import KINDS as CONTACT_KINDS, WORKER_ANSWER_MAX
+from .wake import CONFIG, DATABASE, GRANT_FILE, WakeQueue, configuration, read_status, start_configured
 
 
 def status(home):
@@ -45,6 +46,11 @@ def arguments(pks):
     config.add_argument("--num-predict", type=int, default=1024, help="Ollama output token limit per turn")
     config.add_argument("--think", action="store_true", help="request thinking from an Ollama model that supports it")
     config.add_argument("--temperature", type=float, default=0.0)
+    config.add_argument("--mode", choices=("assessment", "contact"), default=None,
+                        help="assessment, the default: the worker reads each poke and writes an assessment, and sends nothing. contact: it may also "
+                             "send one short first reply to each, through this runtime, at most %d characters" % WORKER_ANSWER_MAX)
+    config.add_argument("--places", help="the places this wake handles, comma separated: open, scope, door. Required with --mode contact; "
+                                         "otherwise all three for claude and ollama and open for grok")
     sub.add_parser("off", help="disable automatic waking on the next start; keep outcomes")
     sub.add_parser("status", help="show saved work rounds; completed means model finished, not reply delivered")
     sub.add_parser("run", help="listen and wake in foreground without opening an inbox or publishing presence")
@@ -55,12 +61,32 @@ def arguments(pks):
                          help="confirm the previous worker is stopped, including children")
 
 
+def places_of(text, target, mode):
+    """The kinds of place a wake handles, from --places: open, scope and door, each once, in the order given."""
+    if text is None:
+        if mode == "contact":
+            raise ValueError("contact mode answers pokes from the places you name: --places open,scope,door, or fewer")
+        return ["open"] if target == "grok" else list(CONTACT_KINDS)
+    places = []
+    for one in str(text).split(","):
+        one = one.strip()
+        if one not in CONTACT_KINDS:
+            raise ValueError("--places takes open, scope and door, comma separated, and %r is none of them" % one)
+        if one not in places:
+            places.append(one)
+    if not places:
+        raise ValueError("--places names at least one of open, scope and door")
+    return places
+
+
 def run(args, runtime, out):
     if args.wake_command == "configure":
         timeout = args.timeout if args.timeout is not None else (30 if args.target == "grok" else 120)
         if not 1 <= timeout <= 300 or not 0 < args.budget_usd <= 10:
             raise ValueError("timeout must be 1..300 seconds and budget greater than 0 and at most 10 USD")
-        config = {"enabled": True, "target": args.target, "timeout": timeout}
+        mode = getattr(args, "mode", None) or "assessment"
+        places = places_of(getattr(args, "places", None), args.target, mode)
+        config = {"enabled": True, "target": args.target, "timeout": timeout, "mode": mode, "places": places}
         if getattr(args, "until", None):
             until = datetime.fromisoformat(args.until.replace("Z", "+00:00"))
             if until.tzinfo is None or until.timestamp() <= time.time():
@@ -92,7 +118,8 @@ def run(args, runtime, out):
             if not os.path.isdir(os.path.dirname(os.path.abspath(args.receipts))):
                 raise ValueError("--receipts must be in an existing local folder, where the routine keeps its receipts")
             config.update(url_file=os.path.abspath(args.url_file), secret_file=os.path.abspath(args.secret_file),
-                          receipts=os.path.abspath(args.receipts))
+                          receipts=os.path.abspath(args.receipts),
+                          grant_file=os.path.join(os.path.dirname(os.path.abspath(args.receipts)), GRANT_FILE))
         else:
             if not args.model or not 1 <= args.port <= 65535:
                 raise ValueError("choose an installed local model with --model and a valid loopback --port")
@@ -102,10 +129,20 @@ def run(args, runtime, out):
                 raise ValueError("num-predict must be 1..8192 and temperature 0..2")
             config.update(num_predict=tokens, think=getattr(args, "think", False), temperature=temperature)
         runtime._save_json(CONFIG, config)
-        note = "Enabled on next serve or poke wake run. Results stay in this home; no reply is sent automatically."
+        model = config.get("model") or ("the routine's own" if args.target == "grok" else "the profile's default")
+        note = "Enabled on next serve or poke wake run, with %s and model %s, for pokes from %s. " % (args.target, model, ", ".join(places))
+        if mode == "contact":
+            note += ("Contact mode: the worker reads each poke and may send one first reply to it, of at most %d characters, through this "
+                     "runtime, which opens a return inbox for it. One first reply per poke, whichever worker makes it; the conversation goes on "
+                     "with ordinary messages. Listening publishes no presence." % WORKER_ANSWER_MAX)
+        else:
+            note += "Results stay in this home; no reply is sent automatically. Listening publishes no presence."
         if args.target == "grok":
-            note += (" The routine claims each wake with python -m aamio.wake_receipts before any work, with home %s"
-                     " and target grok. Only pokes from the open board are handed over." % runtime.keys.hash)
+            note += (" The routine claims each wake with python -m aamio.wake_receipts before any work, with home %s and target grok, then reads"
+                     " the poke%s with python -m aamio.wake_bridge %s --grant %s POST_ID. That file names the one round handed over, is"
+                     " written before its webhook goes and taken away when it ends, and changes when this runtime restarts, so it is read"
+                     " again at every call." % (runtime.keys.hash, " and answers it" if mode == "contact" else "",
+                                                 "show|reply" if mode == "contact" else "show", config["grant_file"]))
         out({"wake": config, "note": note})
     elif args.wake_command == "off":
         runtime._save_json(CONFIG, {"enabled": False})

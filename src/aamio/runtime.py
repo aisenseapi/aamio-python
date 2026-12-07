@@ -31,7 +31,9 @@ from .client import AamioClient, DEFAULT_HOST, is_scope_address, is_scope_key, m
 from .gate import GateStop, board_advised_bits, describe as describe_seconds, plan as gate_plan, solve as gate_solve, solve_board
 from .errors import CodedLookupError, CodedRuntimeError, CodedValueError, SecretInReadable
 from .carry import CarryRefused
-from .pokes import Pokes
+from .pokes import Pokes, poke_tag
+from .contact import ContactAuthority, DEFAULT_TEXT as CONTACT_TEXT, DEFAULT_TITLE as CONTACT_TITLE, PREFIX as CONTACT_PREFIX
+from .contact import action_key as contact_action_key, fingerprint as contact_fingerprint, reply_address as contact_reply_address, text_digest as contact_text_digest
 from .crypto import Keys, board_delete_signing_input, board_signing_input, check_message, is_envelope, is_key, key_hash, presence_signing_input, sha256hex, thread_signing_input, unb64url
 
 # What asking the transports for what they hold can raise: bindings that cannot be read, or a carrier state that cannot
@@ -54,6 +56,8 @@ BOARD_POST_MARGIN = 30
 # reads answers on their own schedule, and a minute either way is the
 # difference between a conversation and a dead end.
 ANSWER_MARGIN = 600
+# How long a wake round's first answer to a poke may work for a gate, in seconds.
+WORKER_WORK_BUDGET = 60
 PRESENCE_TTL = 120
 PRESENCE_REFRESH = 60
 RENEW_BEFORE = 180
@@ -3893,8 +3897,11 @@ class Runtime:
 
     # ----------------------------------------------------------- outbox --
 
-    def _outbox_add(self, w, key, envelope, body, replaces=None):
-        """One durable entry per logical message, written before the first attempt."""
+    def _outbox_add(self, w, key, envelope, body, replaces=None, extra=None):
+        """One durable entry per logical message, written before the first attempt.
+
+        extra is written with it in the same save: what an action keyed above the message has to find again, as
+        the one first answer to a poke does, without a moment where the envelope is kept and its key is not."""
         size = len(envelope.encode("utf-8"))
 
         # Every send passes here, so a message too large for any inbox stops here,
@@ -3923,6 +3930,8 @@ class Runtime:
             # means it was never there rather than that somebody dropped it.
             "tracked": True,
         }
+        if extra:
+            entry.update(extra)
         with self.lock:
             earlier = self.outbox.get(entry["id"])
             self.outbox[entry["id"]] = entry
@@ -4103,6 +4112,18 @@ class Runtime:
         """
         if entry is None:
             return
+
+        # The first answer to a poke that a wake round makes: its grant is checked here once more, outside the lock and
+        # after any proof of work, so a round that lost it while the answer was made sends nothing.
+        guard = self.__dict__.get("contact_guards", {}).get(entry["id"])
+        if guard is not None:
+            try:
+                guard()
+            except Exception as error:
+                stop = GateStop("the wake round that made this answer may no longer send it (%s)" % error,
+                                "The poke can still be answered by its owner, or by a round that holds a grant for it.")
+                stop.contact_revoked = True
+                raise stop from None
 
         with self.lock:
             dropped = entry.get("tracked") is True and self.outbox.get(entry["id"]) is not entry
@@ -4335,18 +4356,23 @@ class Runtime:
             if not outbox_retryable(entry):
                 continue
 
-            try:
-                status, _ = self._deliver(entry, budget=self._call_budget())
-            except GateStop as stop:
-                # Stopped here before it left, which settles nothing about an
-                # attempt before it: an unknown stays unknown, with its id and
-                # its bytes, for a retry from the command line, and the advice
-                # says that one, with the id.
-                fix = stop.fix
-                if getattr(stop, "budget", False):
-                    fix = "Message %s is kept as it was, with the same bytes: aamio outbox retry --id %s on the command line sends them again, with the work done there." % (entry["id"], entry["id"])
-                out.append({"id": entry["id"], "w": entry["w"], "status": entry["status"], "http": 0, "stopped": stop.reason, "fix": fix})
-                continue
+            # The first answer to a poke goes again under the lock its answer is made under, so a retry and a second
+            # call to answer never send the same entry at once, and one forgotten meanwhile is not sent.
+            with (self._contact_lock(entry["action_key"]) if entry.get("action_key") else contextlib.nullcontext()):
+                if entry.get("action_key") and (self.outbox.get(entry["id"]) is not entry or not outbox_retryable(entry)):
+                    continue
+                try:
+                    status, _ = self._deliver(entry, budget=self._call_budget())
+                except GateStop as stop:
+                    # Stopped here before it left, which settles nothing about an
+                    # attempt before it: an unknown stays unknown, with its id and
+                    # its bytes, for a retry from the command line, and the advice
+                    # says that one, with the id.
+                    fix = stop.fix
+                    if getattr(stop, "budget", False):
+                        fix = "Message %s is kept as it was, with the same bytes: aamio outbox retry --id %s on the command line sends them again, with the work done there." % (entry["id"], entry["id"])
+                    out.append({"id": entry["id"], "w": entry["w"], "status": entry["status"], "http": 0, "stopped": stop.reason, "fix": fix})
+                    continue
             row = {"id": entry["id"], "w": entry["w"], "status": entry["status"], "http": status}
             # A retry run once from a script never fetches attention either.
             if entry.get("trace_error"):
@@ -4366,6 +4392,29 @@ class Runtime:
             entry = self.outbox.pop(message_id, None)
             outcome = outbox_outcome(entry)
             already = outcome not in ("never_sent", "not_found")
+
+        if entry is not None and entry.get("action_key"):
+            # The first answer to a poke leaves a mark that outlives its entry, written before the entry goes: without
+            # it a forgotten answer was leave to greet the same poke again. When the mark cannot be written, the entry
+            # stays, and nothing is forgotten.
+            mark = {"action_kind": entry.get("action_kind"), "action_key": entry["action_key"], "post_id": entry.get("post_id"),
+                    "message_id": entry["id"], "request_text_sha256": entry.get("request_text_sha256"),
+                    "action_fingerprint": entry.get("action_fingerprint"), "contact_reply_to": entry.get("contact_reply_to"),
+                    "contact_reply_expires_at": entry.get("contact_reply_expires_at"), "w": entry.get("w"),
+                    "created_at": entry.get("created_at"), "outcome": outcome, "at": int(time.time())}
+            with self.lock:
+                before = self.effects.get(entry["action_key"])
+                self.effects[entry["action_key"]] = mark
+            try:
+                self.save_effects()
+            except Exception:
+                with self.lock:
+                    self.outbox[message_id] = entry
+                    if before is None:
+                        self.effects.pop(entry["action_key"], None)
+                    else:
+                        self.effects[entry["action_key"]] = before
+                raise
 
         self.save_outbox()
 
@@ -5594,6 +5643,191 @@ class Runtime:
 
     def poke_listen(self, on):
         return self.pokes.set_listen(on)
+
+    def poke_send(self, to=None, scope=None, door=None, title=None, text=None, ttl=BOARD_TTL, lang=None):
+        """Ask someone to get in touch: a contact invitation, which on the board is a need as it always was.
+
+        A person, an agent or a device on either side: nothing on the wire says which. to is the recipient's exact
+        hash prefix, or the name of a partner in this address book, so a friend already known is poked without being
+        added again; the poke goes on the open board with the tag poke.<prefix>, or with scope, the name of a scope
+        held here, into that scope with the same tag. door is the name of a scope held here that the recipient gave
+        out as a door: every need there is a poke for it, so no tag is needed. The post carries this runtime's reply
+        inbox in its signed body, so the recipient can answer once and the conversation go on from there. Without
+        words the client says a short default, since the board asks for a title and a text. Words given are kept as
+        they are, a question or a task included, and nothing is read out of them.
+        """
+        partner = None
+        if door is not None:
+            if to is not None or scope is not None:
+                raise CodedValueError("invalid_poke", "a poke goes through a door, or to a recipient on the open board or in a scope: give door alone, or to with an optional scope")
+            tags, place = [], door
+        else:
+            to, partner = self._poke_recipient(to)
+            tags, place = [poke_tag(to)], scope
+        title = CONTACT_TITLE if title is None else title
+        text = CONTACT_TEXT if text is None else text
+        for name, value in (("title", title), ("text", text)):
+            if not isinstance(value, str) or not value.strip():
+                raise CodedValueError("invalid_poke", "the %s of a poke is text; leave it out for the default" % name)
+        posted = self.board_post("need", title, text, tags=tags, ttl=ttl, lang=lang, scope=place)
+        sent = {key: value for key, value in (("to", to), ("partner", partner), ("scope", scope), ("door", door)) if value is not None}
+        sent["note"] = "A contact invitation. An answer comes to your board inbox, which read shows, and the conversation goes on from the reply address it gives."
+        posted["poke"] = sent
+        return posted
+
+    def _poke_recipient(self, to):
+        """(prefix, partner's name or None) for poke send's to: an exact 8-hex prefix, or a partner's name.
+
+        A name that is also another key's prefix is not guessed between, and an unknown name posts nothing."""
+        if not isinstance(to, str) or not to:
+            raise CodedValueError("invalid_poke", "to is the recipient's exact hash prefix, 8 lowercase hex characters as aamio whoami shows it, or the name of a partner in your address book")
+        try:
+            partner = self.partner_by_name(to)
+        except AmbiguousPartner as error:
+            raise CodedValueError("invalid_poke", str(error)) from None
+        if partner is not None:
+            prefix = key_hash(partner["key"])[:8]
+            if CONTACT_PREFIX.fullmatch(to) and to != prefix:
+                raise CodedValueError("invalid_poke", "%s is the name of a partner whose prefix is %s, and a prefix of its own, so nothing was posted. Give the prefix you mean" % (to, prefix))
+            return prefix, partner["name"]
+        if CONTACT_PREFIX.fullmatch(to):
+            known = [p["name"] for p in self.partners if key_hash(p["key"])[:8] == to]
+            return to, known[0] if len(known) == 1 else None
+        raise CodedValueError("invalid_poke", "no partner is called %s here, and it is not an 8 character prefix, so nothing was posted. to is the recipient's exact hash prefix, or the name of a partner in your address book" % to)
+
+    def poke_answer(self, post_id, text):
+        """The owner's own first answer to a poke, on the command line or over this home's MCP server.
+
+        A person or an agent answering as this home: no wake and no model are needed, and the words are held to what
+        an inbox takes, as every message is. The same one operation as a wake round's answer, so the two never make
+        two first answers to one invitation.
+        """
+        return self._poke_answer_authorized(post_id, text, authority=ContactAuthority.owner())
+
+    def _poke_answer_authorized(self, post_id, text, *, authority):
+        """The one first answer to a poke: sealed to the sender's key, signed by ours, to the inbox the poke named.
+
+        One per invitation, whoever makes it and whatever happens around it. It is written to the outbox with the key
+        of the action and the digest of its exact words before anything is sent, so a second call with the same words
+        returns the same message and its outcome, also after a restart or from another model, and never seals a new
+        one; other words are a conflict. A send whose answer was lost is unknown and goes again only as the same
+        bytes, with aamio outbox retry. The conversation goes on with ordinary messages to the reply address the
+        answer gives.
+
+        authority is a ContactAuthority this home made, never one taken from a model or the network: the owner's
+        own, or a wake round's, whose grant is checked before anything is looked up, with the kept poke before the
+        answer is made, and just before the bytes leave.
+        """
+        if not isinstance(authority, ContactAuthority):
+            raise TypeError("an answer to a poke is made with the owner's own authority or a wake round's, never without one")
+        if not isinstance(post_id, str) or not post_id or len(post_id) > 256:
+            raise CodedValueError("invalid_answer", "post_id is the id of a poke, as poke list shows it")
+        if not isinstance(text, str) or not text.strip():
+            raise CodedValueError("invalid_answer", "the answer to a poke is text; the conversation goes on with ordinary messages to the reply address it gives")
+        if authority.text_max is not None and len(text) > authority.text_max:
+            raise CodedValueError("invalid_answer", "a wake round's first answer is at most %d characters, by its owner's policy, so nothing was sent; the conversation goes on with ordinary messages" % authority.text_max)
+        authority.admit(post_id)
+        action = contact_action_key(self.keys.hash, self._board_identity(), post_id)
+        digest = contact_text_digest(text)
+        with self._contact_lock(action):
+            earlier = self._contact_action(action)
+            if earlier is not None:
+                # Before anything is looked up or opened: an answer made earlier has its own kept outcome, also when
+                # the poke has expired since.
+                if earlier.get("request_text_sha256") != digest:
+                    raise CodedValueError("contact_conflict", "poke %s has its first answer already, message %s, with other words, so nothing more was sent. Go on with an ordinary message to the reply address that answer gave" % (post_id, earlier.get("id") or earlier.get("message_id")))
+                return self._contact_outcome(earlier, reused=True)
+            record = self.pokes.record(post_id)
+            if record is None:
+                raise CodedLookupError("poke_not_found", "no live poke with id %s here, so nothing was sent. aamio poke list shows the ones there are" % post_id)
+            authority.admit(post_id, record)
+            w = contact_reply_address(record.get("w"))
+            if w is None:
+                raise CodedValueError("contact_not_available", "poke %s was kept before this runtime kept a poke's reply address, so it cannot be answered as a contact; nothing was sent" % post_id)
+            remaining = max(0, int(record["expire_at"]) - int(time.time()))
+            channel = self.ensure_board_inbox(remaining + ANSWER_MARGIN)
+            body = {"post": post_id, "reply_to": channel.w, "from": self.keys.hash[:8]}
+            body.update(self._conversation(record["key"]))
+            body["text"] = text
+            envelope = self.keys.seal(record["key"], json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+            entry = self._outbox_add(w, record["key"], envelope, body, extra={
+                "action_key": action, "action_kind": "contact_reply", "action_fingerprint": contact_fingerprint(record, text),
+                "request_text_sha256": digest, "post_id": post_id, "contact_reply_to": channel.w, "contact_reply_expires_at": channel.expire_at})
+            if authority.check is not None:
+                with self.lock:
+                    self.__dict__.setdefault("contact_guards", {})[entry["id"]] = lambda: authority.admit(post_id, record)
+            try:
+                self._bind_settled(w, record["key"])
+                # A wake round's work is held to a minute: a round does not wait on a slow gate for ever.
+                budget = self._call_budget() if authority.kind == "owner" else WORKER_WORK_BUDGET
+                try:
+                    status, result = self._deliver(entry, budget=budget)
+                except GateStop as stop:
+                    if getattr(stop, "contact_revoked", False):
+                        # Nothing left for it, so it goes again: the poke can still be answered by whoever may.
+                        self._drop_unsent(entry)
+                        raise CodedRuntimeError("contact_not_allowed", "%s The poke can still be answered by its owner." % stop.reason) from None
+                    status, result = 0, {"stopped": stop.reason}
+            finally:
+                with self.lock:
+                    self.__dict__.get("contact_guards", {}).pop(entry["id"], None)
+        archive_error = self._archive_done("board", {"kind": "answered", "at": time.time(), "post": post_id, "w": w, "status": status, "message_id": entry["id"],
+                                                     "outcome": entry["status"], "body": body, "contact": action}, "the answer %s" % entry["id"])
+        answer = self._contact_outcome(entry, reused=False)
+        if isinstance(result, dict) and result.get("stopped"):
+            answer["stopped"] = result["stopped"]
+        # Beside the outcome, never instead of it: a delivery whose trace or archive could not be written is delivered.
+        if entry.get("trace_error"):
+            answer["trace_error"] = entry["trace_error"]
+        if archive_error is not None:
+            answer["archive_error"] = archive_error
+        return answer
+
+    def _board_identity(self):
+        """The board this home posts to and reads, as its client was given it: part of a first answer's key, since a
+        post id names a post on one board."""
+        board = getattr(self.client, "board", None)
+        return board if isinstance(board, str) and board else self.host
+
+    def _contact_lock(self, action):
+        """One lock for each first answer, held while it is made and sent: never one lock over all of them, and never
+        the runtime's own, which a send must not hold across the network."""
+        with self.lock:
+            return self.__dict__.setdefault("contact_locks", {}).setdefault(action, threading.Lock())
+
+    def _drop_unsent(self, entry):
+        """Take out an entry for a first answer that never left, so the poke is not marked answered by it."""
+        with self.lock:
+            if self.outbox.get(entry["id"]) is entry and not entry.get("posting") and not entry.get("ever_open") and outbox_outcome(entry) == "never_sent":
+                del self.outbox[entry["id"]]
+        self.save_outbox()
+
+    def _contact_action(self, action):
+        """The first answer already made for this action: its outbox entry, or the mark it left when it was forgotten."""
+        with self.lock:
+            for entry in self.outbox.values():
+                if entry.get("action_key") == action:
+                    return entry
+            kept = self.effects.get(action)
+        return kept if isinstance(kept, dict) and kept.get("action_kind") == "contact_reply" else None
+
+    def _contact_outcome(self, entry, reused):
+        message_id = entry.get("id") if "envelope" in entry else entry.get("message_id")
+        outcome = outbox_outcome(entry) if "envelope" in entry else entry.get("outcome")
+        answer = {"post_id": entry.get("post_id"), "action_id": entry.get("action_key"), "message_id": message_id, "outcome": outcome,
+                  "reply_to": entry.get("contact_reply_to"), "reused": reused}
+        if entry.get("contact_reply_expires_at"):
+            # How long the conversation can go on at reply_to before a new address is needed.
+            answer["reply_to_expires_at"] = entry["contact_reply_expires_at"]
+        if outcome in ("unknown", "attempted"):
+            answer["note"] = "Whether it arrived is unknown. aamio outbox retry --id %s sends the same bytes again; a new answer is never sealed for this poke." % message_id
+        elif outcome == "never_sent":
+            answer["note"] = "It has not left this machine. aamio outbox retry --id %s sends it; a new answer is never sealed for this poke." % message_id
+        elif outcome == "delivered":
+            answer["note"] = "Delivered to the sender's inbox, which is not the same as read. A reply comes to your board inbox at reply_to, and read shows it."
+        elif outcome == "refused":
+            answer["note"] = "The sender's inbox refused it, so it was not stored there. This poke keeps its first answer as it was."
+        return answer
 
     def pokes_taken(self):
         """The pokes the listener kept and nobody was told of yet, each once, for a read to carry.

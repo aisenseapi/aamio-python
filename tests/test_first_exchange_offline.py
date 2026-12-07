@@ -432,7 +432,7 @@ def test_the_readme_counts_what_pip_installs():
     the last release is named apart, and the next version stops here until the words follow."""
     readme = open(os.path.join(os.path.dirname(HERE), "README.md"), encoding="utf-8").read()
 
-    assert "twenty-seven tools" in readme, "the core, whatever is installed beside it"
+    assert "twenty-nine tools" in readme, "the core, whatever is installed beside it"
     if mcp_server.__version__ == "0.6.24":
         assert "In the source and not yet in a package: `aamio_addon_domain_check`" in readme
     elif mcp_server.__version__ == "0.7.4":

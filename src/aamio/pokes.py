@@ -24,6 +24,7 @@ import socket
 import threading
 import time
 
+from .contact import contact_view, listed_at as contact_listed_at, origins_of as contact_origins, reply_address
 from .crypto import key_hash
 from .errors import CodedLookupError, CodedValueError
 
@@ -217,17 +218,35 @@ class Pokes:
         if key == self.rt.keys.public or expire_at <= now:
             return False
         tag = poke_tag(self.rt.keys.hash[:8])
+        # Only the places that can have listed it: never a place other than the scope its own signed body names.
+        at = contact_listed_at(at, where, post)
         places = sorted({where[i]["place"] for i in at if type(i) is int and 0 <= i < len(where) and (where[i]["door"] or tag in tags)})
         if not places:
             return False
+        # Where it came from, by the place's address rather than its local name, and where an answer goes: the w in
+        # the post's signed body. Kept so the poke can be answered as a contact invitation, from 0.7.9.
+        origins = contact_origins(at, where, tags, tag)
+        w = reply_address(post.get("w"))
         known = state["pokes"].get(pid)
         if known is not None:
             known["places"] = sorted(set(known.get("places") or []) | set(places))
+            # A second sight of the same post fills in what an older cache did not keep, and never changes what the
+            # first established: another key, inbox or origin under the same id is not believed.
+            if known.get("key") == key:
+                if not known.get("w") and w:
+                    known["w"] = w
+                merged = [one for one in known.get("origins") or [] if isinstance(one, dict)]
+                for one in origins:
+                    if one not in merged:
+                        merged.append(one)
+                known["origins"] = merged
             return False
         state["pokes"][pid] = {
             "id": pid,
             "key": key,
             "places": places,
+            "origins": origins,
+            "w": w,
             "expire_at": expire_at,
             "title": post.get("title") if isinstance(post.get("title"), str) else "",
             "text": post.get("text") if isinstance(post.get("text"), str) else "",
@@ -258,7 +277,17 @@ class Pokes:
                 if full else
                 "from a key that is not in your address book. Its words are shown only when asked for: aamio poke show %s, or aamio_pokes with this id" % record["id"]
             )
+        shown["contact"] = contact_view(record, own_prefix=self.rt.keys.hash[:8], partner=partner["name"] if partner else None, full=full)
         return shown
+
+    def record(self, post_id):
+        """The kept poke itself, live, or None: what an answer is built from, never a view of it."""
+        now = int(time.time())
+        with self.rt.lock:
+            record = self._state()["pokes"].get(post_id)
+        if record is None or record["expire_at"] <= now:
+            return None
+        return dict(record)
 
     def live(self):
         now = int(time.time())

@@ -11,6 +11,14 @@ once and stays dispatching, first reserved, then submitted when the webhook
 answered and accepted when the routine has claimed it, until the receipt the
 routine writes says how it ended. Neither kind is ever sent twice, and no time
 that passes frees a round that may still be running.
+
+The owner chooses once what a round may do and where from: in assessment mode
+the worker reads its pokes and writes an assessment, in contact mode it may also
+make the one first answer to each, through the owner's own operation. places
+says which kinds of place, open, scope and door, a wake handles, told by the
+place's address and checked before a round starts, so a poke from elsewhere is
+never shown to a model. A round's access lives as long as the round: a grant the
+bridge holds, and for a host's routine a grant file beside its receipts.
 """
 
 from dataclasses import dataclass
@@ -23,6 +31,8 @@ import sqlite3
 import threading
 import time
 
+from .contact import KINDS as CONTACT_KINDS, ContactAuthority, admitted as contact_admitted
+from .wake_bridge import Grant
 from .wake_webhook import body_for
 
 CONFIG = "wake.json"
@@ -36,6 +46,10 @@ WEBHOOK_TARGETS = ("grok",)
 TARGETS = ("claude", "ollama") + WEBHOOK_TARGETS
 # A wake that did not reach the host at all is tried again later, this many times in all, and then it is failed.
 NOT_REACHED_TRIES = 8
+# What a round may do: read its pokes and assess them, or also make the one first answer to each.
+MODES = ("assessment", "contact")
+# Beside the routine's receipts: how a host's routine reaches the owner's bridge for the round it was handed.
+GRANT_FILE = "aamio-wake-grant.json"
 MAX_RESULT = 262144
 
 
@@ -141,7 +155,9 @@ class WakeQueue:
                        "error='owner stopped while handing the wake over; whether it reached the host is unknown' "
                        "WHERE state='dispatching' AND dispatch_kind='webhook' AND COALESCE(dispatch_phase,'reserved')='reserved'", (now,))
 
-    def claim(self, target):
+    def claim(self, target, admit=None):
+        """Reserve the next round run here. admit(row) gives why the owner's places do not cover the poke, and that
+        round is failed with the reason before any model sees it."""
         now = time.time()
         with self.lock, self._db() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -150,18 +166,25 @@ class WakeQueue:
             if db.execute("SELECT 1 FROM rounds WHERE state IN ('dispatching','uncertain') LIMIT 1").fetchone():
                 return None
             db.execute("UPDATE rounds SET state='expired',updated=? WHERE state='pending' AND expires<=?", (now, now))
-            row = db.execute("SELECT * FROM rounds WHERE target=? AND state='pending' AND ready=1 ORDER BY created,wake_id LIMIT 1", (target,)).fetchone()
-            if row is None:
-                return None
-            db.execute("UPDATE rounds SET state='dispatching',dispatch_kind='sync',updated=? WHERE wake_id=?", (now, row["wake_id"]))
-            return WakeRequest(row["wake_id"], row["target"], (row["post_id"],), json.loads(row["context"]))
+            rows = db.execute("SELECT * FROM rounds WHERE target=? AND state='pending' AND ready=1 ORDER BY created,wake_id", (target,)).fetchall()
+            for row in rows:
+                why = admit(row) if admit is not None else None
+                if why is not None:
+                    db.execute("UPDATE rounds SET state='failed',dispatch_kind='sync',error=?,updated=? WHERE wake_id=? AND state='pending'",
+                               ("not handled: " + why, now, row["wake_id"]))
+                    continue
+                db.execute("UPDATE rounds SET state='dispatching',dispatch_kind='sync',updated=? WHERE wake_id=?", (now, row["wake_id"]))
+                return WakeRequest(row["wake_id"], row["target"], (row["post_id"],), json.loads(row["context"]))
+            return None
 
-    def claim_webhook(self, target):
+    def claim_webhook(self, target, admit=None):
         """Reserve the next wake for a host, with all that identifies the attempt saved before any I/O.
 
-        The wire id is "wk-" and the wake id, the same at every attempt and after a restart. A poke found only through a
-        scope or a door is not handed over: the routine reads posts from the open board, and a scope's post is never
-        read there or by any other public way round. It is failed, and says why."""
+        The wire id is "wk-" and the wake id, the same at every attempt and after a restart. admit(row), from a
+        configuration that names its places, gives why the owner's places do not cover the poke: the routine reads it
+        through the owner's bridge, a scope's and a door's too. Without it, as configured before 0.7.9, a poke found
+        only through a scope or a door is not handed over: that routine reads posts from the open board, and a scope's
+        post is never read there or by any other public way round. Either is failed, and says why."""
         now = time.time()
         with self.lock, self._db() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -174,9 +197,13 @@ class WakeQueue:
                 pokes = context.get("pokes") if isinstance(context, dict) else None
                 poke = pokes[0] if isinstance(pokes, list) and len(pokes) == 1 and isinstance(pokes[0], dict) else {}
                 why = None
-                if poke.get("places") != ["open"]:
+                if admit is not None:
+                    refused = admit(row)
+                    if refused is not None:
+                        why = "not handed over: " + refused
+                elif poke.get("places") != ["open"]:
                     why = "not handed over: it came through a scope or a door, and the routine reads only the open board"
-                else:
+                if why is None:
                     wire = "wk-" + row["wake_id"]
                     try:
                         payload, digest = body_for(wire, target, [(row["post_id"], poke.get("hash_prefix"))])
@@ -316,6 +343,15 @@ def configuration(runtime):
         raise ValueError("wake.json must select claude, ollama or grok")
     if value["target"] in WEBHOOK_TARGETS and not all(isinstance(value.get(name), str) and value[name] for name in ("url_file", "secret_file", "receipts")):
         raise ValueError("wake.json for grok must name url_file, secret_file and receipts")
+    if value.get("mode", "assessment") not in MODES:
+        raise ValueError("wake.json mode must be assessment or contact")
+    places = value.get("places")
+    if places is not None and (not isinstance(places, list) or not places or len(set(places)) != len(places) or any(one not in CONTACT_KINDS for one in places)):
+        raise ValueError("wake.json places must list open, scope or door, each once")
+    if value.get("mode") == "contact" and places is None:
+        raise ValueError("a wake in contact mode names the places it handles")
+    if value["target"] in WEBHOOK_TARGETS and places is not None and not (isinstance(value.get("grant_file"), str) and value["grant_file"]):
+        raise ValueError("wake.json for grok with places must name its grant_file")
     return value
 
 
@@ -337,6 +373,13 @@ class WakeService:
         self.hold_until = 0.0
         self.failures = 0
         self.said = set()
+        self.mode = config.get("mode", "assessment")
+        # The kinds of place this wake handles, or None for a configuration from before 0.7.9: there a round run here
+        # handled every place the listener read, and a host only the open board, as they did.
+        self.places = config.get("places")
+        # A host's routine reaches the owner's bridge through this file, from a configuration that names its places.
+        self.grant_file = config.get("grant_file") if self.kind == "webhook" and self.places is not None else None
+        self.grant = None
 
     def prepare(self, state):
         self.queue.prepare(self.target, [self.rt.pokes.view(poke) for poke in state["pokes"].values()])
@@ -364,27 +407,54 @@ class WakeService:
             self.said.add(key)
             self.rt.log(text)
 
-    def _adapter(self, request):
+    def _admit_row(self, row):
+        """Why the places this wake handles do not cover a round's poke, or None. Read from the poke this home keeps,
+        by the address of the place it came from, never from the round's saved context or a place's local name."""
+        record = self.rt.pokes.record(row["post_id"])
+        if record is None:
+            return "the poke is no longer kept here"
+        return contact_admitted(record, self.places)
+
+    def _new_grant(self, wake_id, post_ids, wire=None, digest=None):
+        """A round's access: its pokes, and in contact mode their one first answer from the places this wake handles."""
+        places = self.places
+        claimed = None
+        if wire is not None:
+            claimed = lambda: self._claimed(wire, digest)
+        return Grant(post_ids, wake_id=wake_id, wire_wake_id=wire, reply=self.mode == "contact",
+                     admit=(lambda record: contact_admitted(record, places)) if places is not None else None, claimed=claimed)
+
+    def _claimed(self, wire, digest):
+        """Whether the routine has claimed this very wake in its receipts, and not ended it."""
+        receipt = self._webhook().read_receipt(wire)
+        return isinstance(receipt, dict) and receipt.get("state") == "accepted" and receipt.get("payload_sha256") == digest
+
+    def _adapter(self, request, grant):
         if self.adapter is not None:
             return self.adapter
         if self.target == "ollama":
             from .wake_ollama import OllamaAdapter
+            reply = None
+            if grant.reply:
+                def reply(post_id, text):
+                    return self.rt._poke_answer_authorized(post_id, text, authority=ContactAuthority.worker(request.wake_id, grant.check))
             return OllamaAdapter(model=self.config["model"], port=self.config.get("port", 11434),
                                  timeout=self.config.get("timeout", 120), fetch_poke=self.rt.pokes.show,
                                  num_predict=self.config.get("num_predict", 1024),
                                  think=self.config.get("think", False),
                                  temperature=self.config.get("temperature", 0.0),
-                                 system=self.config.get("system", ""))
+                                 system=self.config.get("system", ""), reply_poke=reply)
         from .wake_bridge import WakeBridge
         from .wake_claude import ClaudeCodeAdapter
         if self.bridge is None:
             self.bridge = WakeBridge(self.rt).start()
-        self.bridge.allow(request.post_ids)
+        self.bridge.allow(grant)
         return ClaudeCodeAdapter(executable=self.config["executable"], cwd=self.config["cwd"],
                                  model=self.config.get("model"), timeout=self.config.get("timeout", 120),
                                  budget_usd=self.config.get("budget_usd", 0.25),
                                  bridge=self.bridge.mcp_config, bridge_env=self.bridge.env,
-                                 config_dir=self.config.get("config_dir"), expires_at=self.config.get("expires_at"))
+                                 config_dir=self.config.get("config_dir"), expires_at=self.config.get("expires_at"),
+                                 contact=grant.reply)
 
     def _webhook(self):
         if self.adapter is None:
@@ -404,12 +474,14 @@ class WakeService:
             self.rt.log("wake authorization expired; no new rounds will start")
             return False
         with self.rt.lock:
-            request = self.queue.claim(self.target)
+            request = self.queue.claim(self.target, admit=self._admit_row if self.places is not None else None)
         if request is None:
             return False
         dispatched = False
+        grant = None
         try:
-            adapter = self._adapter(request)
+            grant = self._new_grant(request.wake_id, request.post_ids)
+            adapter = self._adapter(request, grant)
             dispatched = True
             result = adapter.perform(request)
             self.queue.finish(request.wake_id, "completed", result=result)
@@ -423,9 +495,50 @@ class WakeService:
             self.queue.finish(request.wake_id, state, result=detail, error=type(error).__name__)
             self.rt.log("wake %s: %s (%s)" % (request.wake_id, state, type(error).__name__))
         finally:
+            # The round has ended: an answer it began and has not yet sent sends nothing now.
+            if grant is not None:
+                grant.revoke()
             if self.bridge is not None:
                 self.bridge.allow(())
         return True
+
+    def _open_grant(self, wake_id, post_ids, wire, digest):
+        """The grant of the round handed to the host, and its file, written before the webhook goes."""
+        if self.bridge is None:
+            from .wake_bridge import WakeBridge
+            self.bridge = WakeBridge(self.rt).start()
+        grant = self._new_grant(wake_id, post_ids, wire, digest)
+        self.bridge.allow(grant)
+        try:
+            self.bridge.write_grant(self.grant_file, self.rt.keys.hash)
+        except BaseException:
+            self.bridge.allow(())
+            raise
+        self.grant = grant
+
+    def _hold_grant(self, active):
+        """The round handed to the host keeps its grant: after the owner's restart it gets it again, with a new
+        address and token, and no webhook is sent again for it."""
+        if self.grant is not None and self.grant.live and self.grant.wake_id == active["wake_id"]:
+            return
+        try:
+            self._open_grant(active["wake_id"], (active["post_id"],), active["wire_wake_id"], active["payload_sha256"])
+        except Exception as error:
+            self._say("grant-" + active["wake_id"], "wake %s: its grant could not be written (%s); the routine cannot read or answer until it is" % (active["wake_id"], type(error).__name__))
+
+    def _end_grant(self):
+        """The round's access ends: the grant is revoked and its file taken away."""
+        if self.grant is not None:
+            self.grant.revoke()
+            self.grant = None
+        if self.bridge is not None:
+            self.bridge.allow(())
+        if self.grant_file is not None:
+            try:
+                from .wake_bridge import WakeBridge
+                WakeBridge.remove_grant(self.grant_file)
+            except OSError as error:
+                self._say("grant-file", "the wake grant file could not be taken away (%s)" % type(error).__name__)
 
     def _step_webhook(self):
         """One step for a host started by webhook: follow the round that holds the place, or hand over the next."""
@@ -437,6 +550,8 @@ class WakeService:
             if (active["dispatch_kind"] != "webhook" or active["target"] != self.target
                     or not active["wire_wake_id"] or not active["payload_sha256"]):
                 return False
+            if self.grant_file is not None:
+                self._hold_grant(active)
             try:
                 receipt = adapter.read_receipt(active["wire_wake_id"])
             except (OSError, ValueError, sqlite3.Error) as error:
@@ -445,6 +560,8 @@ class WakeService:
             if receipt is None or not self.queue.reconcile(active, receipt):
                 return False
             self.rt.log("wake %s: the routine's receipt says %s" % (active["wake_id"], receipt.get("state")))
+            if receipt.get("state") in ("completed", "failed"):
+                self._end_grant()
             return True
         # An expired authorization starts nothing new; the receipts of rounds handed over are still read above.
         if self.config.get("expires_at") is not None and time.time() >= self.config["expires_at"]:
@@ -453,14 +570,23 @@ class WakeService:
         if time.monotonic() < self.hold_until:
             return False
         with self.rt.lock:
-            request = self.queue.claim_webhook(self.target)
+            request = self.queue.claim_webhook(self.target, admit=self._admit_row if self.places is not None else None)
         if request is None:
             return False
+        if self.grant_file is not None:
+            # The routine reads and answers through the owner's bridge: its grant is there before the webhook goes.
+            try:
+                self._open_grant(request.wake_id, request.post_ids, request.wire_wake_id, request.payload_sha256)
+            except Exception as error:
+                again = self.queue.not_started(request, "grant_not_written", retry=True)
+                self.rt.log("wake %s: not started, its grant could not be written (%s)%s" % (request.wake_id, type(error).__name__, "; tried again later" if again else ""))
+                return True
         try:
             adapter.submit_once(request)
         except Exception as error:
             code = getattr(error, "code", type(error).__name__)
             if getattr(error, "uncertain", True) is False:
+                self._end_grant()
                 again = self.queue.not_started(request, code, retry=getattr(error, "retry", False) is True)
                 if again:
                     self.failures += 1
@@ -492,6 +618,10 @@ class WakeService:
         # the home while its worker is still active would allow a second owner.
         if self.thread is not None and self.thread is not threading.current_thread():
             self.thread.join()
+        if self.grant_file is not None:
+            # The bridge goes with this process: its address and token are no use to the routine any more, and the next
+            # start writes the round's grant again.
+            self._end_grant()
         if self.bridge is not None:
             self.bridge.close()
         self.rt.__dict__.pop("_wake_service", None)
