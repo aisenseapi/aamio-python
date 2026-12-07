@@ -373,12 +373,15 @@ class Link:
         checks of 7 December 2026 a transport in the simulated air at eight times real time let go of a minute of sound,
         frames in it were lost, and nothing said that it read slower than the sound came. A slow machine in real time
         would do the same."""
-        if self.let_go_samples <= self.let_go_said:
+        # One look at the count serves what is said and what is booked as said: the audio callback can let go of more
+        # in between, and that is said the next time, not booked unsaid (a review of 7 December 2026).
+        observed = self.let_go_samples
+        if observed <= self.let_go_said:
             return
         if self.let_go_said_at is not None and now - self.let_go_said_at < LET_GO_SAID_EVERY:
             return
-        seconds = (self.let_go_samples - self.let_go_said) / self.audio.rate
-        self.let_go_said, self.let_go_said_at = self.let_go_samples, now
+        seconds = (observed - self.let_go_said) / self.audio.rate
+        self.let_go_said, self.let_go_said_at = observed, now
         self.say({"t": "status", "state": "up", "reason": "listening on %s, in the %s band, but reading fell more than %d seconds behind what was heard, "
                                                           "and %.2f seconds of sound were let go unread, with any packet in them: this machine reads the "
                                                           "sound slower than it comes" % (self.audio.describe(), self.mode, BACKLOG_SECONDS, seconds)})

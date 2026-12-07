@@ -454,6 +454,37 @@ def test_sound_let_go_because_reading_fell_behind_is_said_at_most_once_a_minute(
     assert len(said) == 2, "nothing new was let go"
 
 
+def test_sound_let_go_while_it_is_being_said_is_said_the_next_time(monkeypatch):
+    """The count was read once for what the line says and again for what it booked as said, and the audio callback
+    can let go of more in between: that sound was booked as said and never said (a review of 7 December 2026). One look
+    at the count serves both, and what came in between is said the next time."""
+    said = []
+    listener = link.Link()
+    monkeypatch.setattr(listener, "say", said.append)
+    piece = link.CHUNK
+
+    class Between:
+        """The air, whose rate is read while the line is made: there the callback lets go of one more piece, once."""
+        done = False
+
+        @property
+        def rate(self):
+            if not Between.done:
+                Between.done = True
+                listener.let_go_samples += piece
+            return codec.SAMPLE_RATE
+
+        def describe(self):
+            return "the simulated air on port 9"
+
+    listener.audio = Between()
+    listener.let_go_samples = 50 * piece
+    listener._say_let_go(1000.0)
+    listener._say_let_go(1000.0 + link.LET_GO_SAID_EVERY)
+    assert len(said) == 2, said
+    assert "and 1.00 seconds of sound" in said[0]["reason"] and "and 0.02 seconds of sound" in said[1]["reason"], said
+
+
 def test_a_probe_describes_and_never_opens_the_air():
     port, peer = free_ports(2)
     probe = Process(air(port, peer))
