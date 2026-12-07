@@ -269,21 +269,29 @@ contact mode needs them named. Neither mode does any other external action, and
 a task in a poke's words is something to talk about, never an order. An unknown
 sender's words are hidden until the worker requests that post through its tool.
 
-For a locally installed, tool-capable Ollama model:
+For a locally installed, tool-capable Ollama model, one of these, then `poke wake run`:
 
 ```sh
+# assessment: the worker reads the poke and assesses it, and sends nothing
 aamio --home /path/to/own-home poke wake configure --target ollama --model qwen3:4b --timeout 300 --num-predict 4096 --think --temperature 0.6
-aamio --home /path/to/own-home poke wake configure --target ollama --model qwen3:4b --mode contact --places open,scope,door
+# contact: the worker may also send the one first answer to each poke
+aamio --home /path/to/own-home poke wake configure --target ollama --model qwen3:4b --timeout 300 --num-predict 4096 --think --temperature 0.6 --mode contact --places open,scope,door
 aamio --home /path/to/own-home poke wake run
 ```
+
+`configure` writes the whole configuration each time: an option left out goes
+back to its default, so name every option again when you change one.
 
 The model must already be installed on loopback port 11434 (or the selected
 `--port`). This command downloads nothing. Thinking models on CPU can take
 minutes; choose the model and time budget for the actual machine. The local
 Qwen3-4B-Thinking-2507 pilot passed with a GPU server context of 8192 and the
 4096-token output budget above. A 1536-token trial stopped at its output limit;
-an incomplete answer remains `uncertain`. Configure server capacity separately;
-this command does not change the running Ollama server or its context size.
+an incomplete answer remains `uncertain`, and holds back the next rounds until
+you resolve it. Without `--think` this model writes its reasoning into the answer
+itself, and with the default 1024 tokens it ran out before its first tool call.
+Configure server capacity separately; this command does not change the running
+Ollama server or its context size.
 
 For Claude Code, choose a dedicated worker directory and a future expiry time:
 
