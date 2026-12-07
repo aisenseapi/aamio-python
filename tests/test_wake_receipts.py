@@ -244,6 +244,25 @@ def test_uncertain_and_resolve_from_the_command_line(capsys, monkeypatch, config
     assert code == 0 and status["state"] == "failed"
 
 
+@pytest.mark.parametrize("written", [None, "{not json"], ids=["missing", "not_json"])
+def test_a_finish_that_cannot_read_its_result_file_changes_nothing_and_says_so(tmp_path, capsys, monkeypatch, config, written):
+    # A routine finished before it wrote its result file and got only the file's error; its round stood accepted until
+    # it wrote the file and finished again (a review of 7 December 2026). Nothing changes, and it says what to do.
+    code, claimed = run(capsys, "claim", "--config", config, event=payload(), monkeypatch=monkeypatch)
+    result = tmp_path / "result.json"
+    if written is not None:
+        result.write_text(written, encoding="utf-8")
+    code, said = run(capsys, "finish", "--config", config, "--claim-ref", claimed["claim_ref"], "--state", "completed", "--result-file", str(result))
+    assert code == 2 and said["error"] == "result_file_unreadable" and said["work"] is False
+    assert said["message"].startswith("FileNotFoundError" if written is None else "JSONDecodeError")
+    assert "Nothing was changed" in said["note"] and "same claim reference" in said["note"]
+    code, status = run(capsys, "status", "--config", config, "--wake-id", claimed["wake_id"])
+    assert status["state"] == "accepted" and status["result"] is None
+    result.write_text(json.dumps({"routine_completed": True}), encoding="utf-8")
+    code, done = run(capsys, "finish", "--config", config, "--claim-ref", claimed["claim_ref"], "--state", "completed", "--result-file", str(result))
+    assert code == 0 and done["state"] == "completed" and done["result"] == {"routine_completed": True}
+
+
 def test_a_configuration_with_anything_else_is_refused(tmp_path, capsys, monkeypatch):
     path = tmp_path / "receipts.json"
     path.write_text(json.dumps({"store": str(tmp_path / "r.sqlite"), "home": "h", "target": "grok", "url": "x"}), encoding="utf-8")

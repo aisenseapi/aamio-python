@@ -8,6 +8,7 @@ service's docs, section 9): a friend who wants to talk to a friend is as much a 
 """
 
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -1186,6 +1187,104 @@ def test_routine_reply_whose_inbox_cannot_be_opened_is_said_so_and_goes_later(ho
     value, code = host.routine("reply", "--grant", host.config["grant_file"], post_id, "--text", "Hei, mottatt!")
     assert code == 0 and value["contact"]["outcome"] == "delivered" and value["contact"]["reused"] is False
     assert [one["body"]["text"] for one in answers_of(host.pair.sender, post_id)] == ["Hei, mottatt!"]
+
+
+# ------------------------------------------------------------------- a reply whose answer never reached the routine --
+
+def lose_the_next_answer(monkeypatch):
+    """Once: the request reaches the bridge and the bridge answers in full, but the routine gets a closed connection, as
+    when the answer is lost on its way. What the bridge said is kept beside it, for the test to compare with."""
+    import aamio.wake_bridge as bridge_module
+    real = bridge_module.build_opener
+    seen = {"armed": True}
+
+    def build_opener(*handlers):
+        opener = real(*handlers)
+        if not seen.pop("armed", False):
+            return opener
+
+        class Lost:
+            def open(self, request, timeout=None):
+                with opener.open(request, timeout=timeout) as response:
+                    seen["status"], seen["value"] = response.status, json.loads(response.read())
+                raise http.client.RemoteDisconnected("Remote end closed connection without response")
+
+        return Lost()
+
+    monkeypatch.setattr(bridge_module, "build_opener", build_opener)
+    return seen
+
+
+@pytest.mark.parametrize("place", ["open", "scope", "door"])
+def test_a_routine_reply_whose_answer_was_lost_is_asked_again_with_the_same_words(hosted, monkeypatch, place):
+    # The reply went out, and the answer that said so never reached the routine, which was told only bridge_unavailable,
+    # as when the owner is not running (a review of 7 December 2026). The same words find the first answer, other words
+    # are refused, the sender has one message, and the claim is the routine's still.
+    host = hosted(place)
+    post_id, sent = host.pair.invited(text="Hei C, kan vi snakke?")
+    assert host.service.step() is True
+    claim = host.store.claim(json.loads(host.hook.requests[0]["body"]), provider_request_id="run-1")
+    lost = lose_the_next_answer(monkeypatch)
+    value, code = host.routine("reply", "--grant", host.config["grant_file"], post_id, "--text", "Hei, mottatt!")
+    assert code == 1 and value["error"] == "bridge_unavailable" and "Ask again with the same words" in value["note"]
+    first = lost["value"]["contact"]
+    assert lost["status"] == 200 and first["outcome"] == "delivered" and first["reused"] is False
+    assert len(host.pair.service.bodies_at(sent["inbox"])) == 1
+    assert host.store.status(claim["wake_id"])["state"] == "accepted"
+    again, code = host.routine("reply", "--grant", host.config["grant_file"], post_id, "--text", "Hei, mottatt!")
+    assert code == 0 and again["contact"]["reused"] is True
+    assert (again["contact"]["action_id"], again["contact"]["message_id"]) == (first["action_id"], first["message_id"])
+    other, code = host.routine("reply", "--grant", host.config["grant_file"], post_id, "--text", "Andre ord")
+    assert code == 1 and other["error"] == "contact_conflict"
+    assert len(host.pair.service.bodies_at(sent["inbox"])) == 1
+    host.store.finish(claim["wake_id"], claim["claim_token"], state="completed", result={"replied": True})
+    assert host.service.step() is True
+    assert host.service.queue.rows()[0]["state"] == "completed" and len(host.hook.requests) == 1
+
+
+def test_a_lost_answer_and_then_an_owner_restart_still_find_the_same_first_answer(hosted, monkeypatch):
+    host = hosted("door")
+    post_id, sent = host.pair.invited(text="Hei C.")
+    assert host.service.step() is True
+    assert host.store.claim(json.loads(host.hook.requests[0]["body"]))["claimed"]
+    lost = lose_the_next_answer(monkeypatch)
+    value, code = host.routine("reply", "--grant", host.config["grant_file"], post_id, "--text", "Hei!")
+    assert code == 1 and value["error"] == "bridge_unavailable"
+    host.service.close()
+    host.service = host.start()
+    host.service.step()
+    again, code = host.routine("reply", "--grant", host.config["grant_file"], post_id, "--text", "Hei!")
+    assert code == 0 and again["contact"]["reused"] is True and again["contact"]["message_id"] == lost["value"]["contact"]["message_id"]
+    assert len(host.pair.service.bodies_at(sent["inbox"])) == 1 and len(host.hook.requests) == 1
+
+
+def test_a_routine_that_stops_waiting_for_its_reply_finds_it_with_the_same_words(hosted, monkeypatch):
+    # No fault put in: the routine waited less long than the reply took, and went on without its answer.
+    import aamio.wake_bridge as bridge_module
+    host = hosted("open", places=("open",))
+    post_id, sent = host.pair.invited()
+    assert host.service.step() is True
+    assert host.store.claim(json.loads(host.hook.requests[0]["body"]))["claimed"]
+    receiver = host.pair.receiver
+    deliver, started = receiver._deliver, []
+
+    def slow(entry, **kwargs):
+        started.append(entry["id"])
+        time.sleep(1.5)
+        return deliver(entry, **kwargs)
+
+    monkeypatch.setattr(receiver, "_deliver", slow)
+    monkeypatch.setattr(bridge_module, "REPLY_TIMEOUT", 0.5)
+    value, code = host.routine("reply", "--grant", host.config["grant_file"], post_id, "--text", "Hei.")
+    assert code == 1 and value["error"] == "bridge_unavailable" and "Ask again with the same words" in value["note"]
+    waited = time.monotonic() + 10
+    while not host.pair.service.bodies_at(sent["inbox"]) and time.monotonic() < waited:
+        time.sleep(0.05)
+    assert len(started) == 1, "the reply was under way when the routine stopped waiting"
+    monkeypatch.setattr(bridge_module, "REPLY_TIMEOUT", 90)
+    again, code = host.routine("reply", "--grant", host.config["grant_file"], post_id, "--text", "Hei.")
+    assert code == 0 and again["contact"]["reused"] is True and again["contact"]["outcome"] == "delivered"
+    assert again["contact"]["message_id"] == started[0] and len(host.pair.service.bodies_at(sent["inbox"])) == 1
 
 
 # ------------------------------------------------------ forgetting a first answer while the same poke is answered again --

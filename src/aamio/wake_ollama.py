@@ -2,9 +2,10 @@
 
 The caller owns the home and reserves the wake before calling perform. This adapter never retries a generation:
 a request that broke off can have reached Ollama, and its outcome belongs in the caller's uncertain state, as does a
-turn that tried a first answer. A turn Ollama finished that sent nothing is known in full and fails instead, since
-this runtime did every lookup itself. It neither opens an Aamio home nor publishes presence. Its tools read the pokes
-assigned to this wake and, in contact mode, make the one first answer to one of them through this runtime.
+first answer whose outcome the outbox has not settled. A turn Ollama finished with nothing unsettled is known in full
+and fails instead, since this runtime did every lookup and answer itself. It neither opens an Aamio home nor
+publishes presence. Its tools read the pokes assigned to this wake and, in contact mode, make the one first answer
+to one of them through this runtime.
 """
 
 import http.client
@@ -54,6 +55,10 @@ POKE_SHOW = {
                        "required": ["post_id"], "additionalProperties": False},
     },
 }
+
+
+# What the outbox says of a first answer when its outcome is known: it arrived, the service refused it, or it never left.
+SETTLED = ("delivered", "refused", "never_sent")
 
 
 class OllamaWakeError(RuntimeError):
@@ -197,12 +202,12 @@ class OllamaAdapter:
     def perform(self, request):
         """Return output/model/tool_calls; the caller durably saves the result before declaring completion.
 
-        A turn that broke off leaves its round uncertain, and so does one that tried a first answer, whose outcome the
-        outbox keeps. A turn Ollama finished that sent nothing fails its round instead: this runtime did every lookup
-        itself, so nothing about it is unknown, and an uncertain round held back every poke after it until its owner
-        ended it (a model answered a door's poke with nothing in the release check of 7 December 2026).
+        A turn that broke off leaves its round uncertain, and so does a first answer whose outcome the outbox has not
+        settled. A turn Ollama finished with nothing unsettled fails its round instead: this runtime did every lookup
+        and answer itself, so nothing about it is unknown, and an uncertain round held back every poke after it until
+        its owner ended it (a model answered a door's poke with nothing in the release check of 7 December 2026).
         """
-        progress = {"started": False, "finished": False, "replied": False, "tool_calls": []}
+        progress = {"started": False, "finished": False, "reply_unsettled": False, "tool_calls": []}
         try:
             return self._perform(request, progress)
         except OllamaWakeError as error:
@@ -217,8 +222,8 @@ class OllamaAdapter:
 
     @staticmethod
     def _uncertain(progress):
-        """Uncertain once a turn started, unless Ollama finished it and no first answer was tried."""
-        return progress["started"] and (not progress["finished"] or progress["replied"])
+        """Uncertain once a turn started, unless Ollama finished it and every first answer tried has a settled outcome."""
+        return progress["started"] and (not progress["finished"] or progress["reply_unsettled"])
 
     def _perform(self, request, progress):
         allowed = frozenset(request.post_ids)
@@ -284,10 +289,15 @@ class OllamaAdapter:
                 messages.append(message)
                 for name, pid, text in validated:
                     if name == "poke_reply":
-                        # The owner's own operation: its outcome is the outbox's, never the model's word for it.
-                        progress["replied"] = True
+                        # The owner's own operation: its outcome is the outbox's, never the model's word for it. It is
+                        # unsettled until the outbox says otherwise, and an earlier unsettled answer stays so whatever
+                        # comes of this one.
+                        earlier = progress["reply_unsettled"]
+                        progress["reply_unsettled"] = True
                         try:
                             outcome = self.reply_poke(pid, text)
+                            if isinstance(outcome, dict) and outcome.get("outcome") in SETTLED:
+                                progress["reply_unsettled"] = earlier
                             body = _json({"contact": outcome})
                             called.append({"name": "poke_reply", "post_id": pid, "outcome": outcome.get("outcome"), "message_id": outcome.get("message_id"),
                                            "action_id": outcome.get("action_id"), "reused": outcome.get("reused")})

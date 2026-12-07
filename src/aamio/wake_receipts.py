@@ -22,7 +22,8 @@ stopped, resolves it.
 
 FILE is JSON with store (the database path), home and target. claim reads the webhook's JSON body, takes the platform's
 request id from CURSOR_REQUEST_ID when it is set, and exits 0 when this round owns the wake, 3 when it must do nothing.
-The token stays in a private file beside the database; the round gets a claim reference to finish with.
+The token stays in a private file beside the database; the round gets a claim reference to finish with. finish reads
+the round's result file before anything changes, so one it cannot read leaves the claim as it was.
 """
 
 from contextlib import contextmanager
@@ -322,7 +323,15 @@ def main(argv=None):
                 token, wake_id = token_file.read_text(encoding="ascii").split()
             except (OSError, ValueError):
                 raise OwnershipError("no claim with this reference here") from None
-            result = json.loads(Path(args.result_file).read_text(encoding="utf-8")) if args.result_file else {}
+            try:
+                result = json.loads(Path(args.result_file).read_text(encoding="utf-8")) if args.result_file else {}
+            except (OSError, ValueError, RecursionError) as error:
+                # A routine that finished before it wrote its result file got only the file's error, and its round
+                # stood accepted until it wrote the file and tried again (a review of 7 December 2026).
+                return _say({"error": "result_file_unreadable", "message": "%s: %s" % (type(error).__name__, error),
+                             "note": "Nothing was changed, and the claim is still this round's. Write the result file and "
+                                     "finish again with the same claim reference; what was answered stands, and nothing "
+                                     "needs answering again.", "work": False}, 2)
             done = store.finish(wake_id, token, state=args.state, result=result)
             token_file.unlink()
             return _say(done)

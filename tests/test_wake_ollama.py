@@ -291,9 +291,12 @@ def test_a_finished_turn_that_only_looked_says_so_and_fails(fake):
     assert error.value.tool_calls == [{"name": "poke_show", "post_id": "post-one"}]
 
 
-@pytest.mark.parametrize("outcome", ["delivered", "unknown", "raised"])
-def test_a_turn_that_tried_a_first_answer_stays_uncertain(fake, outcome):
-    # A first answer went out, or may have: the round is the owner's to end, with the outbox's word on it in the result.
+@pytest.mark.parametrize("outcome,uncertain", [("delivered", False), ("refused", False), ("never_sent", False),
+                                               ("unknown", True), ("raised", True)])
+def test_a_first_answer_holds_the_round_only_while_its_outcome_is_unsettled(fake, outcome, uncertain):
+    # A first answer the outbox settled leaves nothing unknown, and the round fails so the next poke has its round; one
+    # whose outcome is unknown, or whose call raised, may have gone out, and the round is the owner's to end. Either way
+    # the result has the outbox's word on it (a review of 7 December 2026).
     fake.responses = [tools(lookup(name="poke_reply", text="Hei!")), answer("")]
 
     def reply(pid, text):
@@ -303,9 +306,24 @@ def test_a_turn_that_tried_a_first_answer_stays_uncertain(fake, outcome):
 
     with pytest.raises(OllamaWakeError) as error:
         adapter(fake, fetch_poke=lambda pid: {"id": pid}, reply_poke=reply).perform(request())
-    assert error.value.code == "empty" and error.value.uncertain is True
+    assert error.value.code == "empty" and error.value.uncertain is uncertain
     assert [call["name"] for call in error.value.tool_calls] == ["poke_reply"]
     assert error.value.tool_calls[0].get("outcome", error.value.tool_calls[0].get("error")) == ("RuntimeError" if outcome == "raised" else outcome)
+
+
+def test_a_settled_answer_later_does_not_settle_an_unknown_one_before_it(fake):
+    # The first answer's outcome was unknown; the model answered again and that one was delivered. The first may still
+    # have gone out, so the round stays the owner's to end.
+    fake.responses = [tools(lookup(name="poke_reply", text="Hei!")), tools(lookup(name="poke_reply", text="Hei igjen!")), answer("")]
+    outcomes = iter(["unknown", "delivered"])
+
+    def reply(pid, text):
+        return {"outcome": next(outcomes), "message_id": "m-1", "action_id": "cr-1", "reused": False}
+
+    with pytest.raises(OllamaWakeError) as error:
+        adapter(fake, fetch_poke=lambda pid: {"id": pid}, reply_poke=reply).perform(request())
+    assert error.value.code == "empty" and error.value.uncertain is True
+    assert [call["outcome"] for call in error.value.tool_calls] == ["unknown", "delivered"]
 
 
 def test_a_turn_that_broke_off_after_a_finished_one_stays_uncertain(fake):

@@ -293,9 +293,10 @@ The model must already be installed on loopback port 11434 (or the selected
 minutes; choose the model and time budget for the actual machine. The local
 Qwen3-4B-Thinking-2507 pilot passed with a GPU server context of 8192 and the
 4096-token output budget above. A 1536-token trial stopped at its output limit;
-such a round fails and says the limit. Without `--think` this model writes its
-reasoning into the answer itself, and with the default 1024 tokens it ran out
-before its first tool call.
+such a round fails and says the limit. 4096 ran out too, in one round of six in
+the release check of 7 December, before the model's first tool call. Without
+`--think` this model writes its reasoning into the answer itself, and with the
+default 1024 tokens it ran out before its first tool call.
 Configure server capacity separately; this command does not change the running
 Ollama server or its context size.
 
@@ -350,7 +351,14 @@ pokes from the open board, as it did.
 A reply that fails with `board_inbox_unavailable` kept nothing: this runtime
 could not open the inbox the answer names on the service, for example while the
 network was down, and the routine asks again with the same words a little later.
-The same words again never make a second answer.
+The same words again never make a second answer. A reply that comes back
+`bridge_unavailable` got no answer from this runtime, which does not mean that
+nothing went out: the routine asks again with the same words, never with other
+words or under a new claim, and gets the first answer this poke has if it has one.
+
+The routine writes its result file before `finish`. A `finish` that cannot read
+it changes nothing: the claim is still the routine's, and it writes the file and
+finishes again with the same claim reference, without answering again.
 
 `poke wake run` listens without opening an inbox or publishing presence. The
 configured worker also runs alongside the normal poke listener in `aamio serve`.
@@ -370,10 +378,13 @@ read it as data. A round that has ended has no `dispatch_phase`, and its `error`
 says only what holds now. Reconnection or restart preserves the same completed answer
 and does not invoke the model again for that poke and target. A crash during a
 model call leaves `uncertain` and blocks new rounds, including after the poke's
-expiry. A turn of a local model that Ollama finished without sending anything, an
-empty answer or one cut at its output limit, fails its round instead, so the next
-poke has its round; one that broke off, or that tried a first answer, stays
-`uncertain`. A failed or uncertain round says why in its result, under `code` and
+expiry. A turn of a local model that Ollama finished with nothing left unknown
+fails its round instead, so the next poke has its round: a turn that sent
+nothing, such as an empty answer or one cut at its output limit, and one that
+went wrong after a first answer the outbox settled as `delivered`, `refused` or
+`never_sent`, which stays that poke's first answer. One that broke off, or whose
+first answer has no settled outcome, stays `uncertain`. A failed or uncertain
+round says why in its result, under `code` and
 `message`, for a local model with what it did under `tool_calls`, and the
 listener's log says the same, for an uncertain round with the command that ends
 it. Check the old worker and its recorded session before resolving it:

@@ -148,6 +148,45 @@ def test_an_answer_is_written_with_no_readiness_check_to_wait_on(bridge, monkeyp
     assert seen == [None, None]
 
 
+def test_a_reply_that_got_no_answer_says_it_may_have_gone_out(tmp_path):
+    # No answer from the bridge does not say that nothing went out, and bridge_unavailable alone said nothing of that (a
+    # review of 7 December 2026). Over MCP and from a routine alike; a read changes nothing and says nothing more.
+    from aamio.wake_bridge import routine
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(8)
+
+    def take_and_hang_up():
+        while True:
+            try:
+                connection, _ = listener.accept()
+            except OSError:
+                return
+            with connection:
+                connection.recv(65536)
+
+    threading.Thread(target=take_and_hang_up, daemon=True).start()
+    port = listener.getsockname()[1]
+    try:
+        env = {"AAMIO_WAKE_BRIDGE_URL": "http://127.0.0.1:%d/poke-show" % port, "AAMIO_WAKE_BRIDGE_TOKEN": "t" * 43,
+               "AAMIO_WAKE_BRIDGE_TOOLS": "poke_show,poke_reply"}
+
+        def call(name, arguments):
+            reply = dispatch({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}, env)
+            assert reply["result"]["isError"] is True
+            return json.loads(reply["result"]["content"][0]["text"])
+
+        replied = call("poke_reply", {"post_id": "allowed", "text": "Hei!"})
+        assert replied["error"] == "bridge_unavailable" and "Ask again with the same words" in replied["note"]
+        assert call("poke_show", {"post_id": "allowed"}) == {"error": "bridge_unavailable"}
+        grant = tmp_path / "grant.json"
+        grant.write_text(json.dumps({"version": 1, "url": "http://127.0.0.1:%d" % port, "token": "t" * 43}), encoding="utf-8")
+        value, code = routine(["reply", "--grant", str(grant), "allowed", "--text", "Hei!"])
+        assert code == 1 and value == replied
+    finally:
+        listener.close()
+
+
 def test_next_round_revokes_previous_workers_token_even_for_same_id(bridge):
     old = bridge.env["AAMIO_WAKE_BRIDGE_TOKEN"]
     bridge.allow(["allowed"])
