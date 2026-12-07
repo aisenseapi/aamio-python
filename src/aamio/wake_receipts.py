@@ -328,10 +328,11 @@ def main(argv=None):
             except (OSError, ValueError, RecursionError) as error:
                 # A routine that finished before it wrote its result file got only the file's error, and its round
                 # stood accepted until it wrote the file and tried again (a review of 7 December 2026).
+                # The note promises nothing of the claim: its owner may have ended it, and finish decides that.
                 return _say({"error": "result_file_unreadable", "message": "%s: %s" % (type(error).__name__, error),
-                             "note": "Nothing was changed, and the claim is still this round's. Write the result file and "
-                                     "finish again with the same claim reference; what was answered stands, and nothing "
-                                     "needs answering again.", "work": False}, 2)
+                             "note": "Nothing was changed by this finish. Write the result file and finish again with the same "
+                                     "claim reference, which is refused if the owner has ended the claim since. What was "
+                                     "answered stands, and nothing needs answering again.", "work": False}, 2)
             done = store.finish(wake_id, token, state=args.state, result=result)
             token_file.unlink()
             return _say(done)

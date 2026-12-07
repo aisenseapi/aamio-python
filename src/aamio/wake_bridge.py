@@ -19,6 +19,7 @@ import secrets
 import sys
 import threading
 import time
+from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
@@ -433,7 +434,9 @@ def _call(url, token, body, timeout, expect):
             refused.update({key: said[key] for key in ("error", "message", "note") if isinstance(said.get(key), str)})
             refused["error"] = said.get("error") if isinstance(said.get("error"), str) else "bridge_refused"
         return refused, True
-    except (URLError, OSError, ValueError):
+    except (URLError, OSError, ValueError, HTTPException):
+        # HTTPException: an answer broken off in its status line, headers or body is no OSError to Python's HTTP client,
+        # and it escaped from here (a review of 7 December 2026).
         return _unread("bridge_unavailable", expect), True
 
 

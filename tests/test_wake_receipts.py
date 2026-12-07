@@ -263,6 +263,23 @@ def test_a_finish_that_cannot_read_its_result_file_changes_nothing_and_says_so(t
     assert code == 0 and done["state"] == "completed" and done["result"] == {"routine_completed": True}
 
 
+def test_a_finish_that_cannot_read_its_file_promises_nothing_of_a_claim_the_owner_ended(tmp_path, capsys, monkeypatch, config):
+    # The owner had ended the claim, having checked that the old worker stopped, and the note still said the claim was
+    # the round's (a review of 7 December 2026). It says what holds whoever owns it now; finish itself decides that.
+    code, claimed = run(capsys, "claim", "--config", config, event=payload(), monkeypatch=monkeypatch)
+    store = ReceiptStore(tmp_path / "receipts.sqlite", home="owner-key-hash", target="grok")
+    store.mark_uncertain(claimed["wake_id"], reason="no receipt after 30 min")
+    store.resolve(claimed["wake_id"], state="failed", result={}, worker_stopped=True, evidence="the platform shows the run stopped")
+    ended = store.status(claimed["wake_id"])
+    result = tmp_path / "result.json"
+    code, said = run(capsys, "finish", "--config", config, "--claim-ref", claimed["claim_ref"], "--state", "completed", "--result-file", str(result))
+    assert code == 2 and said["error"] == "result_file_unreadable" and "still this round's" not in said["note"]
+    assert store.status(claimed["wake_id"]) == ended
+    result.write_text("{}", encoding="utf-8")
+    code, said = run(capsys, "finish", "--config", config, "--claim-ref", claimed["claim_ref"], "--state", "completed", "--result-file", str(result))
+    assert code == 4 and said["work"] is False and store.status(claimed["wake_id"]) == ended
+
+
 def test_a_configuration_with_anything_else_is_refused(tmp_path, capsys, monkeypatch):
     path = tmp_path / "receipts.json"
     path.write_text(json.dumps({"store": str(tmp_path / "r.sqlite"), "home": "h", "target": "grok", "url": "x"}), encoding="utf-8")

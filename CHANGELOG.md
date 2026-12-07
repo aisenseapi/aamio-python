@@ -32,9 +32,9 @@ not what moved in the source.
   and what to change, `--think` for a model that thinks. A first answer whose reply inbox could not be opened says
   `board_inbox_unavailable` over the bridge, and that nothing was kept, so the routine asks again with the same words
   rather than ending the round; no answer from the service is said as such. A reply that got no answer from the
-  owner's runtime says that it may have gone out all the same and that the same words find it, and a `finish` that
-  cannot read its result file says that nothing was changed and the claim is still the routine's. The poke listener
-  says when it works again after saying it keeps failing.
+  owner's runtime, or one broken off on its way, says that it may have gone out all the same and that the same words
+  find it, and a `finish` that cannot read its result file says that nothing was changed and how to finish again. The
+  poke listener says when it works again after saying it keeps failing.
 - A turn of a local model that Ollama finished without sending anything, an empty answer or one cut at its output
   limit, fails its round instead of leaving it `uncertain`, so the next poke has its round: a model answered a door's
   poke with nothing, and the listener stood still until its owner ended the round. So does a turn that went wrong

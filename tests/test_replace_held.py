@@ -32,12 +32,25 @@ def held(times, refused=None):
     return replace, calls
 
 
+class Seen:
+    """A module as storage sees it, with some of its functions put in place of the real ones; every other caller in
+    the process keeps the real module."""
+
+    def __init__(self, module, **instead):
+        self.module, self.instead = module, instead
+
+    def __getattr__(self, name):
+        return self.instead[name] if name in self.instead else getattr(self.module, name)
+
+
 def as_on_windows(patched, replace):
-    """This process as Windows sees a held file, for the replace alone: the pauses are recorded, not slept."""
+    """Storage as Windows sees a held file, for the replace alone: its pauses are recorded, not slept. Only storage's
+    own sleep and rename are swapped: swapped for the whole process, another thread's sleeps were counted and spun,
+    69 for 2, when the release checks ran at once (7 December 2026)."""
     slept = []
     patched.setattr(storage, "is_windows", lambda: True)
-    patched.setattr(storage.time, "sleep", slept.append)
-    patched.setattr(storage.os, "replace", replace)
+    patched.setattr(storage, "time", Seen(storage.time, sleep=slept.append))
+    patched.setattr(storage, "os", Seen(storage.os, replace=replace))
     return slept
 
 

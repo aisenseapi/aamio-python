@@ -148,24 +148,54 @@ def test_an_answer_is_written_with_no_readiness_check_to_wait_on(bridge, monkeyp
     assert seen == [None, None]
 
 
-def test_a_reply_that_got_no_answer_says_it_may_have_gone_out(tmp_path):
-    # No answer from the bridge does not say that nothing went out, and bridge_unavailable alone said nothing of that (a
-    # review of 7 December 2026). Over MCP and from a routine alike; a read changes nothing and says nothing more.
-    from aamio.wake_bridge import routine
+def answering_with(raw):
+    """A loopback server that reads each request whole, answers it with raw, which may be nothing or a broken answer,
+    and hangs up. The request is read to its end first, so the hang-up is not a reset in place of what was sent."""
     listener = socket.socket()
     listener.bind(("127.0.0.1", 0))
     listener.listen(8)
 
-    def take_and_hang_up():
+    def serve():
         while True:
             try:
                 connection, _ = listener.accept()
             except OSError:
                 return
             with connection:
-                connection.recv(65536)
+                data = b""
+                while b"\r\n\r\n" not in data:
+                    chunk = connection.recv(65536)
+                    if not chunk:
+                        break
+                    data += chunk
+                head, _, body = data.partition(b"\r\n\r\n")
+                length = 0
+                for line in head.split(b"\r\n")[1:]:
+                    name, _, value = line.partition(b":")
+                    if name.strip().lower() == b"content-length":
+                        length = int(value.strip())
+                while len(body) < length:
+                    chunk = connection.recv(65536)
+                    if not chunk:
+                        break
+                    body += chunk
+                connection.sendall(raw)
+                connection.shutdown(socket.SHUT_WR)
 
-    threading.Thread(target=take_and_hang_up, daemon=True).start()
+    threading.Thread(target=serve, daemon=True).start()
+    return listener
+
+
+@pytest.mark.parametrize("raw", [b"", b"HTTP/1.\r\n", b"HTTP/1.1 200 OK\r\nX-Long: " + b"A" * 65537 + b"\r\n\r\n",
+                                 b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n10\r\nabc"],
+                         ids=["nothing", "status_line_cut", "header_too_long", "body_cut"])
+def test_a_reply_that_got_no_answer_says_it_may_have_gone_out(tmp_path, raw):
+    # No answer from the bridge does not say that nothing went out, and bridge_unavailable alone said nothing of that (a
+    # review of 7 December 2026). Over MCP and from a routine alike; a read changes nothing and says nothing more. An
+    # answer broken off in its status line, headers or body is no OSError to Python's HTTP client, and it escaped as an
+    # exception that ended the worker's MCP server, with nothing said (the same review).
+    from aamio.wake_bridge import routine
+    listener = answering_with(raw)
     port = listener.getsockname()[1]
     try:
         env = {"AAMIO_WAKE_BRIDGE_URL": "http://127.0.0.1:%d/poke-show" % port, "AAMIO_WAKE_BRIDGE_TOKEN": "t" * 43,
@@ -242,6 +272,9 @@ def test_bridge_client_will_not_follow_redirect_with_credentials(bridge, monkeyp
 
     def redirect(handler):
         paths.append(handler.path)
+        # The body first, as the bridge's own answers read it: a 302 sent with it unread came back as a reset when the
+        # release checks ran at once (7 December 2026), as the bridge's early refusals did before they read it.
+        handler.rfile.read(int(handler.headers.get("Content-Length") or 0))
         handler.send_response(302)
         handler.send_header("Location", bridge.env["AAMIO_WAKE_BRIDGE_URL"] + "?redirected")
         handler.send_header("Content-Length", "0")

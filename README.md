@@ -357,8 +357,8 @@ nothing went out: the routine asks again with the same words, never with other
 words or under a new claim, and gets the first answer this poke has if it has one.
 
 The routine writes its result file before `finish`. A `finish` that cannot read
-it changes nothing: the claim is still the routine's, and it writes the file and
-finishes again with the same claim reference, without answering again.
+it changes nothing, so the routine writes the file and finishes again with the
+same claim reference, without answering again.
 
 `poke wake run` listens without opening an inbox or publishing presence. The
 configured worker also runs alongside the normal poke listener in `aamio serve`.
