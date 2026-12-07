@@ -4394,33 +4394,34 @@ class Runtime:
         reporting a clean stop: the difference decides whether the caller may compose
         a replacement.
         """
+        # One step as _contact_action sees it, under the runtime's lock, which a send never holds across the network:
+        # the first answer to a poke is found as its entry or as the mark it leaves, never as neither. The entry used to
+        # go first and the mark after the lock was let go, and an answer made in between sealed and sent a second first
+        # answer to the same poke (a review of 7 December 2026). The mark goes in and is written down before the entry
+        # goes; when it cannot be written, the entry stays as it was and nothing is forgotten. The outbox is written
+        # after the mark, so a stop between the two finds the entry again at the next start, and the same answer with it.
         with self.lock:
-            entry = self.outbox.pop(message_id, None)
+            entry = self.outbox.get(message_id)
             outcome = outbox_outcome(entry)
             already = outcome not in ("never_sent", "not_found")
-
-        if entry is not None and entry.get("action_key"):
-            # The first answer to a poke leaves a mark that outlives its entry, written before the entry goes: without
-            # it a forgotten answer was leave to greet the same poke again. When the mark cannot be written, the entry
-            # stays, and nothing is forgotten.
-            mark = {"action_kind": entry.get("action_kind"), "action_key": entry["action_key"], "post_id": entry.get("post_id"),
-                    "message_id": entry["id"], "request_text_sha256": entry.get("request_text_sha256"),
-                    "action_fingerprint": entry.get("action_fingerprint"), "contact_reply_to": entry.get("contact_reply_to"),
-                    "contact_reply_expires_at": entry.get("contact_reply_expires_at"), "w": entry.get("w"),
-                    "created_at": entry.get("created_at"), "outcome": outcome, "at": int(time.time())}
-            with self.lock:
+            if entry is not None and entry.get("action_key"):
+                mark = {"action_kind": entry.get("action_kind"), "action_key": entry["action_key"], "post_id": entry.get("post_id"),
+                        "message_id": entry["id"], "request_text_sha256": entry.get("request_text_sha256"),
+                        "action_fingerprint": entry.get("action_fingerprint"), "contact_reply_to": entry.get("contact_reply_to"),
+                        "contact_reply_expires_at": entry.get("contact_reply_expires_at"), "w": entry.get("w"),
+                        "created_at": entry.get("created_at"), "outcome": outcome, "at": int(time.time())}
                 before = self.effects.get(entry["action_key"])
                 self.effects[entry["action_key"]] = mark
-            try:
-                self.save_effects()
-            except Exception:
-                with self.lock:
-                    self.outbox[message_id] = entry
+                try:
+                    self.save_effects()
+                except Exception:
                     if before is None:
                         self.effects.pop(entry["action_key"], None)
                     else:
                         self.effects[entry["action_key"]] = before
-                raise
+                    raise
+            if entry is not None:
+                del self.outbox[message_id]
 
         self.save_outbox()
 
@@ -5825,7 +5826,11 @@ class Runtime:
         if entry.get("contact_reply_expires_at"):
             # How long the conversation can go on at reply_to before a new address is needed.
             answer["reply_to_expires_at"] = entry["contact_reply_expires_at"]
-        if outcome in ("unknown", "attempted"):
+        if "envelope" not in entry and outcome in ("unknown", "attempted", "never_sent"):
+            # A mark: its entry was forgotten, so outbox retry has nothing to send again.
+            answer["note"] = ("Its entry was forgotten with aamio outbox forget, so it is not sent again%s; a new answer is never sealed for this "
+                              "poke." % ("" if outcome == "never_sent" else ", and whether it arrived is unknown"))
+        elif outcome in ("unknown", "attempted"):
             answer["note"] = "Whether it arrived is unknown. aamio outbox retry --id %s sends the same bytes again; a new answer is never sealed for this poke." % message_id
         elif outcome == "never_sent":
             answer["note"] = "It has not left this machine. aamio outbox retry --id %s sends it; a new answer is never sealed for this poke." % message_id

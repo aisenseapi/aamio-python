@@ -1186,3 +1186,139 @@ def test_routine_reply_whose_inbox_cannot_be_opened_is_said_so_and_goes_later(ho
     value, code = host.routine("reply", "--grant", host.config["grant_file"], post_id, "--text", "Hei, mottatt!")
     assert code == 0 and value["contact"]["outcome"] == "delivered" and value["contact"]["reused"] is False
     assert [one["body"]["text"] for one in answers_of(host.pair.sender, post_id)] == ["Hei, mottatt!"]
+
+
+# ------------------------------------------------------ forgetting a first answer while the same poke is answered again --
+
+def answer_while_forget_lets_go(receiver, message_id, post_id, text):
+    """Forget message_id, and answer post_id with text from another thread at the first line of outbox_forget that runs
+    with the entry out of the outbox and the runtime's lock let go: the first moment another thread can look. The answer
+    is finished before forget goes on; when that moment never comes, it is made after. (what forget said or raised, what
+    the answer said or raised, whether it was made while forget was under way)"""
+    answered, during = [], []
+
+    def answer():
+        try:
+            answered.append(receiver.poke_answer(post_id, text))
+        except Exception as error:
+            answered.append(error)
+
+    racer = threading.Thread(target=answer)
+
+    def trace(frame, event, arg):
+        if event == "call":
+            return trace if frame.f_code is Runtime.outbox_forget.__code__ else None
+        if event == "line" and not during and message_id not in receiver.outbox and not receiver.lock._is_owned():
+            during.append(frame.f_lineno)
+            racer.start()
+            racer.join(10)
+        return trace
+
+    sys.settrace(trace)
+    try:
+        forgotten = receiver.outbox_forget(message_id)
+    except Exception as error:
+        forgotten = error
+    finally:
+        sys.settrace(None)
+    if not during:
+        answer()
+    return forgotten, answered[0], bool(during)
+
+
+@pytest.mark.parametrize("fate", ["delivered", "unknown", "mark_not_written"])
+def test_forget_while_the_same_poke_is_answered_again_sends_no_second_first_answer(fate):
+    # outbox_forget took the entry out and wrote the mark only after it let go of the lock, and an answer made in between
+    # sealed and sent a second first answer to the same poke: two message ids, both delivered, both reused false (a
+    # review of 7 December 2026).
+    pair = Pair("open")
+    post_id, sent = pair.invited()
+    receiver = pair.receiver
+    if fate == "unknown":
+        # It reached the inbox, and the answer to the send was lost.
+        real = answer_with(receiver, 0, stored=True)
+    first = receiver.poke_answer(post_id, "Samme første hilsen.")
+    if fate == "unknown":
+        receiver.client.post = real
+    assert first["outcome"] == ("unknown" if fate == "unknown" else "delivered")
+    if fate == "mark_not_written":
+        def broken():
+            raise OSError(28, "No space left on device")
+        receiver.save_effects = broken
+    forgotten, second, during = answer_while_forget_lets_go(receiver, first["message_id"], post_id, "Samme første hilsen.")
+    assert not isinstance(second, Exception), second
+    assert (second["action_id"], second["message_id"], second["reused"]) == (first["action_id"], first["message_id"], True)
+    assert second["outcome"] == first["outcome"]
+    stored = pair.service.bodies_at(sent["inbox"])
+    assert len(stored) == 1, "one envelope reached the sender's inbox, not two"
+    got = answers_of(pair.sender, post_id)
+    assert len(got) == 1 and got[0]["verified"] is True
+    if fate == "mark_not_written":
+        assert isinstance(forgotten, OSError) and not during, "nothing was forgotten, and the entry never left the outbox"
+        assert receiver.outbox[first["message_id"]]["envelope"] == stored[0] and first["action_id"] not in receiver.effects
+    else:
+        assert forgotten["forgotten"] is True and during, "the answer was made while forget was under way"
+        assert receiver.outbox == {} and receiver.effects[first["action_id"]]["message_id"] == first["message_id"]
+    if fate == "unknown":
+        assert "outbox retry" not in second["note"] and "forgotten" in second["note"], "a forgotten entry has nothing to retry"
+
+
+def test_a_stop_between_the_mark_and_the_outbox_finds_the_same_first_answer(tmp_path):
+    # The mark is written before the outbox: a process that stops between the two keeps both on disk, and the next
+    # start finds the entry and gives the same answer, never a second.
+    pair = Pair("open")
+    post_id, sent = pair.invited()
+    first = pair.receiver.poke_answer(post_id, "Hei.")
+
+    def stopped():
+        raise OSError(28, "No space left on device")
+
+    pair.receiver.save_outbox = stopped
+    with pytest.raises(OSError):
+        pair.receiver.outbox_forget(first["message_id"])
+    home = str(tmp_path / "after-the-stop")
+    shutil.copytree(pair.receiver.home, home, ignore=shutil.ignore_patterns("owner.lock"))
+    assert first["message_id"] in read_json(os.path.join(home, "outbox.json"))
+    assert read_json(os.path.join(home, "effects.json"))[first["action_id"]]["message_id"] == first["message_id"]
+    again = runtime_for(pair.service, "after-the-stop", home=home)
+    reused = again.poke_answer(post_id, "Hei.")
+    assert (reused["message_id"], reused["reused"]) == (first["message_id"], True)
+    with pytest.raises(CodedValueError) as conflict:
+        again.poke_answer(post_id, "Noe annet.")
+    assert conflict.value.error_code == "contact_conflict"
+    assert len(pair.service.bodies_at(sent["inbox"])) == 1
+
+
+def test_forget_before_the_post_still_stops_a_first_answer():
+    # Forgetting stays a way to stop a first answer that has not left: it takes no lock a send holds across the network.
+    from aamio.runtime import WorkDropped
+    pair = Pair("open")
+    post_id, sent = pair.invited()
+    receiver = pair.receiver
+    real = receiver._bind_settled
+    held, go = threading.Event(), threading.Event()
+
+    def bind(*args, **kwargs):
+        held.set()
+        assert go.wait(5)
+        return real(*args, **kwargs)
+
+    receiver._bind_settled = bind
+    outcome = []
+
+    def answer():
+        try:
+            outcome.append(receiver.poke_answer(post_id, "Hei."))
+        except Exception as error:
+            outcome.append(error)
+
+    thread = threading.Thread(target=answer)
+    thread.start()
+    assert held.wait(5)
+    (entry,) = receiver.outbox.values()
+    forgotten = receiver.outbox_forget(entry["id"])
+    go.set()
+    thread.join(5)
+    assert (forgotten["forgotten"], forgotten["already_sending"], forgotten["outcome"]) == (True, False, "never_sent")
+    assert isinstance(outcome[0], WorkDropped), outcome
+    assert pair.service.bodies_at(sent["inbox"]) == [], "nothing left this machine"
