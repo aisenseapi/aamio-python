@@ -33,6 +33,10 @@ not what moved in the source.
   `board_inbox_unavailable` over the bridge, and that nothing was kept, so the routine asks again with the same words
   rather than ending the round; no answer from the service is said as such. The poke listener says when it works again
   after saying it keeps failing.
+- A turn of a local model that Ollama finished without sending anything, an empty answer or one cut at its output
+  limit, fails its round instead of leaving it `uncertain`, so the next poke has its round: a model answered a door's
+  poke with nothing, and the listener stood still until its owner ended the round. A turn that broke off, or that
+  tried a first answer, stays `uncertain`, and a failed or uncertain round lists what the model did under `tool_calls`.
 - Writing the home down holds when another program holds one of its files for a moment. On Windows a sync client such
   as Dropbox opens a file the moment it changes, and a rename over it is refused while it does: inside a Dropbox folder
   between a fifth and a half of the writes of `state.json` were refused, a read then handed its messages over with

@@ -1,8 +1,10 @@
 """One bounded, local model turn for the durable poke wake queue.
 
 The caller owns the home and reserves the wake before calling perform. This adapter never retries a generation:
-a broken request can have reached Ollama, and its outcome belongs in the caller's uncertain state. It neither opens
-an Aamio home nor publishes presence. Its only tool reads one of the pokes already assigned to this wake.
+a request that broke off can have reached Ollama, and its outcome belongs in the caller's uncertain state, as does a
+turn that tried a first answer. A turn Ollama finished that sent nothing is known in full and fails instead, since
+this runtime did every lookup itself. It neither opens an Aamio home nor publishes presence. Its tools read the pokes
+assigned to this wake and, in contact mode, make the one first answer to one of them through this runtime.
 """
 
 import http.client
@@ -61,6 +63,8 @@ class OllamaWakeError(RuntimeError):
         super().__init__(message)
         self.code = code
         self.uncertain = False
+        # What the model had done when its turn stopped, as this runtime did it.
+        self.tool_calls = []
 
 
 def _json(value):
@@ -191,19 +195,32 @@ class OllamaAdapter:
         return said + ". Configure the wake again with a larger --num-predict, and every other option you use"
 
     def perform(self, request):
-        """Return output/model/tool_calls; the caller durably saves the result before declaring completion."""
-        started = [False]
+        """Return output/model/tool_calls; the caller durably saves the result before declaring completion.
+
+        A turn that broke off leaves its round uncertain, and so does one that tried a first answer, whose outcome the
+        outbox keeps. A turn Ollama finished that sent nothing fails its round instead: this runtime did every lookup
+        itself, so nothing about it is unknown, and an uncertain round held back every poke after it until its owner
+        ended it (a model answered a door's poke with nothing in the release check of 7 December 2026).
+        """
+        progress = {"started": False, "finished": False, "replied": False, "tool_calls": []}
         try:
-            return self._perform(request, started)
+            return self._perform(request, progress)
         except OllamaWakeError as error:
-            error.uncertain = started[0]
+            error.uncertain = self._uncertain(progress)
+            error.tool_calls = list(progress["tool_calls"])
             raise
         except Exception as error:
             failure = OllamaWakeError("adapter", "the model turn failed: %s" % type(error).__name__)
-            failure.uncertain = started[0]
+            failure.uncertain = self._uncertain(progress)
+            failure.tool_calls = list(progress["tool_calls"])
             raise failure from None
 
-    def _perform(self, request, started):
+    @staticmethod
+    def _uncertain(progress):
+        """Uncertain once a turn started, unless Ollama finished it and no first answer was tried."""
+        return progress["started"] and (not progress["finished"] or progress["replied"])
+
+    def _perform(self, request, progress):
         allowed = frozenset(request.post_ids)
         if not allowed or len(allowed) > 64 or any(not isinstance(pid, str) or not pid for pid in allowed):
             raise OllamaWakeError("context", "the wake must name one to 64 post IDs")
@@ -224,7 +241,7 @@ class OllamaAdapter:
         if self.fetch_poke is not None and "tools" not in (info.get("capabilities") or []):
             raise OllamaWakeError("no_tools", "this model cannot read pokes through tools; select a tool-capable model")
         messages = [{"role": "system", "content": self.system}, {"role": "user", "content": prompt}]
-        called = []
+        called = progress["tool_calls"]
         for turn in range(self.max_turns):
             payload = {"model": self.model, "messages": messages, "stream": False, "keep_alive": self.keep_alive,
                        "options": {"num_predict": self.num_predict, "temperature": self.temperature}}
@@ -232,8 +249,10 @@ class OllamaAdapter:
                 payload["think"] = self.think
             if self.fetch_poke is not None:
                 payload["tools"] = [POKE_SHOW] + ([POKE_REPLY] if self.reply_poke is not None else [])
-            started[0] = True
+            progress["started"], progress["finished"] = True, False
             result = self._call("/api/chat", payload, deadline)
+            # Ollama answered this turn in full and calls it done: what comes of it from here is known.
+            progress["finished"] = result.get("done") is True
             message = result.get("message")
             if result.get("done_reason") == "length":
                 raise OllamaWakeError("incomplete", self._out_of_room(info))
@@ -266,6 +285,7 @@ class OllamaAdapter:
                 for name, pid, text in validated:
                     if name == "poke_reply":
                         # The owner's own operation: its outcome is the outbox's, never the model's word for it.
+                        progress["replied"] = True
                         try:
                             outcome = self.reply_poke(pid, text)
                             body = _json({"contact": outcome})

@@ -293,9 +293,9 @@ The model must already be installed on loopback port 11434 (or the selected
 minutes; choose the model and time budget for the actual machine. The local
 Qwen3-4B-Thinking-2507 pilot passed with a GPU server context of 8192 and the
 4096-token output budget above. A 1536-token trial stopped at its output limit;
-an incomplete answer remains `uncertain`, and holds back the next rounds until
-you resolve it. Without `--think` this model writes its reasoning into the answer
-itself, and with the default 1024 tokens it ran out before its first tool call.
+such a round fails and says the limit. Without `--think` this model writes its
+reasoning into the answer itself, and with the default 1024 tokens it ran out
+before its first tool call.
 Configure server capacity separately; this command does not change the running
 Ollama server or its context size.
 
@@ -370,10 +370,13 @@ read it as data. A round that has ended has no `dispatch_phase`, and its `error`
 says only what holds now. Reconnection or restart preserves the same completed answer
 and does not invoke the model again for that poke and target. A crash during a
 model call leaves `uncertain` and blocks new rounds, including after the poke's
-expiry. A failed or uncertain round says why in its result, under `code` and
-`message`, and the listener's log says the same, for an uncertain round with the
-command that ends it. Check the old worker and its recorded session before
-resolving it:
+expiry. A turn of a local model that Ollama finished without sending anything, an
+empty answer or one cut at its output limit, fails its round instead, so the next
+poke has its round; one that broke off, or that tried a first answer, stays
+`uncertain`. A failed or uncertain round says why in its result, under `code` and
+`message`, for a local model with what it did under `tool_calls`, and the
+listener's log says the same, for an uncertain round with the command that ends
+it. Check the old worker and its recorded session before resolving it:
 
 ```sh
 aamio --home /path/to/own-home poke wake resolve WAKE_ID --outcome completed --worker-stopped

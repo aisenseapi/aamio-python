@@ -497,6 +497,10 @@ class WakeService:
                 detail["message"] = said[:400]
             if getattr(error, "session_id", None):
                 detail["session_id"] = error.session_id
+            if getattr(error, "tool_calls", None):
+                # What the model had done when its turn stopped, as this runtime did it: a lookup, or a first answer
+                # with the outbox's word on it, so an owner who ends an uncertain round knows what went out.
+                detail["tool_calls"] = error.tool_calls
             self.queue.finish(request.wake_id, state, result=detail, error=type(error).__name__)
             self.rt.log("wake %s: %s (%s)%s" % (request.wake_id, state, detail["code"], ": " + detail["message"] if "message" in detail else ""))
             if state == "uncertain":

@@ -148,7 +148,8 @@ def test_entire_tool_batch_is_validated_before_any_lookup(fake, bad):
     called = []
     with pytest.raises(OllamaWakeError) as error:
         adapter(fake, fetch_poke=lambda pid: called.append(pid)).perform(request())
-    assert error.value.code == "tool" and error.value.uncertain is True
+    # Ollama finished the turn and nothing was looked up or sent: the round fails, it holds nothing back.
+    assert error.value.code == "tool" and error.value.uncertain is False
     assert not called
 
 
@@ -168,19 +169,21 @@ def test_preflight_refuses_missing_weights_cloud_or_missing_tools(fake, change, 
     assert error.value.code == code and error.value.uncertain is False and fake.calls == []
 
 
-@pytest.mark.parametrize("response,code", [(answer(done=False), "incomplete"),
-                                           (answer(done_reason="length"), "incomplete"),
-                                           (answer("  "), "empty"),
-                                           (answer(message={"role": "user", "content": "x"}), "invalid"),
-                                           (answer(remote_host="https://remote.invalid"), "cloud"),
-                                           (b"not json", "invalid"), (b"[]", "invalid"),
-                                           (b"x" * (READ_LIMIT + 1), "too_large")],
+# A turn Ollama finished, done and in full, that sent nothing is known in full: it fails its round, so the next poke has
+# its round. One that broke off, or that Ollama does not call done, stays uncertain (Admin's yes of 7 December 2026).
+@pytest.mark.parametrize("response,code,uncertain", [(answer(done=False), "incomplete", True),
+                                                     (answer(done_reason="length"), "incomplete", False),
+                                                     (answer("  "), "empty", False),
+                                                     (answer(message={"role": "user", "content": "x"}), "invalid", False),
+                                                     (answer(remote_host="https://remote.invalid"), "cloud", True),
+                                                     (b"not json", "invalid", True), (b"[]", "invalid", True),
+                                                     (b"x" * (READ_LIMIT + 1), "too_large", True)],
                          ids=["not-done", "truncated", "empty", "wrong-role", "cloud", "not-json", "array", "too-large"])
-def test_incomplete_or_invalid_generation_is_never_completed_or_retried(fake, response, code):
+def test_incomplete_or_invalid_generation_is_never_completed_or_retried(fake, response, code, uncertain):
     fake.responses = [response]
     with pytest.raises(OllamaWakeError) as error:
         adapter(fake).perform(request())
-    assert error.value.code == code and error.value.uncertain is True and len(fake.calls) == 1
+    assert error.value.code == code and error.value.uncertain is uncertain and len(fake.calls) == 1
 
 
 def test_http_failure_is_not_automatically_retried(fake):
@@ -264,7 +267,7 @@ def test_a_turn_that_runs_out_of_room_says_the_limit_and_what_to_change(fake):
     with pytest.raises(OllamaWakeError) as error:
         adapter(fake, num_predict=1024).perform(request())
     said = str(error.value)
-    assert error.value.code == "incomplete" and error.value.uncertain is True
+    assert error.value.code == "incomplete" and error.value.uncertain is False, "a turn cut at its limit sent nothing"
     assert "1024 tokens" in said and "--think" in said and "4096" in said and "every other option" in said
     fake.responses = [answer(done_reason="length")]
     with pytest.raises(OllamaWakeError) as error:
@@ -275,3 +278,47 @@ def test_a_turn_that_runs_out_of_room_says_the_limit_and_what_to_change(fake):
     with pytest.raises(OllamaWakeError) as error:
         adapter(fake).perform(request())
     assert error.value.code == "incomplete" and str(error.value) == "Ollama did not finish the model turn"
+    assert error.value.uncertain is True, "a turn Ollama does not call done may still be running"
+
+
+def test_a_finished_turn_that_only_looked_says_so_and_fails(fake):
+    # qwen3:4b read a door's poke and answered with nothing; the round was uncertain and held back every poke after it
+    # until its owner ended it (the release check of 7 December 2026). Nothing was sent, and the round says what was done.
+    fake.responses = [tools(lookup()), answer("")]
+    with pytest.raises(OllamaWakeError) as error:
+        adapter(fake, fetch_poke=lambda pid: {"id": pid, "text": "Banker på"}, reply_poke=lambda pid, text: {}).perform(request())
+    assert error.value.code == "empty" and error.value.uncertain is False
+    assert error.value.tool_calls == [{"name": "poke_show", "post_id": "post-one"}]
+
+
+@pytest.mark.parametrize("outcome", ["delivered", "unknown", "raised"])
+def test_a_turn_that_tried_a_first_answer_stays_uncertain(fake, outcome):
+    # A first answer went out, or may have: the round is the owner's to end, with the outbox's word on it in the result.
+    fake.responses = [tools(lookup(name="poke_reply", text="Hei!")), answer("")]
+
+    def reply(pid, text):
+        if outcome == "raised":
+            raise RuntimeError("the service did not answer")
+        return {"outcome": outcome, "message_id": "m-1", "action_id": "cr-1", "reused": False}
+
+    with pytest.raises(OllamaWakeError) as error:
+        adapter(fake, fetch_poke=lambda pid: {"id": pid}, reply_poke=reply).perform(request())
+    assert error.value.code == "empty" and error.value.uncertain is True
+    assert [call["name"] for call in error.value.tool_calls] == ["poke_reply"]
+    assert error.value.tool_calls[0].get("outcome", error.value.tool_calls[0].get("error")) == ("RuntimeError" if outcome == "raised" else outcome)
+
+
+def test_a_turn_that_broke_off_after_a_finished_one_stays_uncertain(fake):
+    # The first turn finished; the second never came back in time. Ollama may still be at it.
+    fake.responses = [tools(lookup()), answer("late")]
+    fake.delay = 0
+    shown = []
+
+    def show(pid):
+        shown.append(pid)
+        fake.delay = 1.0
+        return {"id": pid}
+
+    with pytest.raises(OllamaWakeError) as error:
+        adapter(fake, fetch_poke=show, timeout=0.6).perform(request())
+    assert error.value.code == "timeout" and error.value.uncertain is True and shown == ["post-one"]

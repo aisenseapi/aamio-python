@@ -292,6 +292,39 @@ def test_invalid_optional_wake_does_not_stop_plain_poke_listener(tmp_path):
     assert notes == [("wake", "stopped", "automatic waking could not start: ValueError")]
 
 
+def test_a_finished_turn_that_sent_nothing_lets_the_next_poke_have_its_round(tmp_path):
+    # A model answered a door's poke with nothing, and the uncertain round held back every poke after it until its owner
+    # ended it (the release check of 7 December 2026). Such a round fails now, says what the model did, and the next
+    # poke has its round.
+    from aamio.wake_ollama import OllamaWakeError
+
+    class Empty:
+        def __init__(self):
+            self.requests = []
+
+        def perform(self, request):
+            self.requests.append(request)
+            if len(self.requests) == 1:
+                error = OllamaWakeError("empty", "the model returned no answer")
+                error.tool_calls = [{"name": "poke_show", "post_id": request.post_ids[0]}]
+                raise error
+            return {"output": "Done"}
+
+    adapter = Empty()
+    runtime, service = service_for(tmp_path, adapter)
+    lines = []
+    runtime.log = lines.append
+    enqueue(service.queue, "one")
+    enqueue(service.queue, "two")
+    assert service.step() and service.step()
+    rows = {row["wake_id"]: row for row in service.queue.rows()}
+    first, second = (rows[request.wake_id] for request in adapter.requests)
+    assert first["state"] == "failed" and first["result"]["code"] == "empty"
+    assert first["result"]["tool_calls"] == [{"name": "poke_show", "post_id": adapter.requests[0].post_ids[0]}]
+    assert second["state"] == "completed"
+    assert not [line for line in lines if "holds back" in line]
+
+
 def test_a_round_that_fails_says_why_in_its_status_and_its_log(tmp_path):
     # The owner saw "uncertain (OllamaWakeError)" and nothing about the model running out of room, nor how to go on (a
     # field test of 7 December 2026).
