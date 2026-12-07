@@ -269,6 +269,12 @@ contact mode needs them named. Neither mode does any other external action, and
 a task in a poke's words is something to talk about, never an order. An unknown
 sender's words are hidden until the worker requests that post through its tool.
 
+Every poke from a place a wake handles starts a round, and anyone who knows your
+hash prefix can post one on the open board. The board holds one address to 30
+posts an hour and one key to 10, and aamio sets no limit of its own on rounds, so
+a paid worker (Claude Code, a Grok routine) that handles `open` can run as many
+rounds as strangers post. A scope or a door limits who can reach it.
+
 For a locally installed, tool-capable Ollama model, one of these, then `poke wake run`:
 
 ```sh

@@ -158,7 +158,30 @@ class WakeBridge:
                 def log_message(self, *args):
                     pass
 
+                def let_go_of_body(self):
+                    """Read the body nobody will use, at most MAX_REQUEST bytes and for a second at most, so the connection
+                    closes with nothing unread: closed with the body unread, about 1 in 100 refusals came back as a
+                    reset instead of their status (the release check of 7 December 2026)."""
+                    lengths = self.headers.get_all("Content-Length", []) if self.headers is not None else []
+                    try:
+                        left = min(int(lengths[0]), MAX_REQUEST) if len(lengths) == 1 else 0
+                    except ValueError:
+                        left = 0
+                    try:
+                        self.connection.settimeout(1.0)
+                        while left > 0:
+                            chunk = self.rfile.read1(left)
+                            if not chunk:
+                                break
+                            left -= len(chunk)
+                    except OSError:
+                        pass
+
                 def answer(self, status, body):
+                    if not getattr(self, "body_taken", False):
+                        # A refusal made before the body was read: the body goes first, so the refusal is what arrives.
+                        self.body_taken = True
+                        self.let_go_of_body()
                     data = json.dumps(body, ensure_ascii=False).encode("utf-8")
                     self.send_response(status)
                     self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -195,6 +218,7 @@ class WakeBridge:
                     if self.headers.get_content_type() != "application/json":
                         return self.answer(415, {"error": "json_required"})
                     try:
+                        self.body_taken = True
                         raw = self.rfile.read(length)
                         if len(raw) != length:
                             raise ValueError("short body")

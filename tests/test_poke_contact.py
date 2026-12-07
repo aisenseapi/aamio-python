@@ -1322,3 +1322,17 @@ def test_forget_before_the_post_still_stops_a_first_answer():
     assert (forgotten["forgotten"], forgotten["already_sending"], forgotten["outcome"]) == (True, False, "never_sent")
     assert isinstance(outcome[0], WorkDropped), outcome
     assert pair.service.bodies_at(sent["inbox"]) == [], "nothing left this machine"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="a file's mode is POSIX's; on Windows the home is kept private by its own rules")
+def test_the_grant_file_is_the_owners_alone(hosted):
+    # It holds the bearer token to the owner's bridge for one round, on the machine where the routine's host runs: only
+    # the owner's user may read it, as written at the handover and again after a restart.
+    host = hosted("door")
+    host.pair.invited()
+    assert host.service.step() is True
+    assert os.stat(host.config["grant_file"]).st_mode & 0o777 == 0o600
+    host.service.close()
+    host.service = host.start()
+    host.service.step()
+    assert os.stat(host.config["grant_file"]).st_mode & 0o777 == 0o600

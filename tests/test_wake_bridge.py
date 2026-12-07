@@ -72,6 +72,18 @@ def test_auth_host_origin_and_path_are_checked(bridge):
     assert bridge.runtime.pokes.calls == []
 
 
+def test_an_early_refusal_always_reaches_the_client(bridge):
+    # A refusal made before the body was read closed the connection with the body unread, and about 1 in 100 came back
+    # as a connection reset instead of its status (the release check of 7 December 2026): a routine then read
+    # bridge_unavailable where the bridge had said unauthorized.
+    body = {"post_id": "allowed", "text": "x" * 400}
+    for _ in range(150):
+        for kwargs, status in (({"token": "wrong"}, 401), ({"headers": {"Host": "attacker.example"}}, 403),
+                               ({"headers": {"Origin": "https://attacker.example"}}, 403), ({"path": "/poke-show?post=allowed"}, 404)):
+            assert request(bridge, body, **kwargs)[0] == status
+    assert bridge.runtime.pokes.calls == []
+
+
 def test_next_round_revokes_previous_workers_token_even_for_same_id(bridge):
     old = bridge.env["AAMIO_WAKE_BRIDGE_TOKEN"]
     bridge.allow(["allowed"])
