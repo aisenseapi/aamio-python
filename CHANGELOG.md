@@ -35,6 +35,13 @@ not what moved in the source.
   owner's runtime, or one broken off on its way, says that it may have gone out all the same and that the same words
   find it, and a `finish` that cannot read its result file says that nothing was changed and how to finish again. The
   poke listener says when it works again after saying it keeps failing.
+- A poke 0.7.8 kept can be answered after the upgrade. 0.7.8 kept no reply address and no origin with a poke, and
+  wrote the same mark for the places it read as 0.7.9 does, so they were never read again: `aamio poke answer` refused
+  such a poke as `contact_not_available`, and a wake in contact mode failed its round as one whose origin was not
+  kept. The places are read again from 0 once after the upgrade, by the listener, and by an answer or `poke show` when
+  nothing listens, and each poke still on the board gets both on its second sight; a wake that names its places takes
+  a poke once it knows where it came from. One that has left the board says so, with the command that pokes its
+  sender back.
 - A turn of a local model that Ollama finished without sending anything, an empty answer or one cut at its output
   limit, fails its round instead of leaving it `uncertain`, so the next poke has its round: a model answered a door's
   poke with nothing, and the listener stood still until its owner ended the round. So does a turn that went wrong

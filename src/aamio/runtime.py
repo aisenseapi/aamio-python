@@ -5643,6 +5643,9 @@ class Runtime:
 
     def poke_show(self, post_id):
         """One poke in full, its words included, also from a key that is not in the address book."""
+        # A poke an earlier version kept is read again from the board once after the upgrade, so where to answer it is
+        # shown with it.
+        self.pokes.read_again()
         return self.pokes.show(post_id)
 
     def poke_door(self, name, on=True):
@@ -5746,12 +5749,24 @@ class Runtime:
                     raise CodedValueError("contact_conflict", "poke %s has its first answer already, message %s, with other words, so nothing more was sent. Go on with an ordinary message to the reply address that answer gave" % (post_id, earlier.get("id") or earlier.get("message_id")))
                 return self._contact_outcome(earlier, reused=True)
             record = self.pokes.record(post_id)
+            trouble = None
+            if record is not None and contact_reply_address(record.get("w")) is None:
+                # A poke an earlier version kept has no reply address, and gets it when the board is read again from 0,
+                # once after the upgrade: an answer asked for first reads it too (the release check of 7 December 2026).
+                trouble = self.pokes.read_again()
+                record = self.pokes.record(post_id)
             if record is None:
                 raise CodedLookupError("poke_not_found", "no live poke with id %s here, so nothing was sent. aamio poke list shows the ones there are" % post_id)
             authority.admit(post_id, record)
             w = contact_reply_address(record.get("w"))
             if w is None:
-                raise CodedValueError("contact_not_available", "poke %s was kept before this runtime kept a poke's reply address, so it cannot be answered as a contact; nothing was sent" % post_id)
+                if trouble:
+                    raise CodedValueError("contact_not_available", "poke %s was kept without its reply address, and the board could not be read again to find it (%s), so nothing was sent. Ask again when the board answers" % (post_id, trouble))
+                try:
+                    back = ". A poke back reaches its sender: aamio poke send --to %s" % key_hash(record["key"])[:8]
+                except Exception:
+                    back = ""
+                raise CodedValueError("contact_not_available", "poke %s has no reply address here, so it cannot be answered as a contact, and nothing was sent: a version from before 0.7.9 kept it and it was not on the board when this home read it again, or the runtime that sent it named none%s" % (post_id, back))
             remaining = max(0, int(record["expire_at"]) - int(time.time()))
             channel = self.ensure_board_inbox(remaining + ANSWER_MARGIN)
             body = {"post": post_id, "reply_to": channel.w, "from": self.keys.hash[:8]}

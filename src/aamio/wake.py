@@ -382,7 +382,11 @@ class WakeService:
         self.grant = None
 
     def prepare(self, state):
-        self.queue.prepare(self.target, [self.rt.pokes.view(poke) for poke in state["pokes"].values()])
+        # A wake that names its places takes a poke once where it came from is known. One an earlier version kept has
+        # none until the listener reads it again after the upgrade, and its round was claimed at once and failed as one
+        # whose origin was not kept, a moment before that read (the release check of 7 December 2026).
+        pokes = [poke for poke in state["pokes"].values() if self.places is None or poke.get("origins")]
+        self.queue.prepare(self.target, [self.rt.pokes.view(poke) for poke in pokes])
 
     def saved(self, state):
         self.queue.saved(self.target, state["pokes"])

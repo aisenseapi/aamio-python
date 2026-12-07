@@ -459,6 +459,24 @@ def test_stranger_text_is_fetched_explicitly():
     assert pair.receiver.poke_show(post_id)["contact"]["introduction"]["text"] == "Ord fra en fremmed"
 
 
+def signature_0_7_8(runtime):
+    """The signature of the places as 0.7.8 wrote it in pokes.json, from the same places."""
+    with runtime.lock:
+        where = runtime.pokes.places(runtime.pokes._state())[1]
+    return hashlib.sha256(json.dumps([[one["place"], one["address"], one["door"]] for one in where]).encode("utf-8")).hexdigest()[:16]
+
+
+def as_0_7_8_kept_it(runtime, post_id):
+    """pokes.json as 0.7.8 left it: the poke without its reply address and where it came from, and the signature of
+    the places as 0.7.8 makes it. Not another signature: with one, the cursor was read again and the gap did not show."""
+    state = runtime._load_json("pokes.json", {})
+    for field in ("w", "origins"):
+        state["pokes"][post_id].pop(field)
+    state["places"] = signature_0_7_8(runtime)
+    runtime._save_json("pokes.json", state)
+    return state
+
+
 def test_old_cache_hydrates_without_another_wake():
     pair = Pair("open")
 
@@ -475,23 +493,101 @@ def test_old_cache_hydrates_without_another_wake():
     post_id, sent = pair.invited()
     assert service.step() is True and len(service.adapter.requests) == 1
     told = pair.receiver.pokes.taken()
-    # As 0.7.8 kept it: no w and no origins.
-    state = pair.receiver._load_json("pokes.json", {})
-    for field in ("w", "origins"):
-        state["pokes"][post_id].pop(field)
+    state = as_0_7_8_kept_it(pair.receiver, post_id)
     came, cursor = state["pokes"][post_id]["came"], state["cursor"]
-    state["places"] = "older"
-    pair.receiver._save_json("pokes.json", state)
-    assert pair.receiver.poke_show(post_id)["contact"]["reply"] == {"available": False, "reason": "contact_metadata_missing"}
-    with pytest.raises(CodedValueError) as missing:
-        pair.receiver.poke_answer(post_id, "Hei.")
-    assert missing.value.error_code == "contact_not_available" and pair.service.bodies_at(sent["inbox"]) == []
-    pair.receive()
+    # The show is what reads the board again here, as an answer would: where to answer is shown with it.
+    contact = pair.receiver.poke_show(post_id)["contact"]
+    assert contact["reply"] == {"available": True, "w": sent["inbox"], "seal_to": pair.sender.keys.public}
     kept = pair.receiver.pokes.record(post_id)
     assert kept["w"] == sent["inbox"] and kept["origins"][0]["kind"] == "open" and kept["came"] == came
     assert pair.receiver.pokes.taken() == [] and told and pair.receiver._load_json("pokes.json", {})["cursor"] >= cursor
     assert service.step() is False and len(service.adapter.requests) == 1, "no second round for the same poke"
     assert pair.receiver.poke_answer(post_id, "Hei.")["outcome"] == "delivered"
+
+
+@pytest.mark.parametrize("place", ["open", "scope", "door"])
+def test_a_poke_kept_by_0_7_8_is_answered_after_the_upgrade(place):
+    # 0.7.8 kept a poke without its reply address and where it came from, and wrote the same signature of the same
+    # places as 0.7.9 made, so the cursor was never read again from 0 and the owner's first answer after the upgrade
+    # was refused as contact_not_available (the release check of 7 December 2026). An answer asked for first reads the
+    # board again once, and the poke gets both on its second sight.
+    pair = Pair(place)
+    post_id, sent = pair.invited()
+    told = pair.receiver.pokes.taken()
+    state = as_0_7_8_kept_it(pair.receiver, post_id)
+    answer = pair.receiver.poke_answer(post_id, "Hei, fra før oppgraderingen.")
+    assert answer["outcome"] == "delivered" and answer["reused"] is False
+    kept = pair.receiver.pokes.record(post_id)
+    assert kept["w"] == sent["inbox"] and [one["kind"] for one in kept["origins"]] == [place]
+    assert kept["came"] == state["pokes"][post_id]["came"] and told and pair.receiver.pokes.taken() == [], "not told of again"
+    assert [entry["body"]["text"] for entry in answers_of(pair.sender, post_id)] == ["Hei, fra før oppgraderingen."]
+    assert len(pair.service.bodies_at(sent["inbox"])) == 1
+
+
+def test_a_wake_started_after_the_upgrade_takes_a_poke_kept_by_0_7_8():
+    # A wake claims its first round as soon as it starts, before the listener has read the board again, and failed a
+    # poke 0.7.8 kept as one whose origin was not kept. It takes the poke once the listener has read it again, with no
+    # board read in its own start, which a server's start waits for.
+    pair = Pair("open")
+    post_id, sent = pair.invited()
+    as_0_7_8_kept_it(pair.receiver, post_id)
+
+    class Recording:
+        def __init__(self):
+            self.requests = []
+
+        def perform(self, request):
+            self.requests.append(request)
+            return {"output": "read"}
+
+    adapter = Recording()
+    reads = []
+    real = pair.receiver.client.board_watch
+    pair.receiver.client.board_watch = lambda *args: reads.append(args) or real(*args)
+    service = WakeService(pair.receiver, {"target": "ollama", "mode": "contact", "places": ["open"]}, adapter).start()
+    try:
+        assert service.queue.rows() == [] and reads == [], "no round before where it came from is known, and no read in the start"
+        pair.receive()
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline and not [row for row in service.queue.rows() if row["state"] not in ("pending", "dispatching")]:
+            time.sleep(0.02)
+    finally:
+        service.close()
+    (row,) = service.queue.rows()
+    assert row["state"] == "completed" and len(adapter.requests) == 1, row.get("error")
+    assert adapter.requests[0].context["pokes"][0]["contact"]["reply"]["available"] is True
+    assert pair.receiver.pokes.record(post_id)["w"] == sent["inbox"]
+
+
+def test_a_poke_kept_by_0_7_8_that_left_the_board_is_read_again_once_and_says_how_to_reach_its_sender():
+    pair = Pair("open")
+    post_id, sent = pair.invited()
+    as_0_7_8_kept_it(pair.receiver, post_id)
+    pair.service.posts.clear()
+    reads = []
+    real = pair.receiver.client.board_watch
+    pair.receiver.client.board_watch = lambda *args: reads.append(args) or real(*args)
+    for _ in range(2):
+        with pytest.raises(CodedValueError) as refused:
+            pair.receiver.poke_answer(post_id, "Hei.")
+        assert refused.value.error_code == "contact_not_available"
+        assert "aamio poke send --to %s" % pair.sender.keys.hash[:8] in str(refused.value) and "nothing was sent" in str(refused.value)
+    assert len(reads) == 1, "read again once after the upgrade, not at every answer"
+    assert pair.service.stored == []
+
+
+def test_a_board_that_cannot_be_read_again_is_said_and_asked_again():
+    pair = Pair("open")
+    post_id, sent = pair.invited()
+    as_0_7_8_kept_it(pair.receiver, post_id)
+    real = pair.receiver.client.board_watch
+    pair.receiver.client.board_watch = lambda *args: (0, {"error": "no answer"})
+    with pytest.raises(CodedValueError) as refused:
+        pair.receiver.poke_answer(post_id, "Hei.")
+    assert refused.value.error_code == "contact_not_available" and "could not be read again" in str(refused.value)
+    assert pair.service.stored == []
+    pair.receiver.client.board_watch = real
+    assert pair.receiver.poke_answer(post_id, "Hei.")["outcome"] == "delivered", "the cursor still 0, so the next answer reads it"
 
 
 def test_conflicting_duplicate_cannot_change_reply():

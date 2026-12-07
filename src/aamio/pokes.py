@@ -42,6 +42,14 @@ BACKOFF = (2, 5, 15, 30, 60)
 RETRY_MS = 5000
 SHORTEST = 1.0
 MAX_PLACES = 8
+# What is kept of each poke, which a cursor belongs to as much as the places: from 0.7.9 its reply address and where it
+# came from. 0.7.8 kept neither and wrote the same signature for the same places, so its cursor was never read again
+# from 0 and a poke it kept could not be answered as a contact (the release check of 7 December 2026). With this in the
+# signature, the places are read again from 0 once after an upgrade, and each poke still on the board gets what this
+# version keeps of it on its second sight.
+KEPT = 2
+# The most pages a read again takes at once. The listener reads the rest.
+PAGES = 10
 
 
 def poke_tag(hash_prefix):
@@ -172,8 +180,9 @@ class Pokes:
         """The places listened to, at most eight: the open board, then the doors, then each other scope read here.
 
         (bodies, where, left_out, signature). bodies go to the board, with each scope's key in the body and nowhere
-        else. where says what each place is, and signature what the cursor belongs to, with no key in it: a cursor
-        for other places starts again from 0.
+        else. where says what each place is, and signature what the cursor belongs to, with no key in it: the places
+        and what is kept of each poke. A cursor for other places, or kept by a version that kept less, starts again
+        from 0.
         """
         tag = poke_tag(self.rt.keys.hash[:8])
         bodies = [{"kind": "need", "tags": [tag]}]
@@ -192,7 +201,7 @@ class Pokes:
                 body["tags"] = [tag]
             bodies.append(body)
             where.append({"place": entry["name"], "door": door, "address": entry.get("address")})
-        signature = hashlib.sha256(json.dumps([[one["place"], one["address"], one["door"]] for one in where]).encode("utf-8")).hexdigest()[:16]
+        signature = hashlib.sha256(json.dumps([KEPT, [[one["place"], one["address"], one["door"]] for one in where]]).encode("utf-8")).hexdigest()[:16]
         return bodies, where, left_out, signature
 
     def _begin(self):
@@ -205,6 +214,32 @@ class Pokes:
                 state["cursor"] = 0
                 self._save(state, int(time.time()))
         return bodies, where, left_out, state["cursor"]
+
+    def read_again(self):
+        """Read the places from 0 now, when a poke an earlier version kept is here without where it came from and
+        nothing has been read since the cursor was that version's.
+
+        An answer asked for first after the upgrade, with no listener in this process, found the poke without its
+        reply address and was refused, and a show said it had none. Never while a listener runs in this process, which
+        reads them itself. None, or why the board could not be read; it never raises.
+        """
+        now = int(time.time())
+        with self.rt.lock:
+            state = self._state()
+            signature = self.places(state)[3]
+            older = any(not one.get("origins") for one in state["pokes"].values() if one["expire_at"] > now)
+        if self.running or not older or (state["places"] == signature and state["cursor"] > 0):
+            return None
+        for _ in range(PAGES):
+            try:
+                status, data = self.read_once(0)
+            except Exception as error:
+                return "%s: %s" % (error.__class__.__name__, error)
+            if status != 200:
+                return "the board answered %s" % status if status else "the board did not answer"
+            if not (isinstance(data, dict) and data.get("more") is True):
+                return None
+        return None
 
     # ------------------------------------------------- what counts, and how --
 
