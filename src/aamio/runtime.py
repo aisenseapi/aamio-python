@@ -1686,7 +1686,8 @@ class Runtime:
             # The rename is atomic, but only over bytes that reached the disk,
             # and the new name is there only when the folder is.
             os.fsync(handle.fileno())
-        os.replace(path + ".tmp", path)
+        # Tried again on Windows while another program, a sync client among them, holds the file for a moment.
+        storage.replace(path + ".tmp", path)
         storage.sync_dir(os.path.dirname(path))
 
     def _load_or_create_keys(self):

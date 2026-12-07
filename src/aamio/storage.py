@@ -232,6 +232,31 @@ def sync_dir(path):
         os.close(fd)
 
 
+# Windows refuses a rename over a file another program holds, and a program that opens a file the moment it changes, as a
+# sync client such as Dropbox does, holds it for a moment. Inside a Dropbox folder between a fifth and a half of the
+# writes of state.json were refused, each for under a second, and outside it none (measured on 7 December 2026). A read
+# whose write was refused handed its messages over with unsaved, and a reply_to it had learned was gone when its process
+# ended, so the answer to it said unknown_address (a review of 7 December 2026). Two seconds in all, as the add-on list
+# waits one.
+REPLACE_TRIES, REPLACE_PAUSE = 40, 0.05
+
+
+def replace(source, target):
+    """os.replace, tried again on Windows while another program holds the file, for up to two seconds.
+
+    A refusal that lasts longer is raised as it was. Elsewhere a refused rename is a fact about the folder, and other
+    errors are what they say: both are raised at once.
+    """
+    for attempt in range(REPLACE_TRIES):
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError:
+            if not is_windows() or attempt == REPLACE_TRIES - 1:
+                raise
+            time.sleep(REPLACE_PAUSE)
+
+
 def tighten(home):
     """Files an older version wrote with the default mode are made private. Returns what it changed."""
     changed = []

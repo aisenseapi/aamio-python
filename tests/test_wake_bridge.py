@@ -4,9 +4,12 @@ import http.client
 import json
 import os
 from pathlib import Path
+import select
+import socket
 import subprocess
 import sys
 import threading
+import time
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 
@@ -81,6 +84,48 @@ def test_an_early_refusal_always_reaches_the_client(bridge):
         for kwargs, status in (({"token": "wrong"}, 401), ({"headers": {"Host": "attacker.example"}}, 403),
                                ({"headers": {"Origin": "https://attacker.example"}}, 403), ({"path": "/poke-show?post=allowed"}, 404)):
             assert request(bridge, body, **kwargs)[0] == status
+    assert bridge.runtime.pokes.calls == []
+
+
+def test_early_refusal_finishes_when_body_keeps_trickling(bridge, monkeypatch):
+    # The body of a refused request is drained for one second in all, not for a second per read: a sender that sent a
+    # byte before each read's own timeout kept the request's thread for as long as it went on (a review of 7 December
+    # 2026). The handler has to let go within the second whatever the sender does. What the sender gets may be the
+    # refusal or a reset, since it was still sending when the connection closed: that is its own doing, and a check
+    # that demanded the refusal failed 1 time in 120 when many ran side by side.
+    finished = []
+    handler = bridge._server.RequestHandlerClass
+    original_finish = handler.finish
+
+    def finish(current):
+        try:
+            original_finish(current)
+        finally:
+            finished.append(time.monotonic())
+
+    monkeypatch.setattr(handler, "finish", finish)
+    port = bridge._server.server_port
+    headers = ("POST /poke-show HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nAuthorization: Bearer wrong\r\n"
+               "Content-Type: application/json\r\nContent-Length: %d\r\n\r\n") % (port, MAX_REQUEST)
+    response = b""
+    with socket.create_connection(("127.0.0.1", port), timeout=2) as client:
+        started = time.monotonic()
+        client.sendall(headers.encode("ascii"))
+        try:
+            # A byte every 0.2 s, each well inside a read's own timeout, for three seconds or until the handler is done.
+            while time.monotonic() - started < 3 and not finished:
+                readable, _, _ = select.select([client], [], [], 0.2)
+                if readable:
+                    response = client.recv(4096)
+                    break
+                client.sendall(b"x")
+        except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+            pass
+    waited = time.monotonic() + 2
+    while not finished and time.monotonic() < waited:
+        time.sleep(0.01)
+    assert finished and finished[0] - started < 2, "the refused request's handler went on while bytes kept coming"
+    assert response == b"" or b" 401 " in response.split(b"\r\n", 1)[0], response[:200]
     assert bridge.runtime.pokes.calls == []
 
 

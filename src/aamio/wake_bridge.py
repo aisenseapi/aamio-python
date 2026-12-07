@@ -18,11 +18,13 @@ import os
 import secrets
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
+from . import storage
 from .contact import ContactAuthority, WORKER_ANSWER_MAX
 from .errors import CodedRuntimeError, code_of
 
@@ -159,17 +161,21 @@ class WakeBridge:
                     pass
 
                 def let_go_of_body(self):
-                    """Read the body nobody will use, at most MAX_REQUEST bytes and for a second at most, so the connection
-                    closes with nothing unread: closed with the body unread, about 1 in 100 refusals came back as a
-                    reset instead of their status (the release check of 7 December 2026)."""
+                    """Drain at most MAX_REQUEST bytes within one total second. For an already sent body this avoids
+                    closing with unread bytes, which sometimes hid the refusal behind a connection reset. A slow
+                    sender must not keep the rejected request alive by extending each individual read timeout."""
                     lengths = self.headers.get_all("Content-Length", []) if self.headers is not None else []
                     try:
                         left = min(int(lengths[0]), MAX_REQUEST) if len(lengths) == 1 else 0
                     except ValueError:
                         left = 0
                     try:
-                        self.connection.settimeout(1.0)
+                        deadline = time.monotonic() + 1.0
                         while left > 0:
+                            remaining = deadline - time.monotonic()
+                            if remaining <= 0:
+                                break
+                            self.connection.settimeout(remaining)
                             chunk = self.rfile.read1(left)
                             if not chunk:
                                 break
@@ -325,7 +331,7 @@ class WakeBridge:
                 handle.write(data)
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.replace(temporary, path)
+            storage.replace(temporary, path)
         except BaseException:
             try:
                 os.remove(temporary)
