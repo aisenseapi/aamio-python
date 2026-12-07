@@ -39,6 +39,14 @@ from aamio_earshot_link import transport as link  # noqa: E402
 
 NOWHERE = "http://127.0.0.1:9"
 SPEED = "8"
+# Homes that exchange messages run the air at four times real time, under a profile whose challenge window of 120
+# seconds gives an open the same three tries as the 60 seconds of the profile sealed give at eight. A transport reads all
+# it hears in pure Python, about a twentieth of a second of work for each second of sound on an idle desktop, and twice
+# that with every core busy. At eight times real time with every core busy, both readers fell up to 22 seconds behind
+# the air and let go of sound past five seconds of backlog: opens were heard after their window, asks went again before
+# their challenge was read, and receipts never came. The release checks of 7 December 2026 failed so, and at four times
+# real time the same load let every run pass.
+EXCHANGE_SPEED, EXCHANGE_WINDOW, EXCHANGE_PROFILE = "4", 120, "sealed-air"
 
 
 def air(port, *peers, speed=SPEED, **more):
@@ -60,10 +68,10 @@ def earshot_env(tmp_path, monkeypatch):
     return tmp_path
 
 
-def reopen(tmp_path, name, port, peer, **more):
+def reopen(tmp_path, name, port, peer, speed=EXCHANGE_SPEED, **more):
     """A home again, after it was closed, with its transport in the same simulated air."""
     runtime = Runtime(home=str(tmp_path / name), host=NOWHERE, archive=True)
-    runtime.transport_service().environ = dict(os.environ, **air(port, peer, **more))
+    runtime.transport_service().environ = dict(os.environ, **air(port, peer, speed=speed, **more))
     return runtime
 
 
@@ -78,18 +86,24 @@ def outcome(runtime, mark):
     return dict((row["mark"], row["outcome"]) for row in runtime.transport_service().outbox()).get(mark)
 
 
-def homes(tmp_path, ports=None, mode=None, a_more=None, b_more=None):
-    """Homes a and b, each the other's partner and bound to earshot-link, each with the simulated air it runs in."""
+def homes(tmp_path, ports=None, mode=None, a_more=None, b_more=None, speed=EXCHANGE_SPEED, window=EXCHANGE_WINDOW):
+    """Homes a and b, each the other's partner and bound to earshot-link, each with the simulated air it runs in. window
+    None binds the profile sealed as it is."""
     port_a, port_b = ports or free_ports(2)
     a = Runtime(home=str(tmp_path / "a"), host=NOWHERE, archive=True)
     b = Runtime(home=str(tmp_path / "b"), host=NOWHERE, archive=True)
     a.partner_add("b", b.keys.public)
     b.partner_add("a", a.keys.public)
-    transports.bind(a, "b", "earshot-link")
-    transports.bind(b, "a", "earshot-link")
+    profile = None
+    if window is not None:
+        profile = EXCHANGE_PROFILE
+        transports.profile_add(a, profile, window=window)
+        transports.profile_add(b, profile, window=window)
+    transports.bind(a, "b", "earshot-link", profile=profile)
+    transports.bind(b, "a", "earshot-link", profile=profile)
     extra = {"AAMIO_EARSHOT_MODE": mode} if mode else {}
-    a.transport_service().environ = dict(os.environ, **air(port_a, port_b, **dict(extra, **(a_more or {}))))
-    b.transport_service().environ = dict(os.environ, **air(port_b, port_a, **dict(extra, **(b_more or {}))))
+    a.transport_service().environ = dict(os.environ, **air(port_a, port_b, speed=speed, **dict(extra, **(a_more or {}))))
+    b.transport_service().environ = dict(os.environ, **air(port_b, port_a, speed=speed, **dict(extra, **(b_more or {}))))
     return a, b
 
 
@@ -110,7 +124,7 @@ def test_a_message_each_way_through_the_air_with_a_signed_receipt_and_seen(earsh
         # b as serve runs it: listening all the time.
         b.start(require_inbox=False)
         first = a.send("b", "hei gjennom lufta")
-        assert first["status"] == "confirmed" and first["via"] == "earshot-link" and first["profile"] == "sealed", first
+        assert first["status"] == "confirmed" and first["via"] == "earshot-link" and first["profile"] == EXCHANGE_PROFILE, first
         assert is_message_hash(first["sha256"]) and "receipt" in first["note"]
         got = b.read(wait=20)
         assert [m["body"]["text"] for m in got] == ["hei gjennom lufta"], got
@@ -382,6 +396,64 @@ def test_the_simulated_air_sends_only_quiet_until_the_first_tone_and_stops_there
     assert b"".join(piece[len(link.AIR_MAGIC):] for piece in sent) == pcm
 
 
+def test_sound_let_go_because_reading_fell_behind_is_said_at_most_once_a_minute(monkeypatch):
+    """Reading that falls more than BACKLOG_SECONDS behind lets go of sound, and any packet in it is lost. It was counted
+    and never said: beside the release checks of 7 December 2026 a transport at eight times real time let go of a minute
+    of sound, and nothing said why its frames were lost. A status line says it, at most once a minute."""
+    said = []
+    listener = link.Link()
+    monkeypatch.setattr(listener, "say", said.append)
+
+    class Heard:
+        rate = codec.SAMPLE_RATE
+
+        def describe(self):
+            return "the simulated air on port 9"
+
+    class Reader:
+        """Reads nothing and finds nothing: here only what is let go before it is read counts."""
+        fs = codec.SAMPLE_RATE / codec.DECIMATION
+
+        class baseband:
+            zr, zi = [0.0], [0.0]
+
+        def feed(self, samples):
+            pass
+
+        def packets(self):
+            return []
+
+    listener.audio, listener.reader = Heard(), Reader()
+    listener.sound = queue.Queue(maxsize=2)
+    piece = b"\x10\x27" * link.CHUNK  # 20 ms of sound
+    for _ in range(2 + 50):
+        listener.heard(piece)
+    assert listener.let_go == 50
+    thread = threading.Thread(target=listener.listen, daemon=True)
+    thread.start()
+    try:
+        deadline = time.monotonic() + 10
+        while not said and time.monotonic() < deadline:
+            time.sleep(0.02)
+    finally:
+        listener.stopping = True
+        thread.join(5)
+    assert said == [{"t": "status", "state": "up", "reason": "listening on the simulated air on port 9, in the audible band, but reading fell more "
+                                                             "than 5 seconds behind what was heard, and 1.00 seconds of sound were let go unread, with any "
+                                                             "packet in them: this machine reads the sound slower than it comes"}], said
+    # What is let go after it is said within the minute, and nothing new, wait; the next line says only what is new.
+    listener.sound = queue.Queue(maxsize=1)
+    listener.heard(piece)
+    listener.heard(piece)
+    now = listener.let_go_said_at
+    listener._say_let_go(now + 30)
+    assert len(said) == 1, said
+    listener._say_let_go(now + link.LET_GO_SAID_EVERY)
+    assert len(said) == 2 and "and 0.02 seconds of sound were let go unread" in said[1]["reason"], said
+    listener._say_let_go(now + 10 * link.LET_GO_SAID_EVERY)
+    assert len(said) == 2, "nothing new was let go"
+
+
 def test_a_probe_describes_and_never_opens_the_air():
     port, peer = free_ports(2)
     probe = Process(air(port, peer))
@@ -506,7 +578,7 @@ def test_a_profile_whose_window_is_shorter_than_a_challenge_and_its_open_take_is
     every open would come too late, no session would open, and nothing would say why. It is said as the transport comes
     up, with the commands that mend it. A medium fast enough for the profile says nothing."""
     port_a, port_b = free_ports(2)
-    a, b = homes(earshot_env, (port_a, port_b))
+    a, b = homes(earshot_env, (port_a, port_b), speed=SPEED, window=None)
     b.transport_service().environ = dict(os.environ, **air(port_b, port_a, speed="1"))
     notes = {"a": [], "b": []}
     try:

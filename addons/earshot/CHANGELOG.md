@@ -4,6 +4,14 @@ aamio-earshot, the add-on, called aamio-sound up to 0.2.0. Dates are the day the
 tagged on release, and the two are the same day. Every entry says what changed
 for somebody using it.
 
+## Unreleased
+
+- earshot-link says when it reads the sound slower than it comes. Sound more than five seconds behind the reading is
+  let go, and a packet in it is lost; until now that was counted and never said, so frames went missing with nothing
+  to show why. A status line now says how much sound was let go, at most once a minute, and the command line writes
+  it to standard error with the transport's other lines. Reading takes about a twentieth of a second of work for each
+  second of sound on a desktop of 2020, so it is said on a machine many times slower, or one busy with other work.
+
 ## 0.6.0 - 2026-11-30
 
 - **Signed cards:** `broadcast-signed CARD PROOF` (`aamio_addon_earshot_broadcast_signed` over MCP) plays a card from

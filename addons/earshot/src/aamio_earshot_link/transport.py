@@ -55,7 +55,8 @@ CREDIT = 1
 CHUNK = 960                 # samples in one piece of sound: 20 ms at 48 kHz
 OWN_SECONDS = 600           # how long a packet played here is remembered as this runtime's own
 READ_EVERY = 0.5            # seconds of sound between two looks for packets
-BACKLOG_SECONDS = 5         # sound waiting to be read, in seconds of real time; more is let go and counted
+BACKLOG_SECONDS = 5         # sound waiting to be read, in seconds of real time; more is let go, counted and said
+LET_GO_SAID_EVERY = 60      # sound let go is said at most this often, in seconds of real time
 # The random wait before playing, in seconds of real time: longer than it takes to hear that someone else has begun, a
 # preamble and a look, so two that waited for the same quiet seldom start together.
 QUIET_WAIT = (0.2, 2.5)
@@ -267,6 +268,10 @@ class Link:
         self.stopping = False
         self.sends_read = 0
         self.let_go = 0
+        self.let_go_samples = 0
+        # How much of the sound let go a status line has said, and when the last said it.
+        self.let_go_said = 0
+        self.let_go_said_at = None
         self.random = random.Random()
         self.levels = collections.deque(maxlen=QUIET_PIECES)
         self.quiet = 0.0
@@ -300,6 +305,7 @@ class Link:
         except queue.Full:
             # Reading has fallen behind by more than the backlog: this piece is let go, and a packet in it is lost.
             self.let_go += 1
+            self.let_go_samples += len(data) // 2
 
     def open(self):
         """The air: the simulated one where AAMIO_EARSHOT_AIR names it, else the microphone and the speaker. Whether it opened."""
@@ -336,6 +342,7 @@ class Link:
                 data = self.sound.get(timeout=0.2)
             except queue.Empty:
                 data = None
+            self._say_let_go(time.monotonic())
             if data:
                 piece = array.array("h")
                 piece.frombytes(data[:len(data) - len(data) % 2])
@@ -359,6 +366,22 @@ class Link:
                 if hashlib.sha256(packet["data"]).digest() in self.own:
                     continue
                 self.say({"t": "received", "from": None, "frame": base64.urlsafe_b64encode(packet["data"]).decode("ascii").rstrip("=")})
+
+    def _say_let_go(self, now):
+        """Sound let go since the last line that said so, said in a status line at most once every LET_GO_SAID_EVERY
+        seconds: any packet in it is lost, and nothing else says why. It was counted and never said: beside the release
+        checks of 7 December 2026 a transport in the simulated air at eight times real time let go of a minute of sound,
+        frames in it were lost, and nothing said that it read slower than the sound came. A slow machine in real time
+        would do the same."""
+        if self.let_go_samples <= self.let_go_said:
+            return
+        if self.let_go_said_at is not None and now - self.let_go_said_at < LET_GO_SAID_EVERY:
+            return
+        seconds = (self.let_go_samples - self.let_go_said) / self.audio.rate
+        self.let_go_said, self.let_go_said_at = self.let_go_samples, now
+        self.say({"t": "status", "state": "up", "reason": "listening on %s, in the %s band, but reading fell more than %d seconds behind what was heard, "
+                                                          "and %.2f seconds of sound were let go unread, with any packet in them: this machine reads the "
+                                                          "sound slower than it comes" % (self.audio.describe(), self.mode, BACKLOG_SECONDS, seconds)})
 
     def _level(self):
         """The band's level over the last few hundredths of a second, against the quiet of the last few seconds. Under the lock."""
