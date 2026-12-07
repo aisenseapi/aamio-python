@@ -129,6 +129,25 @@ def test_early_refusal_finishes_when_body_keeps_trickling(bridge, monkeypatch):
     assert bridge.runtime.pokes.calls == []
 
 
+def test_an_answer_is_written_with_no_readiness_check_to_wait_on(bridge, monkeypatch):
+    # With a timeout on the socket, Python asks whether it can take the bytes before it sends them, and on Linux under
+    # WSL 1 that went unanswered about once in a thousand answers: the write timed out, and the routine got a closed
+    # connection with no answer, for a refusal after a second and for an ordinary answer after five (the release check
+    # of 7 December 2026). The answers are small, and are written blocking.
+    seen = []
+    handler = bridge._server.RequestHandlerClass
+    original = handler.send_response
+
+    def send_response(current, *args, **kwargs):
+        seen.append(current.connection.gettimeout())
+        return original(current, *args, **kwargs)
+
+    monkeypatch.setattr(handler, "send_response", send_response)
+    assert request(bridge, token="wrong")[0] == 401
+    assert request(bridge)[0] == 200
+    assert seen == [None, None]
+
+
 def test_next_round_revokes_previous_workers_token_even_for_same_id(bridge):
     old = bridge.env["AAMIO_WAKE_BRIDGE_TOKEN"]
     bridge.allow(["allowed"])

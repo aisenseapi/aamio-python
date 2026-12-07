@@ -189,6 +189,14 @@ class WakeBridge:
                         self.body_taken = True
                         self.let_go_of_body()
                     data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+                    try:
+                        # Written blocking: with a timeout Python first asks whether the socket can take the bytes,
+                        # and on Linux under WSL 1 that went unanswered about once in a thousand answers, so the write
+                        # timed out and the client got a closed connection with no answer (the release check of
+                        # 7 December 2026). An answer this small does not wait for room.
+                        self.connection.settimeout(None)
+                    except OSError:
+                        pass
                     self.send_response(status)
                     self.send_header("Content-Type", "application/json; charset=utf-8")
                     self.send_header("Content-Length", str(len(data)))

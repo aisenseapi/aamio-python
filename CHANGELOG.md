@@ -38,8 +38,9 @@ not what moved in the source.
   between a fifth and a half of the writes of `state.json` were refused, a read then handed its messages over with
   `unsaved`, and a `reply_to` it had learned was gone when its process ended, so the answer to it said
   `unknown_address`. The files of the home and a wake round's grant file are now tried again for up to two seconds.
-  The wake bridge's refusals reach the routine as what they are, where about one in a hundred came as a reset since
-  0.7.8, and the body of a refused request is read for at most a second in all, however slowly it comes.
+  The wake bridge's answers reach the routine as what they are: since 0.7.8 about one refusal in a hundred came as a
+  reset on Windows, and on Linux under WSL 1 about one answer in a thousand was lost to a write that timed out. The
+  body of a refused request is read for at most a second in all, however slowly it comes.
 
 ## 0.7.8 - 2026-12-06
 
