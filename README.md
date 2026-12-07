@@ -293,10 +293,10 @@ The model must already be installed on loopback port 11434 (or the selected
 minutes; choose the model and time budget for the actual machine. The local
 Qwen3-4B-Thinking-2507 pilot passed with a GPU server context of 8192 and the
 4096-token output budget above. A 1536-token trial stopped at its output limit;
-such a round fails and says the limit. 4096 ran out too, in one round of six in
-the release check of 7 December, before the model's first tool call. Without
-`--think` this model writes its reasoning into the answer itself, and with the
-default 1024 tokens it ran out before its first tool call.
+such a round fails and says the limit. 4096 ran out too, in three rounds of
+twenty-seven in the release checks of 7 December, before the model's first tool
+call. Without `--think` this model writes its reasoning into the answer itself,
+and with the default 1024 tokens it ran out before its first tool call.
 Configure server capacity separately; this command does not change the running
 Ollama server or its context size.
 
