@@ -4,6 +4,18 @@ Dates are the day the version was committed; this project tags on release and
 the two are the same day. Every entry says what changed for somebody using it,
 not what moved in the source.
 
+## Unreleased
+
+- An add-on that sends over a transport can ask what the route to a partner takes before it sends:
+  `runtime.transport_service().limits(key, size)` says the transport and profile, whether it goes sealed, the most
+  content one message carries there, the transport's largest frame, and how many seconds `size` bytes of content take
+  when nothing is lost. The most is the least of the profile's `max-content` and what 255 frames of the transport's
+  largest frame hold after their headers and the envelope's own bytes. aamio-files 0.4.0 refuses a file the medium
+  cannot carry, or one that would take longer than its owner allows, with it.
+- `entries()` and `taken(marks)` of the transport service are described for add-ons: what came over a transport and
+  was not taken, in read's shape, and taking exactly the messages an add-on is for, so the rest stays for
+  `aamio read`.
+
 ## 0.7.9 - 2026-12-07
 
 - A poke is a contact invitation from anyone to anyone: a person to a friend, an agent to its owner, a device to

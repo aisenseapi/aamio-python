@@ -28,6 +28,8 @@ CHALLENGE_LABEL = b"aamio-carry-v1 challenge\n"
 MAGIC = b"AMC1"
 FRAME_MAGIC = b"AF"
 FRAME_HEADER = 9
+# The most frames one message is split into: the frame header has one byte for the count.
+MOST_FRAMES = 255
 
 READABLE, SEALED = 1, 2
 MODE_NAMES = {READABLE: "readable", SEALED: "sealed"}
@@ -196,8 +198,8 @@ def split(envelope, frame_limit):
     if part < 1:
         raise CarryRefused("frame_too_small", "a frame of %d bytes has no room after its 9-byte header" % frame_limit)
     count = -(-len(envelope) // part)
-    if count > 255:
-        raise CarryRefused("carry_too_large", "%d bytes need %d frames of %d bytes, and the most is 255" % (len(envelope), count, frame_limit))
+    if count > MOST_FRAMES:
+        raise CarryRefused("carry_too_large", "%d bytes need %d frames of %d bytes, and the most is %d" % (len(envelope), count, frame_limit, MOST_FRAMES))
     tag = hashlib.sha256(envelope).digest()[:4]
     return [FRAME_MAGIC + b"\x00" + tag + bytes([index, count]) + envelope[index * part:(index + 1) * part] for index in range(count)]
 

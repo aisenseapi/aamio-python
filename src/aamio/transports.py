@@ -993,6 +993,33 @@ class Service:
         return {"via": name, "profile": route["profile"], "mark": key, "status": outcome, "sha256": written["sha256"],
                 "bytes": len(envelope), "sealed": envelope[len(carry.MAGIC)] == carry.SEALED, "waited": int(until - began), "ended": ended}
 
+    def limits(self, pk, size=0, wait=WAIT_DEFAULT):
+        """What the route to pk takes, for an add-on that sends over it: the transport and profile, whether a message
+        goes sealed, the most content one message carries, the transport's largest frame, and how long size bytes of
+        content take when nothing is lost (seconds: an ask, its challenge and the open, the message and its receipt,
+        with slack, as a send on the command line waits for them).
+
+        The most is the least of the profile's max_content and what carry splits into its most frames of the largest
+        frame, after each frame's header and the envelope's own bytes. Frame and rate are what the transport says
+        when it comes up, so it is started here as a send starts it: transport_down when it is not up within wait.
+        """
+        route = self.route_of(pk)
+        if route is None:
+            raise CodedLookupError("transport_unbound", "that partner has no transport")
+        name = route["transport"]
+        profile = self.profile_for(pk)
+        self.start()
+        if not self._wait(lambda: self._carrier(name) is not None, time.monotonic() + wait):
+            raise CodedRuntimeError("transport_down", "%s did not come up within %d seconds, so what it carries is not known%s"
+                                    % (name, wait, self._transport_said(name, 0)))
+        sealed = profile["mode"] == "sealed"
+        overhead = carry.SEALED_OUTER + carry.INNER_HEAD + carry.SIGNATURE + carry.MAC if sealed else carry.READABLE_HEAD + carry.SIGNATURE
+        with self.lock:
+            carrier = self._carrier(name)
+            most = carry.MOST_FRAMES * (carrier.frame_limit - carry.FRAME_HEADER) - overhead
+            return {"via": name, "profile": route["profile"], "sealed": sealed, "max_content": max(0, min(profile["max_content"], most)),
+                    "frame": carrier.frame_limit, "seconds": carrier.patience(size)}
+
     def _transport_said(self, name, since):
         """What the transport said of the latest frame it could not send since the send began, for carry_not_sent, or
         an empty string. It knows the medium: a Bluetooth address nobody answers on, a network that is down."""
