@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aamio-files"
+dynamic = ["version"]
+description = "Small file offers and verified local storage for AAMIO."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT-0"
+dependencies = ["aamio==0.7.9"]
+
+[project.scripts]
+aamio-files = "aamio_files.transfer:main"
+
+[project.entry-points."aamio.addons"]
+files = "aamio_files"
+
+[tool.setuptools.dynamic]
+version = { attr = "aamio_files.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+aamio_files = ["aamio-addon.json"]

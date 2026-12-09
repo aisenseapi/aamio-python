@@ -1,0 +1,89 @@
+{
+  "aamio_addon": 2,
+  "name": "files",
+  "version": "0.2.1",
+  "process": {
+    "python": "aamio_files.process"
+  },
+  "deadline_seconds": 15,
+  "description": "Small file offers and verified local storage. The host handles sealed AAMIO messages.",
+  "commands": {
+    "offer": {
+      "help": "Describe a local file, up to 16 KiB.",
+      "runtime": false,
+      "arguments": [
+        {
+          "name": "path",
+          "help": "Local file to offer."
+        }
+      ]
+    },
+    "inspect": {
+      "help": "Check a received offer and its proposed filename.",
+      "runtime": false,
+      "arguments": [
+        {
+          "name": "offer",
+          "help": "Offer as JSON."
+        }
+      ]
+    },
+    "pack": {
+      "help": "Encode the accepted file after checking the snapshot.",
+      "runtime": false,
+      "arguments": [
+        {
+          "name": "path",
+          "help": "The originally offered local file."
+        },
+        {
+          "name": "offer",
+          "help": "Accepted offer as JSON."
+        }
+      ]
+    },
+    "save": {
+      "help": "Verify and atomically save an accepted file without replacing another file.",
+      "runtime": false,
+      "arguments": [
+        {
+          "name": "offer",
+          "help": "Accepted offer as JSON."
+        },
+        {
+          "name": "packet",
+          "help": "Local path to a data packet in UTF-8 JSON."
+        },
+        {
+          "name": "directory",
+          "help": "Existing local destination directory."
+        }
+      ]
+    }
+  },
+  "tools": [
+    {
+      "name": "aamio_addon_files_inspect",
+      "description": "Check a received offer and its proposed filename.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "offer": {
+            "type": "string",
+            "maxLength": 1800
+          }
+        },
+        "required": [
+          "offer"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    }
+  ]
+}
