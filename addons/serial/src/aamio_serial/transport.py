@@ -64,7 +64,7 @@ import threading
 import time
 from pathlib import Path
 
-NAME, VERSION = "serial", "0.1.1"
+NAME, VERSION = "serial", "0.1.2"
 CREDIT = 1               # one frame at a time: the modem answers each before the next is given
 BAUD = 115200
 MAX_FRAME, RATE = 64, 200.0   # the careful corner: what the smallest and the slowest of the known modems take
@@ -587,6 +587,10 @@ class Modem:
         if wire_id is None:
             self.retire_answer()
         if said.split(None, 1)[0] in ("TXOK", "TXOKID"):
+            # A modem answers when it has the frame, not when the air has carried it: the next one waits for this one's
+            # time at the rate, as on a line. One that sent the next at once lost frames without a TXERR (the field
+            # test of 9 December 2026, Zigbee from a C6 modem).
+            self.sleep(len(frame) / self.settings.rate - (time.monotonic() - began))
             if self.settings.link_ack:
                 self.say({"t": "sent", "id": frame_id})
                 return {"t": "link_ack", "id": frame_id}

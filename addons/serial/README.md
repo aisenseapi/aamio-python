@@ -62,7 +62,11 @@ aamio serve
 
 The largest frame and the rate are the modem's. Left out they are 64 bytes and
 200 bytes a second, which the smallest and the slowest of the modems these
-lines were made for take. Numbers that have carried aamio:
+lines were made for take. The rate also spaces the frames: a modem answers
+`TXOK` when it has a frame, not when the air has carried it, so the next frame
+is given to it only when the one before has had its time at the rate. Set it to
+what the medium carries, and lower when a modem loses frames without a `TXERR`.
+Numbers that have carried aamio:
 
 | Medium | `AAMIO_SERIAL_MAX_FRAME` | `AAMIO_SERIAL_RATE` | Other |
 |---|---|---|---|

@@ -4,6 +4,17 @@ aamio-serial, the add-on. Dates are the day the version was committed; it is
 tagged on release, and the two are the same day. Every entry says what changed
 for somebody using it.
 
+## 0.1.2 - 2026-12-09
+
+- **Through a modem, the next frame waits for this one's time at the rate.** A
+  modem answers `TXOK` when it has the frame, not when the air has carried it,
+  and 0.1.1 gave it the next frame at once. A modem that sends on without
+  waiting then loses frames without a `TXERR`: in the field test of 9 December
+  2026 half the frames from a Zigbee modem on a C6 to one on an H2 were lost.
+  Now a frame is given to the modem only when the one before has had
+  `len(frame) / AAMIO_SERIAL_RATE` seconds since it was written, as straight to
+  another aamio already. Set the rate to what the medium carries.
+
 ## 0.1.1 - 2026-12-05
 
 - **A cancel that comes while a frame is being made ready holds it back.** The

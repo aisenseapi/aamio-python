@@ -383,6 +383,25 @@ def test_straight_to_another_aamio_a_frame_is_written_as_an_rx_line_and_sent_whe
         process.stop()
 
 
+def test_through_a_modem_the_next_frame_waits_for_this_one_s_time_at_the_rate(tmp_path, modem):
+    # A modem answers TXOK when it has the frame, not when the air has carried it. One that sent the next at once lost
+    # frames without a TXERR (the field test of 9 December 2026, Zigbee from a C6 modem).
+    there = modem()
+    process = transport(tmp_path / "t", port=there.url, rate=100)
+    try:
+        process.start("0.0.0-test", "python", str(tmp_path / "t"))
+        with_room(process)
+        began = time.monotonic()
+        assert sent(process, FRAME)[0] == "sent"
+        # 22 bytes at 100 a second: the slot is free again only when the medium has had the time to carry them.
+        assert 0.2 <= time.monotonic() - began < 5
+        with_room(process)
+        assert sent(process, OTHER)[0] == "sent"
+        assert there.lines == ["TX " + b64url(FRAME), "TX " + b64url(OTHER)]
+    finally:
+        process.stop()
+
+
 def test_straight_the_rate_left_out_is_what_the_ports_own_speed_carries(tmp_path, modem):
     there = modem(answers="silent")
     process = transport(tmp_path / "t", port=there.url, direct=1, baud=9600)
