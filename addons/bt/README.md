@@ -67,8 +67,22 @@ opened; after that it answered with them closed. When a machine cannot be
 reached, a send says so, with that advice. On 19 November 2026 aamio messages
 went both ways between the Qualcomm machine, an ARM laptop, and another
 Windows machine, never paired, sealed, each with its receipt, and read with
-the same sha256 on both sides. On Linux the sockets are the same, and nothing
-has been tried there yet.
+the same sha256 on both sides.
+
+On 9 December 2026 files went both ways between a CardputerZero, Linux with
+BlueZ, and the Qualcomm laptop, never paired for good: aamio-files over this
+transport, up to 16 KiB each, every file the same at both ends. Two things
+differ on Linux. A socket bound to any adapter names itself
+`00:00:00:00:00:00` there, so the transport reads its adapter's own address
+from the kernel, as `hciconfig` does, and names none while it cannot. And a
+machine whose adapter is not connectable opens connections and takes none, so
+another machine reaches it only with answers over a connection it opened. Then
+status says so in the core's log, with what makes the adapter connectable
+(`btmgmt connectable on` as root, or `bluetoothctl discoverable on` for a
+while), and says it again when it takes new connections. The transport sees
+this in the adapter's page scan, so a machine that takes connections only from
+machines it was paired with looks to it like one that takes them from
+everyone.
 
 On Windows on ARM with Smart App Control on, an x64 Python runs aamio where a
 new ARM one may not load PyNaCl: see aamio's README. Bluetooth works the same

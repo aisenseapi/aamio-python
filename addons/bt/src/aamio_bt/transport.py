@@ -20,6 +20,13 @@ is reached, here: its own Bluetooth address, so a card can carry it and a partne
 in AAMIO_BT_PEERS. Standard error is UTF-8, as contract 3 asks: the system's own words for an error, as Norwegian ones,
 came out as replacement characters in the core's log (19 November 2026).
 
+On Linux a socket bound to any adapter names itself 00:00:00:00:00:00, where Windows names the adapter, and a machine
+whose adapter is not connectable opens connections and takes none (the field test of 9 December 2026, a CardputerZero
+and a Windows laptop). There the address comes from the kernel's HCI device info, as hciconfig reads it without
+privileges, and ready names none rather than a wrong one while none is known. The adapter is looked at every
+WATCH_SECONDS: an address known only then is said in a new ready, and status says when the adapter stops or starts
+taking new connections, as up both times, since frames still go over the connections this machine opens.
+
     AAMIO_BT_CHANNEL   the RFCOMM channel this transport listens and connects on, 5 if left out
     AAMIO_BT_PEERS     the Bluetooth addresses a frame to nobody in particular goes to, comma separated
     AAMIO_BT_SIMULATE  for tests only: TCP on 127.0.0.1 instead of Bluetooth, listening on the port it names;
@@ -37,7 +44,7 @@ import sys
 import threading
 import time
 
-NAME, VERSION = "bt", "0.1.0"
+NAME, VERSION = "bt", "0.1.1"
 MAGIC = b"AB1"
 CREDIT = 32
 MAX_FRAME = 8192
@@ -58,10 +65,63 @@ POLL_SECONDS = 1.0
 RATE = 40_000
 ADDRESS = re.compile(r"[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}")
 SIMULATED = re.compile(r"127\.0\.0\.1:[0-9]{1,5}")
+# The adapter on Linux, from the kernel (see the top of this file).
+NOBODY = "00:00:00:00:00:00"
+HCI_GET_DEVICE_LIST = 0x800448D2   # _IOR('H', 210, int)
+HCI_GET_DEVICE_INFO = 0x800448D3   # _IOR('H', 211, int), filling a struct hci_dev_info of 92 bytes
+HCI_DEVICES_MOST = 16
+HCI_UP, HCI_PAGE_SCAN = 0, 3       # bits of its flags: up, and page scan, which is what lets another machine connect
+WATCH_SECONDS = 10.0
+NOT_TAKEN = ("Bluetooth is open as %s, and this machine takes no new connections: its adapter is not connectable, so "
+             "another machine cannot open a connection to it and answers only over one this machine opened. Make it "
+             "connectable while it should be reached, as btmgmt connectable on does as root, or discoverable for a "
+             "while with bluetoothctl discoverable on")
+TAKEN_AGAIN = "Bluetooth is open as %s, and this machine takes new connections again"
 
 
 def note(text):
     print("aamio-bt: " + text, file=sys.stderr, flush=True)
+
+
+def device_info(raw):
+    """(address, up, takes new connections) from the kernel's struct hci_dev_info, whose address is lowest byte first."""
+    address = ":".join("%02X" % byte for byte in reversed(raw[10:16]))
+    flags = struct.unpack_from("=I", raw, 16)[0]
+    return address, bool(flags >> HCI_UP & 1), bool(flags >> HCI_PAGE_SCAN & 1)
+
+
+def adapters():
+    """Each Bluetooth adapter on Linux, in the kernel's order, as device_info gives it; None where the kernel cannot be
+    asked, as on Windows, where the socket names its adapter itself. One that went away meanwhile is left out."""
+    try:
+        import fcntl
+        sock = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_RAW, socket.BTPROTO_HCI)
+    except (ImportError, AttributeError, OSError):
+        return None
+    try:
+        return listed_adapters(lambda request, buffer: fcntl.ioctl(sock.fileno(), request, buffer))
+    finally:
+        sock.close()
+
+
+def listed_adapters(ask):
+    """The adapters the kernel lists, each asked for by its id, with ask(request, buffer) filling the buffer as ioctl
+    does; None when the kernel lists none at all."""
+    listed = bytearray(struct.pack("=H", HCI_DEVICES_MOST) + bytes(2 + 8 * HCI_DEVICES_MOST))
+    try:
+        ask(HCI_GET_DEVICE_LIST, listed)
+    except OSError:
+        return None
+    found = []
+    for n in range(min(struct.unpack_from("=H", listed)[0], HCI_DEVICES_MOST)):
+        # struct hci_dev_list_req: the count, and from byte 4 a struct hci_dev_req of 8 bytes for each adapter.
+        info = bytearray(struct.pack("=H", struct.unpack_from("=H", listed, 4 + 8 * n)[0]) + bytes(90))
+        try:
+            ask(HCI_GET_DEVICE_INFO, info)
+        except OSError:
+            continue
+        found.append(device_info(bytes(info)))
+    return found
 
 
 def record(kind, body):
@@ -86,8 +146,17 @@ class Bt:
         self.sends_read = 0
         self.server = None
         self.me = ""
+        self.takes = None   # whether the adapter takes new connections, as last looked at; None before the first look
 
     # ---------------------------------------------------------------- addresses
+
+    def own_address(self, named):
+        """This machine's address: the one its socket names, or where that is nobody's, as on Linux, the first adapter's
+        that is up; "" while none is known, so ready names no address rather than a wrong one."""
+        named = (named or "").upper()
+        if ADDRESS.fullmatch(named) and named != NOBODY:
+            return named
+        return next((address for address, up, _ in adapters() or [] if up and address != NOBODY), "")
 
     def device_of(self, text):
         """A device as this transport names it, or None: a Bluetooth address in capitals, or 127.0.0.1:PORT simulated."""
@@ -137,7 +206,10 @@ class Bt:
             sock.close()
             raise
         name = sock.getsockname()
-        self.me = "127.0.0.1:%d" % name[1] if self.port is not None else str(name[0]).upper()
+        self.me = "127.0.0.1:%d" % name[1] if self.port is not None else self.own_address(str(name[0]))
+        if not self.me:
+            note("this machine's own Bluetooth address could not be read, so ready names none until it can, and a "
+                 "partner binds this machine by the address bluetoothctl show gives here")
         return sock
 
     def hear(self):
@@ -155,10 +227,38 @@ class Bt:
                 continue
             self.server = sock
             if said_down:
-                self.say({"t": "status", "state": "up", "reason": "Bluetooth is open as %s" % self.me})
-            self.say(self.ready())
+                self.say({"t": "status", "state": "up", "reason": "Bluetooth is open" + (" as %s" % self.me if self.me else "")})
+            self.say_ready()
+            if self.port is None:
+                threading.Thread(target=self.watch, daemon=True).start()
             self.take()
             return
+
+    def watch(self):
+        """A look at the adapter every WATCH_SECONDS while the transport runs, and none where the kernel cannot be asked."""
+        while not self.stopping and self.look():
+            time.sleep(WATCH_SECONDS)
+
+    def look(self):
+        """This machine's address once an adapter has one, said in a new ready, and a word when the adapter stops or
+        starts taking new connections. False where the kernel cannot be asked."""
+        found = adapters()
+        if found is None:
+            return False
+        up = [(address, takes) for address, is_up, takes in found if is_up and address != NOBODY]
+        if not up:
+            return True
+        address, takes = next((adapter for adapter in up if adapter[0] == self.me), up[0])
+        if not self.me:
+            self.me = address
+            self.say_ready()
+        if takes != self.takes:
+            if not takes:
+                self.say({"t": "status", "state": "up", "reason": NOT_TAKEN % address})
+            elif self.takes is not None:
+                self.say({"t": "status", "state": "up", "reason": TAKEN_AGAIN % address})
+            self.takes = takes
+        return True
 
     def take(self):
         while True:
@@ -326,10 +426,19 @@ class Bt:
         return said
 
     def say(self, message):
-        line = json.dumps(message, separators=(",", ":")) + "\n"
         with self.out:
-            sys.stdout.write(line)
-            sys.stdout.flush()
+            self.write(message)
+
+    def say_ready(self):
+        # Worked out under the lock that orders the lines. The channel opens, and an address is learned, on threads of
+        # their own while the main loop reads sends, and a ready worked out before a send was read and written after
+        # that send's ready would say fewer sends read than the one before, which the core refuses.
+        with self.out:
+            self.write(self.ready())
+
+    def write(self, message):
+        sys.stdout.write(json.dumps(message, separators=(",", ":")) + "\n")
+        sys.stdout.flush()
 
     def run(self):
         for line in sys.stdin:
@@ -345,7 +454,7 @@ class Bt:
             elif kind == "send":
                 self.sends_read += 1
                 self.say(self.send(message))
-                self.say(self.ready())
+                self.say_ready()
             elif kind == "cancel":
                 pass  # a frame is answered before the next line is read, so nothing is left to cancel
             elif kind == "stop":

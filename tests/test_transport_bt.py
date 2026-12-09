@@ -6,12 +6,14 @@ peers a first ask goes to and every answer to the core are the ones over Bluetoo
 was tried between two machines (see bt_prove in the docs of 18 November 2026).
 """
 
+import importlib.util
 import json
 import os
 import pathlib
 import socket
 import struct
 import sys
+import threading
 import time
 
 import pytest
@@ -26,13 +28,14 @@ from aamio.transport_host import TransportProcess
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BT = ROOT / "addons" / "bt" / "src"
+BT_VERSION = json.loads((BT / "aamio_bt" / "aamio-addon.json").read_text(encoding="utf-8"))["version"]
 A, B = Keys(bytes(range(32))), Keys(bytes(range(32, 64)))
 
 
 def bt_process(tmp_path, port, peers=()):
     env = transport_host.environment([], base={key: value for key, value in os.environ.items() if key.upper() in ("PATH", "SYSTEMROOT", "TEMP", "TMP")})
     env.update({"PYTHONPATH": str(BT), "AAMIO_BT_SIMULATE": str(port), "AAMIO_BT_PEERS": ",".join("127.0.0.1:%d" % peer for peer in peers)})
-    return TransportProcess("bt", "0.1.0", [sys.executable, "-u", "-m", "aamio_bt.transport"], str(tmp_path), env)
+    return TransportProcess("bt", BT_VERSION, [sys.executable, "-u", "-m", "aamio_bt.transport"], str(tmp_path), env)
 
 
 def wait_for(process, condition, seconds=15):
@@ -320,3 +323,211 @@ def test_a_seventeenth_connection_from_others_is_closed_while_sixteen_are_open(t
         for conn in held:
             conn.close()
         radio.stop()
+
+
+# ------------------------------------------------------------- the adapter, on Linux
+
+# On Linux an RFCOMM socket bound to any adapter names itself 00:00:00:00:00:00, and a machine whose adapter is not
+# connectable opens connections and takes none, and nothing said so (the field test of 9 December 2026, a CardputerZero
+# and a Windows laptop). No machine that runs these tests can be relied on to have an adapter, so the transport runs in
+# this process with the kernel's answers given, over a socket that names what one names on Linux.
+
+UP, RUNNING, PAGE_SCAN, INQUIRY_SCAN = 1, 4, 8, 16
+
+
+def in_process(monkeypatch):
+    """The transport's module, loaded on its own in this process, over Bluetooth and not simulated."""
+    for key in ("AAMIO_BT_CHANNEL", "AAMIO_BT_PEERS", "AAMIO_BT_SIMULATE"):
+        monkeypatch.delenv(key, raising=False)
+    spec = importlib.util.spec_from_file_location("aamio_bt_transport_in_this_process", BT / "aamio_bt" / "transport.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def device_info(address, flags):
+    """The kernel's struct hci_dev_info for one adapter, as HCIGETDEVINFO fills it: the address lowest byte first."""
+    raw = struct.pack("=H8s6sI", 0, b"hci0", bytes(reversed(bytes.fromhex(address.replace(":", "")))), flags)
+    return raw + bytes(92 - len(raw))
+
+
+class LinuxSocket:
+    """A listening RFCOMM socket as Linux has one: it names 00:00:00:00:00:00, and accept waits until it is closed."""
+
+    def __init__(self):
+        self.closed = threading.Event()
+
+    def bind(self, where):
+        pass
+
+    def listen(self, backlog):
+        pass
+
+    def getsockname(self):
+        return ("00:00:00:00:00:00", 5)
+
+    def accept(self):
+        self.closed.wait()
+        raise OSError("closed")
+
+    def close(self):
+        self.closed.set()
+
+
+def opened(monkeypatch, transport, adapters):
+    """The transport opened in this process with the adapters adapters["now"] names, which a test may change, and the
+    lines it says."""
+    monkeypatch.setattr(transport.socket, "AF_BLUETOOTH", getattr(socket, "AF_BLUETOOTH", 32), raising=False)
+    monkeypatch.setattr(transport.socket, "BDADDR_ANY", "00:00:00:00:00:00", raising=False)
+    monkeypatch.setattr(transport, "adapters", lambda: adapters["now"])
+    monkeypatch.setattr(transport, "WATCH_SECONDS", 0.05)
+    machine, lines, server = transport.Bt(), [], LinuxSocket()
+    monkeypatch.setattr(machine, "write", lines.append)
+    monkeypatch.setattr(machine, "new_socket", lambda: server)
+    threading.Thread(target=machine.hear, daemon=True).start()
+    return machine, lines, server
+
+
+def until(condition, seconds=5):
+    deadline = time.monotonic() + seconds
+    while not condition():
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+
+
+def said(lines, kind):
+    return [line for line in lines if line["t"] == kind]
+
+
+def test_an_adapter_s_address_and_whether_it_takes_new_connections_come_from_the_kernel_s_device_info(monkeypatch):
+    transport = in_process(monkeypatch)
+    assert transport.device_info(device_info("AA:BB:CC:DD:EE:01", UP | RUNNING)) == ("AA:BB:CC:DD:EE:01", True, False)
+    assert transport.device_info(device_info("AA:BB:CC:DD:EE:01", UP | RUNNING | PAGE_SCAN)) == ("AA:BB:CC:DD:EE:01", True, True)
+    assert transport.device_info(device_info("AA:BB:CC:DD:EE:01", UP | INQUIRY_SCAN))[2] is False, \
+        "page scan is what takes a connection: inquiry scan only answers who is near"
+    assert transport.device_info(device_info("AA:BB:CC:DD:EE:01", PAGE_SCAN))[1] is False, "an adapter that is not up"
+
+
+def test_the_adapters_are_those_the_kernel_lists_each_asked_for_by_its_id_and_one_gone_meanwhile_left_out(monkeypatch):
+    transport = in_process(monkeypatch)
+    # _IOR('H', 210, int) and _IOR('H', 211, int), as gcc on Linux gave them on 9 December 2026.
+    assert (transport.HCI_GET_DEVICE_LIST, transport.HCI_GET_DEVICE_INFO) == (0x800448D2, 0x800448D3)
+    kernel = {0: device_info("AA:BB:CC:DD:EE:00", UP | RUNNING | PAGE_SCAN), 3: device_info("AA:BB:CC:DD:EE:03", UP)}
+    asked = []
+
+    def ask(request, buffer):
+        if request == transport.HCI_GET_DEVICE_LIST:
+            assert len(buffer) == 4 + 8 * 16 and struct.unpack_from("=H", buffer)[0] == 16, "room for sixteen asked for"
+            struct.pack_into("=H", buffer, 0, 3)
+            for n, dev_id in enumerate((0, 7, 3)):
+                struct.pack_into("=HxxI", buffer, 4 + 8 * n, dev_id, 0)
+            return 0
+        assert request == transport.HCI_GET_DEVICE_INFO and len(buffer) == 92
+        dev_id = struct.unpack_from("=H", buffer)[0]
+        asked.append(dev_id)
+        if dev_id not in kernel:
+            raise OSError(19, "No such device")
+        buffer[:] = kernel[dev_id]
+        return 0
+
+    assert transport.listed_adapters(ask) == [("AA:BB:CC:DD:EE:00", True, True), ("AA:BB:CC:DD:EE:03", True, False)]
+    assert asked == [0, 7, 3]
+
+    def refused(request, buffer):
+        raise OSError(1, "Operation not permitted")
+
+    assert transport.listed_adapters(refused) is None
+
+
+def test_where_the_kernel_cannot_be_asked_there_are_no_adapters_and_nothing_is_raised(monkeypatch):
+    found = in_process(monkeypatch).adapters()
+    assert found is None or all(len(adapter) == 3 for adapter in found)
+    if sys.platform == "win32":
+        assert found is None, "Windows has no HCI sockets, and there the socket names its adapter itself"
+
+
+def test_on_linux_the_address_is_the_first_adapter_s_that_is_up_and_never_the_zeros_the_socket_names(monkeypatch):
+    transport = in_process(monkeypatch)
+    monkeypatch.setattr(transport, "adapters", lambda: [("AA:BB:CC:DD:EE:00", False, True), ("AA:BB:CC:DD:EE:01", True, False)])
+    machine = transport.Bt()
+    assert machine.own_address("00:00:00:00:00:00") == "AA:BB:CC:DD:EE:01"
+    assert machine.own_address("aa:bb:cc:dd:ee:09") == "AA:BB:CC:DD:EE:09", "on Windows the socket names its adapter"
+    monkeypatch.setattr(transport, "adapters", lambda: None)
+    assert machine.own_address("00:00:00:00:00:00") == ""
+    machine.server, machine.me = object(), ""
+    assert "here" not in machine.ready(), "no address rather than a wrong one"
+
+
+def test_on_linux_ready_names_the_adapter_and_status_says_when_it_takes_no_new_connections_and_when_it_does_again(monkeypatch):
+    """A CardputerZero opened connections and took none until it was made connectable, and nothing said so."""
+    transport = in_process(monkeypatch)
+    adapters = {"now": [("AA:BB:CC:DD:EE:01", True, False)]}
+    machine, lines, server = opened(monkeypatch, transport, adapters)
+    try:
+        until(lambda: said(lines, "status"))
+        assert lines[0]["t"] == "ready" and lines[0]["here"] == ["bt:AA:BB:CC:DD:EE:01"], lines
+        first = said(lines, "status")[0]
+        assert first["state"] == "up", "frames still go, over the connections this machine opens"
+        assert "takes no new connections" in first["reason"] and "connectable" in first["reason"], first
+        time.sleep(0.3)
+        assert len(said(lines, "status")) == 1, "said once, not on every look"
+        adapters["now"] = [("AA:BB:CC:DD:EE:01", True, True)]
+        until(lambda: len(said(lines, "status")) == 2)
+        again = said(lines, "status")[1]
+        assert again["state"] == "up" and "takes new connections again" in again["reason"], again
+    finally:
+        machine.stopping = True
+        server.close()
+
+
+def test_on_linux_an_address_known_only_after_the_channel_opened_is_said_in_a_new_ready(monkeypatch):
+    transport = in_process(monkeypatch)
+    adapters = {"now": []}
+    machine, lines, server = opened(monkeypatch, transport, adapters)
+    try:
+        until(lambda: lines)
+        assert lines[0]["t"] == "ready" and "here" not in lines[0], "no adapter is up yet"
+        adapters["now"] = [("AA:BB:CC:DD:EE:01", True, True)]
+        until(lambda: any("here" in line for line in lines))
+        assert [line["here"] for line in lines if "here" in line] == [["bt:AA:BB:CC:DD:EE:01"]]
+        assert said(lines, "status") == [], "an adapter that takes new connections needs no word"
+    finally:
+        machine.stopping = True
+        server.close()
+
+
+def test_simulated_the_transport_never_asks_the_kernel_about_adapters(monkeypatch):
+    transport = in_process(monkeypatch)
+    (port,) = free_ports(1)
+    monkeypatch.setenv("AAMIO_BT_SIMULATE", str(port))
+    asked = []
+    monkeypatch.setattr(transport, "adapters", lambda: asked.append(1) or [("AA:BB:CC:DD:EE:01", True, False)])
+    monkeypatch.setattr(transport, "WATCH_SECONDS", 0.05)
+    machine, lines = transport.Bt(), []
+    monkeypatch.setattr(machine, "write", lines.append)
+    threading.Thread(target=machine.hear, daemon=True).start()
+    try:
+        until(lambda: lines)
+        time.sleep(0.3)
+        assert lines == [{"t": "ready", "credit": transport.CREDIT, "sends_read": 0, "here": ["bt:127.0.0.1:%d" % port]}]
+        assert asked == []
+    finally:
+        machine.stopping = True
+        until(lambda: machine.server is not None)
+        machine.server.close()
+
+
+def test_a_ready_said_from_another_thread_never_says_fewer_sends_read_than_one_before(monkeypatch):
+    """The channel opens, and an address is learned, on threads of their own while the main loop reads sends: a ready
+    worked out before a send was read, and written after that send's ready, would say fewer, which the core refuses."""
+    transport = in_process(monkeypatch)
+    machine, lines = transport.Bt(), []
+    monkeypatch.setattr(machine, "write", lines.append)
+    machine.sends_read = 3
+    with machine.out:
+        other = threading.Thread(target=machine.say_ready)
+        other.start()
+        time.sleep(0.2)
+        machine.sends_read = 4
+    other.join(5)
+    assert [line["sends_read"] for line in lines] == [4]
