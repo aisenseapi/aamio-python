@@ -66,7 +66,7 @@ def test_the_check_passes_on_the_add_on():
 
 def test_the_add_on_s_own_tests_pass_against_this_core(tmp_path):
     done = own_tests(tmp_path, "test_files.py")
-    assert done.returncode == 0 and "Ran 11 tests" in done.stderr and "\nOK" in done.stderr, done.stderr[-3000:]
+    assert done.returncode == 0 and "Ran 12 tests" in done.stderr and "\nOK" in done.stderr, done.stderr[-3000:]
 
 
 def test_a_file_goes_between_two_homes_of_this_core(tmp_path):

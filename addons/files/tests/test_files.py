@@ -44,6 +44,22 @@ class FileTests(unittest.TestCase):
         with self.assertRaises(files.Invalid):
             files.offer(self.source)
 
+    def test_the_limit_is_the_16_kib_both_sides_promise(self):
+        # In numbers, not files.LIMIT: a version with another limit would offer what
+        # a receiver refuses, or refuse what a sender offers, and the messages say 16384.
+        promised = 16 * 1024
+        self.source.write_bytes(b"x" * promised)
+        largest = files.offer(self.source)
+        self.assertEqual(largest["size"], promised)
+        self.assertEqual(files.inspect(dict(largest)), largest)
+        self.source.write_bytes(b"x" * (promised + 1))
+        with self.assertRaises(files.Invalid) as refused:
+            files.offer(self.source)
+        self.assertEqual(refused.exception.reason, "file_limit")
+        with self.assertRaises(files.Invalid) as refused:
+            files.inspect(dict(largest, size=promised + 1))
+        self.assertEqual(refused.exception.reason, "invalid_offer")
+
     def test_changed_after_offer(self):
         self.source.write_bytes(b"changed!")
         with self.assertRaises(files.Invalid):
