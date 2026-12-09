@@ -4,10 +4,10 @@ Send en fil på opptil 16 KiB mellom to bekreftede AAMIO-kontakter. Hver overfø
 
 ## Installer på begge maskiner
 
-Bruk Python-miljøet der du kjører AAMIO. Versjon 0.2.1 bruker Python-runtimen aamio 0.7.9. Installer wheel-filen lokalt og aktiver tillegget i ditt vanlige AAMIO-hjem.
+Bruk Python-miljøet der du kjører AAMIO. Versjon 0.3.0 bruker Python-runtimen aamio 0.7.9. Installer wheel-filen lokalt og aktiver tillegget i ditt vanlige AAMIO-hjem.
 
 ```sh
-python -m pip install ./aamio_files-0.2.1-py3-none-any.whl
+python -m pip install ./aamio_files-0.3.0-py3-none-any.whl
 python -m aamio addon enable files
 ```
 
@@ -27,7 +27,28 @@ Tom velger Kari og sin lokale fil:
 python -m aamio_files send Kari maaling.csv
 ```
 
-Kari ser nøkkelen, filen og lagringsstedet og skriver `ja` for å godkjenne. Andre svar avslår tilbudet. Filen overføres som én melding etter godkjenning. Ved navnekollisjon kan identiske byte kvitteres igjen. En annen fil med samme navn beholdes. På Linux og macOS må mottaksmappen støtte hardlenker. På Windows brukes en atomisk navneendring.
+Kari ser nøkkelen, filen og lagringsstedet og skriver `ja` for å godkjenne. Andre svar avslår tilbudet. Filen overføres som én melding etter godkjenning. Ved navnekollisjon kan identiske byte kvitteres igjen. En annen fil med samme navn beholdes. På Linux og macOS må mottaksmappen støtte hardlenker. På Windows brukes en atomisk navneendring. Senderen skriver overføringens ID sammen med tilbudet, så de to sidene kan sammenlignes.
+
+### Uten terminal: godta etter egne regler
+
+En mottaker som kjører uten noen ved tastaturet, for eksempel en agent eller en tjeneste, kan få eierens regler på kommandolinjen i stedet for spørsmålet:
+
+```sh
+python -m aamio_files receive Tom . --accept-if "name=rapport-*.txt,max-bytes=4096"
+python -m aamio_files receive Tom . --accept-if "sha256=<64 heksadesimale tegn>"
+```
+
+En regel har `name`, `sha256` eller begge, og kan ha `max-bytes` (0 til 16384). `name` er et filnavn, eller et mønster med `*` og `?`. Store og små bokstaver skilles. Alt i én regel må stemme. `--accept-if` kan gis flere ganger, og én regel som passer, er nok. Et tilbud ingen regel passer, avslås og lagres aldri. Utskriften sier hvilken regel som passet, eller hvorfor ingen gjorde det. Tilbudet kommer bare fra partneren du valgte, og er kontrollert av tillegget før reglene leses. Hold reglene smale: `sha256=` for én bestemt fil, og lav `max-bytes` sammen med et mønster.
+
+### Egen kanal for mottaket
+
+`--open-channel` åpner en ny kanal som bare partneren kan skrive til, og venter på tilbudet der:
+
+```sh
+python -m aamio_files receive Tom . --open-channel --ttl 900 --handover-to SKRIVEADRESSE
+```
+
+`--ttl` er kanalens levetid, 30 til 3600 sekunder, og 1800 når den ikke er gitt. Med `--handover-to` sendes kanalens adresse forseglet og signert til den skriveadressen, som må være bekreftet for partneren, slik `aamio board channel KEY --reply-to` gjør. Uten `--handover-to` sendes ingenting, og adressen skrives bare ut. AAMIO bruker en adresse bare når den kommer i en signert melding, så den må da gis videre på en annen måte partneren kan bruke. `--open-channel` kan ikke brukes sammen med `--channel`.
 
 ### Fortsett på en kanal fra poke
 
@@ -46,7 +67,11 @@ Uten `--reply-to` søker senderen etter partnerens innboks via AAMIO presence. D
 
 Når du venter på et filtilbud i innboksen, fornyer mottakeren den offentlige registreringen slik at partneren fortsatt kan finne deg etter to minutter. En eksplisitt valgt poke-kanal bruker den avtalte svaradressen.
 
-`--timeout 180` foran `send` eller `receive` angir ventetid i sekunder per fase. Exit 0 betyr fullført, 2 betyr avslag eller feil i kommandobruken, og 1 betyr feil eller uavklart levering. Uteblir kvitteringen etter sending, sjekk mottaksfilen før ny overføring.
+Innboksen lever i en time, og runtimen gir den en ny adresse når under tre minutter er igjen. Skjer det mens en overføring venter, leser tillegget både den nye og den gamle innboksen til den gamle går ut, og legger den nye ut i presence. Det som kommer etterpå, ber om svar til den nye. En egen kanal, fra en poke eller fra `--open-channel`, fornyes ikke, fordi en ny kanal har en ny adresse partneren ikke kjenner.
+
+`--timeout 180` foran `send` eller `receive` angir ventetid i sekunder per fase. Exit 0 betyr fullført, 2 betyr avslag eller feil i kommandobruken, 3 betyr at kanalen eller innboksen er slutt hos tjenesten (utløpt, feid eller erstattet), og 1 betyr annen feil eller uavklart levering. Ved 3 sier meldingen hva du gjør videre. Uteblir kvitteringen etter sending, sjekk mottaksfilen før ny overføring.
+
+`--log FIL` foran `send` eller `receive` skriver én JSON-linje per hendelse i overføringen til den fila: tid, hendelse, partnerens lokale navn og de åtte første tegnene av nøkkelen, overføringens ID, filnavn, størrelse og SHA-256, og hvor en mottatt fil ble lagret. Aldri en nøkkel eller filens innhold. Hver linje skrives helt til disk før overføringen fortsetter, og på Linux og macOS kan bare eieren lese en ny logg. Uten `--log` skrives ingen logg.
 
 Tillegget bruker AAMIOs mal og kontrakt 2. `aamio addon files --help` viser `offer`, `inspect`, `pack` og `save`. Disse korte, lokale operasjonene kjører i egne prosesser. Terminalverten `aamio-files` følger med samme wheel, bruker den aktiverte tilleggspakken og lar den vanlige runtimen signere og forsegle. En agent kan validere et tilbud med MCP-verktøyet `aamio_addon_files_inspect`.
 

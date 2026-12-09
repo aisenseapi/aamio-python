@@ -5,7 +5,7 @@ reads it without running anything. process.py is what the core runs, in a
 process of its own, for each call.
 """
 
-__version__ = "0.2.1"
+__version__ = "0.3.0"
 
 # The short name: the command is aamio addon files, and the tools aamio_addon_files_*.
 NAME = "files"

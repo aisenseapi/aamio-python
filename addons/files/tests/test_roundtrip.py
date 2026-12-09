@@ -82,11 +82,13 @@ class Pilot(unittest.TestCase):
             src.write_bytes(bytes(range(256)) * 64)
             folder = root / "out"
             folder.mkdir()
-            for consent, via_poke in (("nei", True), ("ja", True), ("ja", False)):
+            # "regel": the owner's rule answers, and the "nei" on the terminal is never read.
+            for consent, via_poke in (("nei", True), ("ja", True), ("ja", False), ("regel", False)):
                 with self.subTest(consent=consent, via_poke=via_poke):
+                    rule = ["--accept-if", "name=" + src.name + ",max-bytes=16384"] if consent == "regel" else []
                     receive = subprocess.Popen([peer_python, "-u", "-m", "aamio_files",
                                                 "--channel", label if via_poke else "inbox", "--home", str(pc),
-                                                "--timeout", "25", "receive", "card", str(folder)],
+                                                "--timeout", "25", "receive", "card", str(folder), *rule],
                                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                                env=env, **encoding)
                     try:
@@ -117,16 +119,16 @@ class Pilot(unittest.TestCase):
                                 frame = {"v":1, "id":ids[0], "sha256":hashlib.sha256(src.read_bytes()).hexdigest(),
                                          "kind":kind}
                                 cli(third, "send", "card", "aamio-files " + kind, "--data", json.dumps({"files":frame}))
-                            out, err = receive.communicate(consent + "\n", timeout=40)
+                            out, err = receive.communicate(("nei" if rule else consent) + "\n", timeout=40)
                             sent_out, sent_err = sent.communicate(timeout=40)
                         finally:
                             self.stop(sent)
                     finally:
                         self.stop(receive)
-                    expected = 0 if consent == "ja" else 2
+                    expected = 2 if consent == "nei" else 0
                     self.assertEqual(sent.returncode, expected, sent_out + sent_err + out + err)
                     self.assertEqual(receive.returncode, expected, out + err)
-                    if consent == "ja":
+                    if expected == 0:
                         self.assertIn("Mottatt av", sent_out)
                         self.assertEqual((folder / src.name).read_bytes(), src.read_bytes())
                     else:

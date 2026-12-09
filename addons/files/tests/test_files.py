@@ -1,7 +1,11 @@
 import base64
+from contextlib import redirect_stderr, redirect_stdout
 import hashlib
+import io
 import json
+import os
 from pathlib import Path
+import stat
 import sys
 import tempfile
 import unittest
@@ -9,11 +13,12 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python" / "src"))
 sys.path.insert(0, str(ROOT))
-from aamio_files import files
+from aamio_files import accept_rules, files
 from aamio_files.process import handle
-from aamio_files.transfer import Link, TransferError, send_file
+from aamio_files.transfer import ChannelGone, Link, TransferError, main, receive_file, send_file
+from aamio_files.translog import TransferLog
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import ANY, Mock, patch
 
 
 class FileTests(unittest.TestCase):
@@ -145,6 +150,7 @@ class FileTests(unittest.TestCase):
                 channel = SimpleNamespace(label=label, w="a"*20, read_key="local",
                                           after=0, instance="test", created_at=1)
                 rt.channels = {"inbox": channel}
+                rt.ensure_inbox.return_value = channel
                 rt.tags = []
                 rt.keys.public = "k" * 43
                 rt.presence_failed = False
@@ -184,6 +190,7 @@ class FileTests(unittest.TestCase):
         rt.home_file.side_effect = lambda name: self.root / name
         channel = SimpleNamespace(label="inbox", w="a"*20, read_key="local", after=0,
                                   instance="test", created_at=1)
+        rt.ensure_inbox.return_value = channel
         link = Link(rt, "Kari", channel, 10)
         frame = files.control("saved", self.offer)
         good = {"verified":True, "from":"peer", "seq":1}
@@ -195,6 +202,325 @@ class FileTests(unittest.TestCase):
             self.assertEqual(link.wait(("saved",), 10, self.offer), frame)
         self.assertEqual([x.args[0] for x in pause.call_args_list], [0.5, 1.0, 0.25])
         self.assertEqual(channel.after, 0)
+
+
+def a_channel(w, label="inbox"):
+    return SimpleNamespace(label=label, w=w, read_key="read-" + w, after=0, instance="i-" + w,
+                           created_at=1, expire_at=4102444800, gone=False, muted=False)
+
+
+def a_page(w, *messages, **more):
+    return dict({"exists": True, "messages": list(messages), "instance": "i-" + w, "created_at": 1}, **more)
+
+
+def a_runtime(root, channel):
+    rt = Mock()
+    rt.peers = {}
+    rt.partner_by_key.return_value = {"key": "peer", "name": "Kari"}
+    rt._bound_partner.return_value = None
+    rt.home_file.side_effect = lambda name: root / name
+    rt.ensure_inbox.return_value = channel
+    return rt
+
+
+class Clock:
+    """time.monotonic and time.sleep for a wait that must not wait: every sleep moves the clock on."""
+    def __init__(self):
+        self.now = 0.0
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += max(seconds, 1.0)
+
+
+class Recorder:
+    def __init__(self):
+        self.events = []
+
+    def event(self, name, frame=None, **extra):
+        self.events.append(name)
+
+
+class TransferBase(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.source = self.root / "måling.csv"
+        self.dest = self.root / "recv"
+        self.dest.mkdir()
+        self.source.write_bytes(b"a,b\n1,2\n")
+        self.offer = files.offer(self.source)
+        self.packet = files.pack(self.source, self.offer)
+
+    def entry(self, frame):
+        return dict(seq=1, verified=True, encrypted=True, signed=True, replay=False, from_key="peer",
+                    body={"reply_to": "b" * 20, "data": {"files": frame}})
+
+    def clocked(self):
+        clock = Clock()
+        return patch.multiple("aamio_files.transfer.time", monotonic=clock.monotonic, sleep=clock.sleep)
+
+
+class ChannelEnd(TransferBase):
+    def test_a_channel_that_ended_at_the_service_ends_the_wait_and_says_what_to_do(self):
+        answers = {
+            "expired": (410, {"error": "Thread has expired"}),
+            "swept": (200, {"exists": False, "messages": [], "next": 0, "note": "There is no thread at this address."}),
+            "replaced": (200, a_page("a" * 20, created_at=2)),
+            "reset": (200, a_page("a" * 20, reset={"after": 3, "newest": 0})),
+            "restarted": (200, a_page("a" * 20, instance="other")),
+        }
+        for label, advice in (("inbox", "på nytt"), ("files-1", "--open-channel")):
+            for name, answer in answers.items():
+                with self.subTest(label=label, answer=name):
+                    channel = a_channel("a" * 20, label)
+                    rt = a_runtime(self.root, channel)
+                    rt.client.read.return_value = answer
+                    link = Link(rt, "Kari", channel, 10)
+                    with self.clocked(), self.assertRaises(ChannelGone) as ended:
+                        link.wait(("offer",), 10)
+                    self.assertIsInstance(ended.exception, TransferError)
+                    self.assertIn(channel.w, str(ended.exception))
+                    self.assertIn(advice, str(ended.exception))
+
+    def test_a_channel_just_opened_that_the_service_no_longer_has_ends_the_wait(self):
+        # A channel from open_channel_with knows neither created_at nor instance before its first read,
+        # so only exists says that a restart took it: the answer has no instance and created_at null.
+        channel = a_channel("e" * 20, "files-9")
+        channel.created_at, channel.instance = None, None
+        rt = a_runtime(self.root, channel)
+        rt.client.read.return_value = (200, {"w": channel.w, "exists": False, "created_at": None, "expire_at": None,
+                                             "count": 0, "messages": [], "next": 0, "note": "There is no thread here."})
+        link = Link(rt, "Kari", channel, 10)
+        with self.clocked(), self.assertRaises(ChannelGone) as ended:
+            link.wait(("offer",), 10)
+        self.assertIn(channel.w, str(ended.exception))
+
+    def test_a_channel_gone_exits_with_3_and_other_trouble_with_1(self):
+        for error, code in ((ChannelGone("Kanalen er borte."), 3), (TransferError("Noe annet gikk galt."), 1)):
+            with self.subTest(code=code), patch("aamio_files.transfer.run", side_effect=error), \
+                    redirect_stderr(io.StringIO()) as said:
+                self.assertEqual(main(), code)
+                self.assertIn(str(error), said.getvalue())
+
+
+class InboxRenewal(TransferBase):
+    def test_a_renewed_inbox_is_read_beside_the_old_one_until_the_old_one_ends(self):
+        old, new = a_channel("a" * 20), a_channel("c" * 20)
+        rt = a_runtime(self.root, old)
+        current = [old]
+        rt.ensure_inbox.side_effect = lambda: current[0]
+        raw = {"seq": 1, "from": "peer", "verified": True}
+        answers = {old.w: [(200, a_page(old.w)), (200, a_page(old.w, raw)), (410, {"error": "Thread has expired"})],
+                   new.w: [(200, a_page(new.w)), (200, a_page(new.w, raw))]}
+
+        def read(w, key, after, wait, limit):
+            if w == old.w and len(answers[old.w]) == 3:
+                current[0] = new  # the runtime renews the inbox after this read
+            queue = answers[w]
+            return queue.pop(0) if queue else (200, a_page(w))
+
+        rt.client.read.side_effect = read
+        rt._read_entry.side_effect = lambda channel, raw: self.entry(self.offer if channel is old else self.packet)
+        link = Link(rt, "Kari", old, 30)
+        with self.clocked(), redirect_stderr(io.StringIO()) as said:
+            self.assertEqual(link.wait(("offer",), 30), self.offer)
+            self.assertIs(link.channel, new)
+            rt.save_json.assert_called_once_with(link.checkpoint, {"w": old.w, "instance": old.instance, "seq": 1})
+            rt.publish_presence.assert_any_call(force=True)
+            self.assertIn(new.w, said.getvalue())
+            self.assertEqual(link.wait(("data", "cancel"), 30, self.offer), self.packet)
+        self.assertEqual([reader.channel for reader in link.readers], [new])
+
+    def test_a_channel_of_its_own_is_never_renewed(self):
+        channel = a_channel("a" * 20, "files-1")
+        rt = a_runtime(self.root, channel)
+        rt.client.read.return_value = (200, a_page(channel.w))
+        link = Link(rt, "Kari", channel, 10)
+        with self.clocked(), self.assertRaisesRegex(TransferError, "Tidsavbrudd"):
+            link.wait(("offer",), 10)
+        rt.ensure_inbox.assert_not_called()
+        rt.publish_presence.assert_not_called()
+
+
+class Command(TransferBase):
+    def cli(self, *words, runtime=None):
+        home = self.root / "home"
+        home.mkdir(exist_ok=True)
+        (home / "key").write_text("not a key", encoding="utf-8")
+        rt = runtime or a_runtime(self.root, a_channel("a" * 20))
+        with patch.object(sys, "argv", ["aamio-files", "--home", str(home), *words]), \
+                patch("aamio.addons.enabled", return_value=["aamio-files"]), \
+                patch("aamio.runtime.Runtime", return_value=rt) as made, \
+                patch("aamio_files.transfer.receive_file", return_value=True) as received, \
+                patch("aamio_files.transfer.send_file", return_value=True) as sent, \
+                redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as err:
+            try:
+                code = main()
+            except SystemExit as stop:
+                code = ("usage", stop.code)
+        return SimpleNamespace(code=code, runtime=rt, made=made, received=received, sent=sent,
+                               out=out.getvalue(), err=err.getvalue())
+
+    def opening(self):
+        rt = a_runtime(self.root, a_channel("a" * 20))
+        opened = a_channel("e" * 20, "files-9")
+        rt.channels = {}
+
+        def open_with(key, ttl, label, reply_to):
+            rt.channels[opened.label] = opened
+            return {"label": opened.label, "w": opened.w, "expire_at": opened.expire_at}
+
+        rt.open_channel_with.side_effect = open_with
+        return rt, opened
+
+    def test_open_channel_opens_one_for_the_partner_hands_it_over_when_asked_and_reads_it(self):
+        rt, opened = self.opening()
+        done = self.cli("receive", "Kari", str(self.dest), "--open-channel", "--ttl", "600",
+                        "--handover-to", "d" * 20, runtime=rt)
+        self.assertEqual(done.code, 0, done.err)
+        rt.open_channel_with.assert_called_once_with("peer", 600, ANY, "d" * 20)
+        self.assertTrue(rt.open_channel_with.call_args.args[2].startswith("files-"))
+        self.assertIs(done.received.call_args.args[0].channel, opened)
+        self.assertIn(opened.w, done.out)
+        self.assertIn("d" * 20, done.out)
+        rt.ensure_inbox.assert_not_called()
+        rt.release.assert_called_once()
+        rt, opened = self.opening()
+        done = self.cli("receive", "Kari", str(self.dest), "--open-channel", runtime=rt)
+        self.assertEqual(done.code, 0, done.err)
+        rt.open_channel_with.assert_called_once_with("peer", 1800, ANY, None)
+        self.assertIn("ikke sendt", done.out)
+
+    def test_wrong_words_stop_before_the_home_is_opened(self):
+        for words in (("--channel", "poke-1", "receive", "Kari", ".", "--open-channel"),
+                      ("receive", "Kari", ".", "--handover-to", "d" * 20),
+                      ("receive", "Kari", ".", "--ttl", "600"),
+                      ("receive", "Kari", ".", "--open-channel", "--ttl", "29"),
+                      ("receive", "Kari", ".", "--open-channel", "--ttl", "3601"),
+                      ("receive", "Kari", ".", "--open-channel", "--handover-to", "ikke-en-adresse"),
+                      ("receive", "Kari", ".", "--accept-if", "max-bytes=100"),
+                      ("receive", "Kari", ".", "--accept-if", "name=a,name=b")):
+            with self.subTest(words=words):
+                done = self.cli(*words)
+                self.assertEqual(done.code, ("usage", 2))
+                done.made.assert_not_called()
+
+    def test_rules_reach_the_receiver_and_the_log_is_kept_only_where_log_names_a_file(self):
+        done = self.cli("receive", "Kari", str(self.dest), "--accept-if", "name=m*.csv,max-bytes=100")
+        self.assertEqual(done.code, 0, done.err)
+        self.assertEqual(done.received.call_args.kwargs["rules"], [{"name": "m*.csv", "max-bytes": 100}])
+        self.assertIsNone(done.received.call_args.kwargs["log"].path)
+        path = self.root / "overforinger.jsonl"
+        done = self.cli("--log", str(path), "receive", "Kari", str(self.dest))
+        self.assertEqual(done.code, 0, done.err)
+        self.assertEqual(done.received.call_args.kwargs["log"].path, str(path))
+        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([row["event"] for row in rows], ["start", "end"])
+
+
+class AcceptRules(unittest.TestCase):
+    def test_a_rule_names_a_file_or_its_hash_and_may_bound_its_size(self):
+        parse = accept_rules.parse_rules
+        self.assertEqual(parse(["name=rapport-*.txt,max-bytes=4096"]), [{"name": "rapport-*.txt", "max-bytes": 4096}])
+        self.assertEqual(parse(["sha256=" + "AB" * 32]), [{"sha256": "ab" * 32}])
+        self.assertEqual(parse(["name=måling ?.csv", "max-bytes=16384,sha256=" + "0" * 64]),
+                         [{"name": "måling ?.csv"}, {"max-bytes": 16384, "sha256": "0" * 64}])
+        self.assertEqual(parse([]), [])
+
+    def test_what_is_no_rule_is_refused_before_anything_starts(self):
+        for bad in ("max-bytes=4096", "name=*", "name=*?*", "name=a/b", "name=a\\b", "name=[ab].txt", "name=",
+                    "name", "size=1,name=a", "name=a,name=b", "name=a,max-bytes=16385", "name=a,max-bytes=²",
+                    "name=a,max-bytes=-1", "name=a,max-bytes= 5", "sha256=" + "g" * 64, "sha256=" + "a" * 63,
+                    "name=a,", ""):
+            with self.subTest(rule=bad), self.assertRaises(ValueError):
+                accept_rules.parse_rules([bad])
+
+    def test_one_rule_that_fits_accepts_and_every_condition_in_it_must_hold(self):
+        offer = {"v": 1, "kind": "offer", "id": "1" * 32, "name": "rapport-1.txt", "size": 100, "sha256": "a" * 64}
+
+        def decide(*rules):
+            return accept_rules.decide(accept_rules.parse_rules(list(rules)), offer)
+
+        self.assertEqual(decide("name=rapport-*.txt"), (True, "regel 1 passet"))
+        self.assertEqual(decide("name=x.txt", "sha256=" + "a" * 64), (True, "regel 2 passet"))
+        self.assertEqual(decide("name=rapport-?.txt,max-bytes=100,sha256=" + "a" * 64), (True, "regel 1 passet"))
+        for rules in (("name=rapport-*.txt,max-bytes=99",), ("name=Rapport-*.txt",), ("sha256=" + "b" * 64,),
+                      ("name=rapport-*.txt,sha256=" + "b" * 64,), ("name=rapport-?.txt,max-bytes=99", "name=*.csv")):
+            with self.subTest(rules=rules):
+                ok, why = decide(*rules)
+                self.assertFalse(ok)
+                self.assertTrue(why.startswith("ingen regel passet"), why)
+
+
+class Consent(TransferBase):
+    def receive(self, rules=(), answer="ja"):
+        link = Mock(partner="Kari", key="peer")
+        link.wait.side_effect = [self.offer, self.packet]
+        addon = Mock()
+        stored = {"path": str(self.dest / self.offer["name"]), "receipt": files.control("saved", self.offer)}
+        addon.call.side_effect = [self.offer, stored]
+        confirm = Mock(return_value=answer)
+        log = Recorder()
+        with redirect_stdout(io.StringIO()) as out:
+            result = receive_file(link, addon, self.dest, 5, confirm=confirm, rules=list(rules), log=log)
+        return SimpleNamespace(result=result, sent=[c.args[0]["kind"] for c in link.send.call_args_list],
+                               confirm=confirm, log=log, out=out.getvalue())
+
+    def test_a_rule_answers_for_the_owner_and_an_offer_no_rule_fits_is_declined(self):
+        took = self.receive(accept_rules.parse_rules(["name=*.txt", "name=m*.csv,max-bytes=100"]))
+        self.assertEqual((took.result, took.sent), (True, ["accept", "saved"]))
+        took.confirm.assert_not_called()
+        self.assertIn("regel 2", took.out)
+        refused = self.receive(accept_rules.parse_rules(["name=m*.csv,max-bytes=7"]), answer="ja")
+        self.assertEqual((refused.result, refused.sent), (False, ["decline"]))
+        refused.confirm.assert_not_called()
+
+    def test_without_rules_the_owner_is_asked_as_before(self):
+        for answer, expected in (("ja", ["accept", "saved"]), ("nei", ["decline"])):
+            with self.subTest(answer=answer):
+                asked = self.receive(answer=answer)
+                asked.confirm.assert_called_once()
+                self.assertEqual(asked.sent, expected)
+
+    def test_the_events_of_a_transfer_come_in_order_and_the_sender_says_its_id(self):
+        took = self.receive(accept_rules.parse_rules(["name=måling.csv"]))
+        self.assertEqual(took.log.events, ["offer_received", "approved", "saved_local", "receipt_sent"])
+        link = Mock(partner="Kari")
+        link.wait.side_effect = [files.control("accept", self.offer), files.control("saved", self.offer)]
+        addon = Mock()
+        addon.call.side_effect = [self.offer, self.packet]
+        log = Recorder()
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertTrue(send_file(link, addon, self.source, 5, log=log))
+        self.assertEqual(log.events, ["offer_sent", "accepted", "data_sent", "saved_receipt"])
+        self.assertIn(self.offer["id"], out.getvalue())
+
+
+class Log(TransferBase):
+    def test_a_line_per_event_with_the_transfer_and_never_a_key_or_what_the_file_holds(self):
+        path = self.root / "logg.jsonl"
+        log = TransferLog(path, "receive", "Kari", "K" * 43)
+        with patch("aamio_files.translog.os.fsync", wraps=os.fsync) as synced:
+            log.event("offer_received", dict(self.offer, base64="SEMMELIG"))
+            log.event("error", error="TransferError", detail="tidsavbrudd")
+        self.assertEqual(synced.call_count, 2, "every line reaches the disk before the transfer goes on")
+        text = path.read_text(encoding="utf-8")
+        rows = [json.loads(line) for line in text.splitlines()]
+        self.assertEqual([row["event"] for row in rows], ["offer_received", "error"])
+        for row in rows:
+            self.assertEqual({k: row[k] for k in ("id", "name", "size", "sha256")},
+                             {k: self.offer[k] for k in ("id", "name", "size", "sha256")})
+            self.assertEqual((row["partner"], row["key8"], row["mode"]), ("Kari", "K" * 8, "receive"))
+        self.assertEqual(rows[1]["detail"], "tidsavbrudd")
+        self.assertNotIn("K" * 9, text)
+        self.assertNotIn("SEMMELIG", text)
+        if os.name != "nt":
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        self.assertIsNone(TransferLog(None, "send", "Kari", "K" * 43).event("start"))
 
 
 if __name__ == "__main__":
