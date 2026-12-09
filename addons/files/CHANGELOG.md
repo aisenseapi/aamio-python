@@ -3,6 +3,29 @@
 aamio-files, the add-on. Dates are the day the version was committed. Every
 entry says what changed for somebody using it.
 
+## 0.4.1 - 2026-12-09
+
+What the field test of 9 December 2026 found, over aamio.at, the local network,
+Bluetooth, Zigbee, LoRa and ESP-NOW. Not offered for download yet, and it needs
+aamio 0.7.10 as 0.4.0 does.
+
+- **An offer that came before the receiver started is passed over, and said.**
+  A receiver took an offer left from an earlier round and waited 300 seconds for
+  a file its sender had given up on, while the new offers went unanswered. Now
+  what the inbox or channel holds when `receive` starts marks the line: the
+  service's count of the thread over HTTPS, and what waits in the home over a
+  transport, so no clock is asked. The sender can offer again.
+- **The terminal host runs wherever the core runs the add-on:** enabled in the
+  home, or named in `AAMIO_ADDONS` as a checkout is. It asked only for an
+  installed and enabled distribution before.
+- **The add-on's refusals are said in Norwegian on the terminal,** as
+  «Velg en vanlig fil på høyst 16384 byte.» The add-on itself still answers
+  agents in English, over MCP too.
+- **Over a transport the estimate is the least the transfer takes, and said so**
+  («minst»): the core counts a medium where nothing is lost, and frames lost on a
+  slow one are sent again. Zigbee took three times the estimate in the field.
+  The wait for the file and its receipt is now at least three times it.
+
 ## 0.4.0 - 2026-12-09
 
 Not offered for download yet, and it needs aamio 0.7.10, which brings what it asks of

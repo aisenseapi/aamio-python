@@ -22,6 +22,17 @@ NO_LOG = TransferLog(None)
 # seconds a transfer may take there unless the owner gives more with --max-seconds.
 SMALL_CONTENT = 512
 MAX_SECONDS = 600
+# The add-on's refusals, by reason, as the terminal says them.
+REFUSED = {
+    "file_limit": "Velg en vanlig fil på høyst 16384 byte.",
+    "invalid_name": "Bruk et kort filnavn med bokstaver, sifre, mellomrom, punktum, bindestrek eller understrek.",
+    "invalid_offer": "Tilbudet er ikke et gyldig tilbud i versjon 1 på høyst 16384 byte.",
+    "content_changed": "Innholdet stemmer ikke med tilbudet som ble godtatt. Lag et nytt tilbud.",
+    "wrong_transfer": "Datapakken hører ikke til tilbudet som ble godtatt.",
+    "bad_length": "Datapakken er ikke hel. Be om den på nytt.",
+    "bad_encoding": "Datapakken er ikke gyldig base64. Be om den på nytt.",
+    "name_in_use": "Sjekk fila i mottaksmappa, eller velg en annen mappe. Ingen fil ble overskrevet.",
+}
 
 
 class TransferError(Exception):
@@ -70,6 +81,13 @@ class Reader:
         self.channel = channel
         self.after = after
         self.instance = instance
+        # The newest message there when the receiver started: an offer at or below it came before, and is passed over.
+        self.floor = None
+
+
+def passed_over(frame):
+    print(f"Hoppet over et tilbud som kom før mottaket startet: overføring {frame.get('id')}. "
+          "Avsenderen kan sende det på nytt.", flush=True)
 
 
 def compact(value):
@@ -91,7 +109,9 @@ class Addon:
         except ValueError:
             raise TransferError(child.stderr.strip() or "Fikk ikke JSON fra tillegget. Er files aktivert?") from None
         if child.returncode:
-            raise TransferError(response.get("fix") or response.get("error") or "Tillegget avslo kallet.")
+            # The add-on answers agents in English, over MCP too; on the terminal its refusals are said in Norwegian.
+            said = REFUSED.get(response.get("reason"))
+            raise TransferError(said or response.get("fix") or response.get("error") or "Tillegget avslo kallet.")
         return response
 
 
@@ -230,6 +250,9 @@ class Link:
             frame = frame_of(entry, self.key, kinds, agreement)
             if frame is None:
                 continue
+            if frame["kind"] == "offer" and reader.floor is not None and entry.get("seq", 0) <= reader.floor:
+                passed_over(frame)
+                continue
             reply = entry["body"].get("reply_to")
             if (not isinstance(reply, str) or not re.fullmatch(r"[a-z2-7]{20}", reply)
                     or self.runtime.peers.get(reply, self.key) != self.key):
@@ -239,6 +262,18 @@ class Link:
                 self.runtime.save_json(self.checkpoint, {"w": reader.channel.w, "instance": reader.instance, "seq": entry["seq"]})
             return frame
         raise TransferError("Tidsavbrudd i påvente av " + "/".join(kinds) + ". Kontroller begge terminalene.")
+
+    def start_fresh(self):
+        """What the channels hold now came before this receive started: an offer among it is passed over, as one a
+        sender gave up on may be (the field test of 9 December 2026). The service's count of the thread marks it,
+        so no clock is asked."""
+        for reader in self.readers:
+            status, page = self.runtime.client.read(reader.channel.w, reader.channel.read_key, reader.after, wait=0, limit=1)
+            why = self.ended(reader, status, page)
+            if why is not None:
+                raise ChannelGone(why)
+            if status == 200 and isinstance(page, dict) and type(page.get("count")) is int:
+                reader.floor = page["count"]
 
     # Over HTTPS the service carries a file at once: nothing to check before the offer, and no wait longer than asked.
     def before_offer(self, offer):
@@ -268,6 +303,11 @@ class CarriedLink:
         self.service = runtime.transport_service()
         # The transport runs while this process holds the home, so the partner's frames have somewhere to come.
         self.service.start()
+        self.stale, self.said = set(), set()
+
+    def start_fresh(self):
+        """What waits in the home now came before this receive started: an offer among it is passed over."""
+        self.stale = {entry["mark"] for entry in self.service.entries()}
 
     def limits(self, size):
         return self.service.limits(self.pk, size=size)
@@ -283,9 +323,15 @@ class CarriedLink:
         while time.monotonic() < end:
             for entry in self.service.entries():
                 frame = frame_of(entry, self.key, kinds, agreement)
-                if frame is not None:
-                    self.service.taken([entry["mark"]])
-                    return frame
+                if frame is None:
+                    continue
+                if frame["kind"] == "offer" and entry["mark"] in self.stale:
+                    if entry["mark"] not in self.said:
+                        self.said.add(entry["mark"])
+                        passed_over(frame)
+                    continue
+                self.service.taken([entry["mark"]])
+                return frame
             time.sleep(min(0.5, max(0, end - time.monotonic())))
         raise TransferError("Tidsavbrudd i påvente av " + "/".join(kinds) + ". Kontroller begge terminalene.")
 
@@ -306,18 +352,20 @@ class CarriedLink:
             most = max(0, 3 * ((said["max_content"] - carried_size(0)) // 4))
             raise Refused(f"Fila er for stor for {route}: {offer['size']} byte, og høyst {most} byte går i én melding der "
                           f"med rammer på {said['frame']} byte. Ingenting er sendt.")
+        # The core's estimate is of a medium where nothing is lost. Frames lost on a slow one are sent again, so it is
+        # the least the transfer takes, and said so (the field test of 9 December 2026: Zigbee took three times it).
         seconds = self.estimate(offer["size"])
         if seconds > self.max_seconds:
-            raise Refused(f"Overføringen tar omtrent {round(seconds)} s over {route}, og grensen er {self.max_seconds} s. "
+            raise Refused(f"Overføringen tar minst {round(seconds)} s over {route}, og grensen er {self.max_seconds} s. "
                           "Hev den med --max-seconds, eller send en mindre fil. Ingenting er sendt.")
-        print(f"Over {said['via']}: omtrent {round(seconds)} s.", flush=True)
+        print(f"Over {said['via']}: minst {round(seconds)} s, mer hvis rammer går tapt.", flush=True)
 
     def phase_seconds(self, timeout, size):
-        """The wait for the file and its receipt: as long as asked, and at least twice what the medium needs."""
-        return max(timeout, math.ceil(2 * self.limits(carried_size(size))["seconds"]))
+        """The wait for the file and its receipt: as long as asked, and at least three times the least the medium needs."""
+        return max(timeout, math.ceil(3 * self.limits(carried_size(size))["seconds"]))
 
     def describe(self, offer):
-        return f"Via: {self.service.limits(self.pk)['via']}, omtrent {round(self.estimate(offer['size']))} s"
+        return f"Via: {self.service.limits(self.pk)['via']}, minst {round(self.estimate(offer['size']))} s"
 
 
 def response(kind, agreement):
@@ -363,6 +411,7 @@ def receive_file(link, addon, directory, timeout, confirm=input, rules=(), log=N
     directory = directory.resolve(strict=True)
     if not directory.is_dir():
         raise TransferError("Velg en eksisterende mottaksmappe.")
+    link.start_fresh()
     print(f"Venter på filtilbud fra {link.partner} ...", flush=True)
     offer = addon.call("inspect", compact(link.wait(("offer",), timeout)))
     log.event("offer_received", offer)
@@ -471,7 +520,8 @@ def run():
     home = args.home.expanduser().resolve()
     if not (home / "key").is_file():
         parser.error("Velg et eksisterende AAMIO-hjem. Kjør aamio init før første bruk.")
-    if "aamio-files" not in [n.lower().replace("_", "-") for n in addons.enabled(str(home))]:
+    # Where the core runs it: enabled in the home, or named in AAMIO_ADDONS as a checkout is (the field test of 9 December).
+    if not any(getattr(module, "NAME", None) == "files" for module in addons.loaded(str(home))):
         parser.error("Aktiver først tillegget i dette hjemmet med aamio addon enable files.")
     runtime = Runtime(home=str(home))
     try:

@@ -4,12 +4,14 @@ Send en fil på opptil 16 KiB mellom to bekreftede AAMIO-kontakter. Hver overfø
 
 ## Installer på begge maskiner
 
-Bruk Python-miljøet der du kjører AAMIO. Versjon 0.4.0 bruker Python-runtimen aamio 0.7.10. Installer wheel-filen lokalt og aktiver tillegget i ditt vanlige AAMIO-hjem.
+Bruk Python-miljøet der du kjører AAMIO. Versjon 0.4.1 bruker Python-runtimen aamio 0.7.10. Installer wheel-filen lokalt og aktiver tillegget i ditt vanlige AAMIO-hjem.
 
 ```sh
-python -m pip install ./aamio_files-0.4.0-py3-none-any.whl
+python -m pip install ./aamio_files-0.4.1-py3-none-any.whl
 python -m aamio addon enable files
 ```
+
+Fra en kildekopi holder det, som for kjernen, at `AAMIO_ADDONS=aamio_files` og at kilden ligger på `PYTHONPATH`.
 
 For nye hjem, kjør `aamio init` først. Bruk `aamio whoami` og `aamio partner add NAVN FULL_NØKKEL` for å registrere hverandres bekreftede offentlige nøkler. De to brukerne kan velge egne lokale navn. `--home` og `AAMIO_HOME` fungerer som i AAMIO. Én runtime om gangen kan bruke et hjem.
 
@@ -27,7 +29,7 @@ Tom velger Kari og sin lokale fil:
 python -m aamio_files send Kari maaling.csv
 ```
 
-Kari ser nøkkelen, filen og lagringsstedet og skriver `ja` for å godkjenne. Andre svar avslår tilbudet. Filen overføres som én melding etter godkjenning. Ved navnekollisjon kan identiske byte kvitteres igjen. En annen fil med samme navn beholdes. På Linux og macOS må mottaksmappen støtte hardlenker. På Windows brukes en atomisk navneendring. Senderen skriver overføringens ID sammen med tilbudet, så de to sidene kan sammenlignes.
+Kari ser nøkkelen, filen og lagringsstedet og skriver `ja` for å godkjenne. Andre svar avslår tilbudet. Filen overføres som én melding etter godkjenning. Ved navnekollisjon kan identiske byte kvitteres igjen. En annen fil med samme navn beholdes. På Linux og macOS må mottaksmappen støtte hardlenker. På Windows brukes en atomisk navneendring. Senderen skriver overføringens ID sammen med tilbudet, så de to sidene kan sammenlignes. Et tilbud som kom før `receive` startet, for eksempel fra en runde avsenderen ga opp, hoppes over og nevnes i utskriften. Avsenderen kan sende det på nytt.
 
 ### Uten terminal: godta etter egne regler
 
@@ -71,9 +73,9 @@ Før tilbudet går, sjekker avsenderen tre grenser og stopper med kode 2 hvis en
 
 - **Hva mediet bærer i én melding.** En melding går i høyst 255 rammer, så rammestørrelsen setter grensen. Med rammer på 255 byte, som for LoRa, går en fil på 16 KiB. Med rammer på 64 byte, som for Zigbee og standarden i aamio-serial, går omtrent 10 100 byte.
 - **Profilens grense.** Den eieren har satt med `aamio transport profile add NAVN --max-content N` for bindingen. En lesbar profil tar ingen filer, fordi alle som hører mediet, kunne lese dem.
-- **Hvor lang tid det får ta.** Anslaget kommer fra transportens fart. Grensen er 600 sekunder, og eieren kan heve den med `--max-seconds S` på `send`.
+- **Hvor lang tid det får ta.** Anslaget kommer fra transportens fart og regner med at ingen rammer går tapt, så det er det minste overføringen tar. Grensen er 600 sekunder, og eieren kan heve den med `--max-seconds S` på `send`.
 
-Avsenderen skriver medium og anslått tid før tilbudet, og mottakeren ser det samme ved spørsmålet. Ventetiden på fila og kvitteringen er minst dobbelt så lang som anslaget. `--channel`, `--open-channel` og `--reply-to` gjelder bare HTTPS og stopper kommandoen for en partner på en transport. Det som kommer over transporten og ikke er en ramme i denne overføringen, blir liggende til `aamio read`.
+Avsenderen skriver medium og minste tid før tilbudet, og mottakeren ser det samme ved spørsmålet. Går rammer tapt på et tregt medium, sendes de på nytt, og det tar lengre tid: over Zigbee tok det tre ganger anslaget i feltprøven 9. desember. Ventetiden på fila og kvitteringen er minst tre ganger anslaget. `--channel`, `--open-channel` og `--reply-to` gjelder bare HTTPS og stopper kommandoen for en partner på en transport. Det som kommer over transporten og ikke er en ramme i denne overføringen, blir liggende til `aamio read`.
 
 ## Drift og protokoll
 

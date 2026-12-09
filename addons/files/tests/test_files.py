@@ -349,13 +349,15 @@ class InboxRenewal(TransferBase):
 
 
 class CommandBase(TransferBase):
-    def cli(self, *words, runtime=None):
+    def cli(self, *words, runtime=None, running=("files",)):
         home = self.root / "home"
         home.mkdir(exist_ok=True)
         (home / "key").write_text("not a key", encoding="utf-8")
         rt = runtime or a_runtime(self.root, a_channel("a" * 20))
+        # What the core runs in the home: the add-ons enabled there and what AAMIO_ADDONS names.
+        loaded = [SimpleNamespace(NAME=name) for name in running]
         with patch.object(sys, "argv", ["aamio-files", "--home", str(home), *words]), \
-                patch("aamio.addons.enabled", return_value=["aamio-files"]), \
+                patch("aamio.addons.loaded", return_value=loaded), \
                 patch("aamio.runtime.Runtime", return_value=rt) as made, \
                 patch("aamio_files.transfer.receive_file", return_value=True) as received, \
                 patch("aamio_files.transfer.send_file", return_value=True) as sent, \
@@ -627,7 +629,7 @@ class Carried(TransferBase):
     def test_the_wait_for_the_file_and_its_receipt_is_as_long_as_the_medium_needs(self):
         service = FakeService(seconds_per_byte=0.01)
         rt, link = self.link(service)
-        self.assertEqual(link.phase_seconds(10, 16384), math.ceil(2 * 0.01 * carried_size(16384)))
+        self.assertEqual(link.phase_seconds(10, 16384), math.ceil(3 * 0.01 * carried_size(16384)))
         self.assertEqual(link.phase_seconds(1000, 16384), 1000)
         channel = a_channel("a" * 20)
         self.assertEqual(Link(a_runtime(self.root, channel), "Kari", channel, 10).phase_seconds(10, 16384), 10)
@@ -688,6 +690,75 @@ class CarriedCommand(CommandBase):
                 redirect_stderr(io.StringIO()) as said:
             self.assertEqual(main(), 2)
         self.assertIn("For stor for lora.", said.getvalue())
+
+
+class FieldTest(CommandBase):
+    """What the field test of 9 December found, held."""
+
+    def test_the_host_runs_where_the_core_runs_the_add_on_enabled_or_named_in_aamio_addons(self):
+        self.assertEqual(self.cli("receive", "Kari", str(self.dest)).code, 0)
+        done = self.cli("receive", "Kari", str(self.dest), running=("domain",))
+        self.assertEqual(done.code, ("usage", 2))
+        self.assertIn("aamio addon enable files", done.err)
+        done.made.assert_not_called()
+
+    def test_a_refusal_of_the_add_on_is_said_in_norwegian_and_an_unknown_one_as_it_came(self):
+        from aamio_files.transfer import Addon
+        for reason, fix, said in (("file_limit", "Select a regular file of at most 16384 bytes.", "Velg en vanlig fil på høyst 16384 byte"),
+                                  ("invalid_name", "Use a short filename with letters.", "Bruk et kort filnavn"),
+                                  ("content_changed", "The contents do not match.", "Innholdet stemmer ikke"),
+                                  ("name_in_use", "Check the destination file.", "Ingen fil ble overskrevet"),
+                                  ("something_new", "A fix the host does not know.", "A fix the host does not know.")):
+            with self.subTest(reason=reason):
+                answer = subprocess_result(2, json.dumps({"reason": reason, "fix": fix}))
+                with patch("aamio_files.transfer.subprocess.run", return_value=answer), self.assertRaises(TransferError) as refused:
+                    Addon(self.root).call("offer", self.source)
+                self.assertIn(said, str(refused.exception))
+
+    def test_an_offer_that_came_before_the_receiver_started_is_passed_over_and_said(self):
+        old = dict(self.offer, id="1" * 32)
+        channel = a_channel("a" * 20)
+        rt = a_runtime(self.root, channel)
+        raw = lambda seq: {"seq": seq, "from": "peer", "verified": True}
+        pages = [(200, a_page(channel.w, raw(1), count=1)),
+                 (200, a_page(channel.w, raw(1), raw(2), count=2))]
+        rt.client.read.side_effect = lambda w, key, after, wait, limit: pages[0] if len(pages) == 1 else pages.pop(0)
+        rt._read_entry.side_effect = lambda channel, raw: dict(self.entry(old if raw["seq"] == 1 else self.offer), seq=raw["seq"])
+        link = Link(rt, "Kari", channel, 10)
+        with self.clocked(), redirect_stdout(io.StringIO()) as said:
+            link.start_fresh()
+            self.assertEqual(link.wait(("offer",), 10), self.offer)
+        self.assertIn(old["id"], said.getvalue())
+        service = FakeService()
+        rt, carried_link = Carried.link(self, service)
+        service.pending = [carried(old, "stale")]
+        with redirect_stdout(io.StringIO()) as said:
+            carried_link.start_fresh()
+            service.pending.append(carried(self.offer, "new"))
+            with self.clocked():
+                self.assertEqual(carried_link.wait(("offer",), 10), self.offer)
+        self.assertEqual(service.took, ["new"])
+        self.assertIn(old["id"], said.getvalue())
+
+    def test_the_receiver_starts_fresh_before_it_waits_for_an_offer(self):
+        link = Mock(partner="Kari", key="peer")
+        link.wait.side_effect = [self.offer, self.packet]
+        addon = Mock()
+        addon.call.side_effect = [self.offer, {"path": str(self.dest / self.offer["name"]), "receipt": files.control("saved", self.offer)}]
+        with redirect_stdout(io.StringIO()):
+            receive_file(link, addon, self.dest, 5, rules=accept_rules.parse_rules(["name=måling.csv"]))
+        names = [call[0] for call in link.method_calls]
+        self.assertLess(names.index("start_fresh"), names.index("wait"))
+
+    def test_the_estimate_is_said_as_the_least_time_the_medium_needs(self):
+        rt, link = Carried.link(self, FakeService(seconds_per_byte=0.01))
+        with redirect_stdout(io.StringIO()) as said:
+            link.before_offer(self.offer)
+        self.assertIn("minst", said.getvalue())
+
+
+def subprocess_result(code, stdout):
+    return SimpleNamespace(returncode=code, stdout=stdout, stderr="")
 
 
 class Log(TransferBase):

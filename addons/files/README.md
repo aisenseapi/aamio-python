@@ -11,7 +11,7 @@ python -m pip install https://aamio.at/downloads/aamio-files/aamio_files-0.2.1-p
 python -m aamio addon enable files
 ```
 
-Kilden i denne mappen er 0.4.0, som ikke er lagt ut ennå. Den trenger aamio 0.7.10, som heller ikke er utgitt.
+Kilden i denne mappen er 0.4.1, som ikke er lagt ut ennå. Den trenger aamio 0.7.10, som heller ikke er utgitt.
 
 ## Bygg og kontroller
 
@@ -32,7 +32,7 @@ Hovedsuiten i aamio-python kjører kontrollen og prøvene herfra mot kjernen i t
 
 ## Avgrensning
 
-Versjon 0.4.0 bruker Python-runtimen aamio 0.7.10 og samme meldingsformat som 0.2.0 til 0.3.0. Standardmottakeren fornyer presence mens den venter på et filtilbud i innboksen, og følger innboksen når runtimen gir den ny adresse. En partner som er bundet til en lokal transport, får fila over den, innenfor grensene for mediet.
+Versjon 0.4.1 bruker Python-runtimen aamio 0.7.10 og samme meldingsformat som 0.2.0 til 0.4.0. Standardmottakeren fornyer presence mens den venter på et filtilbud i innboksen, og følger innboksen når runtimen gir den ny adresse. En partner som er bundet til en lokal transport, får fila over den, innenfor grensene for mediet.
 
 I feltprøven fant PC-en mottakeren etter 133,8 sekunder. På CardputerZero kom Groks tilbud etter 207,56 sekunder. Begge avsendere fikk signert lagringskvittering. Hva som er endret fra versjon til versjon, står i [CHANGELOG.md](CHANGELOG.md).
 
