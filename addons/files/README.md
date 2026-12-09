@@ -24,6 +24,8 @@ Sett `AAMIO_JS_CHECKOUT` til en lokal kopi av aamio-js med Node-avhengighetene i
 
 Integrasjonsprøven går gjennom poke og svar, avslag, mottak av 16 KiB, signert lagringskvittering og direkte overføring via presence. En tredje kontakt sender vanlige meldinger og svar med samme fil-ID mens mottakeren vurderer tilbudet.
 
+Hovedsuiten i aamio-python kjører kontrollen og prøvene herfra mot kjernen i treet, i `tests/test_addon_files.py`. Integrasjonsprøven er med når aamio-js ligger ved siden av repoet med Node-avhengighetene installert, eller når `AAMIO_JS_CHECKOUT` peker på en slik kopi.
+
 ## Avgrensning
 
 Versjon 0.2.1 bruker Python-runtimen aamio 0.7.9 og samme meldingsformat som 0.2.0. Standardmottakeren fornyer presence mens den venter på et filtilbud i innboksen.
