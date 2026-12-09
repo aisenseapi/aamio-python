@@ -11,7 +11,7 @@ python -m pip install https://aamio.at/downloads/aamio-files/aamio_files-0.2.1-p
 python -m aamio addon enable files
 ```
 
-Kilden i denne mappen er 0.3.0, som ikke er lagt ut ennå.
+Kilden i denne mappen er 0.4.0, som ikke er lagt ut ennå. Den trenger aamio 0.7.10, som heller ikke er utgitt.
 
 ## Bygg og kontroller
 
@@ -26,11 +26,13 @@ Sett `AAMIO_JS_CHECKOUT` til en lokal kopi av aamio-js med Node-avhengighetene i
 
 Integrasjonsprøven går gjennom poke og svar, avslag, mottak av 16 KiB, mottak etter eierens regel uten spørsmål, signert lagringskvittering og direkte overføring via presence. En tredje kontakt sender vanlige meldinger og svar med samme fil-ID mens mottakeren vurderer tilbudet.
 
-Hovedsuiten i aamio-python kjører kontrollen og prøvene herfra mot kjernen i treet, i `tests/test_addon_files.py`. Integrasjonsprøven er med når aamio-js ligger ved siden av repoet med Node-avhengighetene installert, eller når `AAMIO_JS_CHECKOUT` peker på en slik kopi.
+Rundturen over radio sender en fil på 16 KiB mellom to hjem som er bundet til hverandre over den simulerte radioen fra aamio-sim-radio, uten noen tjeneste. Den viser at en vanlig melding fra samme partner blir liggende til `aamio read`, at en fil som ikke får plass med rammer på 64 byte, stoppes før tilbudet, og at et tregt medium stoppes av `--max-seconds`. Den kjøres når `aamio_sim_radio` kan importeres og er navngitt i `AAMIO_ADDONS`.
+
+Hovedsuiten i aamio-python kjører kontrollen og prøvene herfra mot kjernen i treet, i `tests/test_addon_files.py`. Integrasjonsprøven er med når aamio-js ligger ved siden av repoet med Node-avhengighetene installert, eller når `AAMIO_JS_CHECKOUT` peker på en slik kopi. Rundturen over radio er alltid med.
 
 ## Avgrensning
 
-Versjon 0.3.0 bruker Python-runtimen aamio 0.7.9 og samme meldingsformat som 0.2.0 og 0.2.1. Standardmottakeren fornyer presence mens den venter på et filtilbud i innboksen, og følger innboksen når runtimen gir den ny adresse.
+Versjon 0.4.0 bruker Python-runtimen aamio 0.7.10 og samme meldingsformat som 0.2.0 til 0.3.0. Standardmottakeren fornyer presence mens den venter på et filtilbud i innboksen, og følger innboksen når runtimen gir den ny adresse. En partner som er bundet til en lokal transport, får fila over den, innenfor grensene for mediet.
 
 I feltprøven fant PC-en mottakeren etter 133,8 sekunder. På CardputerZero kom Groks tilbud etter 207,56 sekunder. Begge avsendere fikk signert lagringskvittering. Hva som er endret fra versjon til versjon, står i [CHANGELOG.md](CHANGELOG.md).
 

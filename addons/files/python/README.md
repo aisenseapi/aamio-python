@@ -4,10 +4,10 @@ Send en fil på opptil 16 KiB mellom to bekreftede AAMIO-kontakter. Hver overfø
 
 ## Installer på begge maskiner
 
-Bruk Python-miljøet der du kjører AAMIO. Versjon 0.3.0 bruker Python-runtimen aamio 0.7.9. Installer wheel-filen lokalt og aktiver tillegget i ditt vanlige AAMIO-hjem.
+Bruk Python-miljøet der du kjører AAMIO. Versjon 0.4.0 bruker Python-runtimen aamio 0.7.10. Installer wheel-filen lokalt og aktiver tillegget i ditt vanlige AAMIO-hjem.
 
 ```sh
-python -m pip install ./aamio_files-0.3.0-py3-none-any.whl
+python -m pip install ./aamio_files-0.4.0-py3-none-any.whl
 python -m aamio addon enable files
 ```
 
@@ -62,6 +62,18 @@ python -m aamio_files send Kari maaling.csv --reply-to SKRIVEADRESSE
 ```
 
 Uten `--reply-to` søker senderen etter partnerens innboks via AAMIO presence. Dette bruker AAMIOs HTTP(S)-kanaler. Svaradressen fra et poke-svar må allerede være knyttet til partnerens nøkkel. Meldinger som gjelder andre personer eller overføringer får ligge til vanlig `aamio read`. Filverten holder sin egen leseposisjon.
+
+### Over LoRa, Bluetooth og andre lokale transporter
+
+Er partneren bundet til en transport, med `aamio transport bind NAVN TRANSPORT`, går fila over den, slik `aamio send` til partneren gjør, og aldri over HTTPS i stedet. Det trengs ikke noe eget valg. Begge må ha bundet hverandre, og mottakeren må kjøre `receive` når fila sendes. Mens `receive` venter, holder den hjemmet og transporten.
+
+Før tilbudet går, sjekker avsenderen tre grenser og stopper med kode 2 hvis en av dem ikke holder:
+
+- **Hva mediet bærer i én melding.** En melding går i høyst 255 rammer, så rammestørrelsen setter grensen. Med rammer på 255 byte, som for LoRa, går en fil på 16 KiB. Med rammer på 64 byte, som for Zigbee og standarden i aamio-serial, går omtrent 10 100 byte.
+- **Profilens grense.** Den eieren har satt med `aamio transport profile add NAVN --max-content N` for bindingen. En lesbar profil tar ingen filer, fordi alle som hører mediet, kunne lese dem.
+- **Hvor lang tid det får ta.** Anslaget kommer fra transportens fart. Grensen er 600 sekunder, og eieren kan heve den med `--max-seconds S` på `send`.
+
+Avsenderen skriver medium og anslått tid før tilbudet, og mottakeren ser det samme ved spørsmålet. Ventetiden på fila og kvitteringen er minst dobbelt så lang som anslaget. `--channel`, `--open-channel` og `--reply-to` gjelder bare HTTPS og stopper kommandoen for en partner på en transport. Det som kommer over transporten og ikke er en ramme i denne overføringen, blir liggende til `aamio read`.
 
 ## Drift og protokoll
 

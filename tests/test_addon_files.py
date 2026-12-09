@@ -24,6 +24,7 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ADDON = os.path.join(HERE, "..", "addons", "files")
 CORE = os.path.join(HERE, "..", "src")
+SIM = os.path.join(HERE, "..", "addons", "sim-radio", "src")
 JS = os.environ.get("AAMIO_JS_CHECKOUT") or os.path.join(HERE, "..", "..", "aamio-js")
 
 pytestmark = pytest.mark.skipif(not os.path.isdir(ADDON), reason="addons/files is not in this copy: the source package of the core leaves the add-ons out")
@@ -49,14 +50,15 @@ def editable(tmp_path):
     return site
 
 
-def own_tests(tmp_path, pattern, **extra):
+def own_tests(tmp_path, pattern, select=None, addons="", path=(), **extra):
     """The add-on's tests as its README runs them, with its temporary homes under tmp_path."""
     temp = tmp_path / "temp"
     temp.mkdir()
-    env = {key: value for key, value in os.environ.items() if key != "AAMIO_JS_CHECKOUT"}
-    env.update(PYTHONPATH=os.pathsep.join([str(editable(tmp_path)), os.path.join(ADDON, "python", "src"), CORE]), AAMIO_ADDONS="",
+    env = {key: value for key, value in os.environ.items() if key != "AAMIO_JS_CHECKOUT" and not key.startswith("AAMIO_SIM_")}
+    env.update(PYTHONPATH=os.pathsep.join([str(editable(tmp_path)), os.path.join(ADDON, "python", "src"), CORE, *path]), AAMIO_ADDONS=addons,
                TMP=str(temp), TEMP=str(temp), TMPDIR=str(temp), PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1", **extra)
-    return run(sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", pattern, "-v", env=env, cwd=ADDON, timeout=300)
+    words = ["-k", select] if select else []
+    return run(sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", pattern, "-v", *words, env=env, cwd=ADDON, timeout=600)
 
 
 def test_the_check_passes_on_the_add_on():
@@ -66,12 +68,18 @@ def test_the_check_passes_on_the_add_on():
 
 def test_the_add_on_s_own_tests_pass_against_this_core(tmp_path):
     done = own_tests(tmp_path, "test_files.py")
-    assert done.returncode == 0 and "Ran 27 tests" in done.stderr and "\nOK" in done.stderr, done.stderr[-3000:]
+    assert done.returncode == 0 and "Ran 41 tests" in done.stderr and "\nOK" in done.stderr, done.stderr[-3000:]
 
 
 def test_a_file_goes_between_two_homes_of_this_core(tmp_path):
     missing = [name for name, there in (("node", shutil.which("node")), ("aamio-js with node_modules", os.path.isdir(os.path.join(JS, "node_modules")))) if not there]
     if missing:
         pytest.skip("not found here: %s (AAMIO_JS_CHECKOUT)" % ", ".join(missing))
-    done = own_tests(tmp_path, "test_roundtrip.py", AAMIO_JS_CHECKOUT=os.path.abspath(JS))
+    done = own_tests(tmp_path, "test_roundtrip.py", select="Pilot", AAMIO_JS_CHECKOUT=os.path.abspath(JS))
+    assert done.returncode == 0 and "Ran 1 test" in done.stderr and "\nOK" in done.stderr and "skipped" not in done.stderr, done.stderr[-3000:]
+
+
+def test_a_file_goes_over_a_transport_between_two_homes_of_this_core(tmp_path):
+    # The simulated radio from this repository, on 127.0.0.1, and no service: the round trip needs no Node.
+    done = own_tests(tmp_path, "test_roundtrip.py", select="Radio", addons="aamio_sim_radio", path=(SIM,))
     assert done.returncode == 0 and "Ran 1 test" in done.stderr and "\nOK" in done.stderr and "skipped" not in done.stderr, done.stderr[-3000:]

@@ -3,6 +3,34 @@
 aamio-files, the add-on. Dates are the day the version was committed. Every
 entry says what changed for somebody using it.
 
+## 0.4.0 - 2026-12-09
+
+Not offered for download yet, and it needs aamio 0.7.10, which brings what it asks of
+the transport service and is not released yet either. The wire format is unchanged.
+
+- **A partner bound to a transport gets the file over it.** LoRa and ESP-NOW
+  through aamio-serial, Bluetooth, the local network, TCP and sound: whatever
+  `aamio transport bind` names, as `aamio send` reaches that partner, and never
+  over HTTPS instead. 0.3.0 refused such a partner. The receiver runs the
+  transport while it waits, and takes only the partner's sealed frames of this
+  transfer: anything else that comes over it, a chat message too, stays for
+  `aamio read`.
+- **The sender stops before the offer when the medium cannot carry the file.**
+  A message goes in at most 255 frames, so the frame size sets how much one
+  message holds: with frames of 255 bytes, as for LoRa, a file of 16 KiB goes;
+  with frames of 64, as for Zigbee and the default of aamio-serial, about 10,100
+  bytes do. The limit of the profile the owner set with
+  `aamio transport profile add NAME --max-content N` counts too, and a readable
+  profile takes no file at all. Each refusal says the medium, the limit and the
+  frame, exits with code 2 and sends nothing.
+- **And when it would take longer than its owner allows:** `send --max-seconds S`,
+  600 when not given, against an estimate from the transport's rate. The sender
+  says the medium and the estimate before the offer, the receiver sees them at
+  the question, and the wait for the file and its receipt is at least twice the
+  estimate.
+- `--channel`, `--open-channel` and `--reply-to` are for inboxes over HTTPS: given
+  for a partner on a transport they stop the command with exit code 2.
+
 ## 0.3.0 - 2026-12-09
 
 Not offered for download yet: 0.2.1 is the version at aamio.at. The wire

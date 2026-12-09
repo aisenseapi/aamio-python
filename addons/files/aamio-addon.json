@@ -1,7 +1,7 @@
 {
   "aamio_addon": 2,
   "name": "files",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "process": {
     "python": "aamio_files.process"
   },

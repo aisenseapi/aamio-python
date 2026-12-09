@@ -1,9 +1,10 @@
-"""Optional offline integration test with the AAMIO project's own local HTTP test service."""
+"""Optional offline integration tests: with the AAMIO project's own local HTTP test service, and over the simulated radio."""
 import json
 import hashlib
 import os
 from pathlib import Path
 import queue
+import socket
 import subprocess
 import sys
 import tempfile
@@ -143,6 +144,102 @@ class Pilot(unittest.TestCase):
         if process.poll() is None:
             process.kill()
         process.communicate()
+
+
+def udp_ports(count):
+    """Free UDP ports on 127.0.0.1, held until all are taken so no two are the same."""
+    held = []
+    try:
+        for _ in range(count):
+            udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            held.append(udp)
+            udp.bind(("127.0.0.1", 0))
+        return [udp.getsockname()[1] for udp in held]
+    finally:
+        for udp in held:
+            udp.close()
+
+
+def sim_radio():
+    try:
+        import aamio_sim_radio  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+@unittest.skipUnless(sim_radio(), "aamio-sim-radio must be installed, or on the path with AAMIO_ADDONS naming aamio_sim_radio")
+class Radio(unittest.TestCase):
+    """Two homes bound to each other over the simulated radio, and no service: nothing here can go over HTTPS."""
+
+    def test_a_file_goes_over_a_transport_and_what_the_medium_cannot_carry_stops_before_the_offer(self):
+        encoding = {"encoding": "utf-8", "errors": "replace"}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            card, pc = root / "card-home", root / "pc-home"
+            ports = dict(zip((card, pc), udp_ports(2)))
+            base = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", AAMIO_HOST="http://127.0.0.1:9")
+
+            def env(home, frame=255, rate=4000):
+                other = pc if home == card else card
+                return dict(base, AAMIO_SIM_PORT=str(ports[home]), AAMIO_SIM_PEERS=str(ports[other]),
+                            AAMIO_SIM_MAX_FRAME=str(frame), AAMIO_SIM_RATE=str(rate))
+
+            def cli(home, *words):
+                r = subprocess.run([sys.executable, "-m", "aamio", "--home", str(home), *words],
+                                   env=env(home), capture_output=True, timeout=120, **encoding)
+                self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+                return json.loads(r.stdout)
+
+            def transfer(home, *words, **radio):
+                return subprocess.Popen([sys.executable, "-u", "-m", "aamio_files", "--home", str(home), "--timeout", "60", *words],
+                                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                        env=env(home, **radio), **encoding)
+
+            a, b = cli(card, "whoami"), cli(pc, "whoami")
+            cli(card, "partner", "add", "pc", b["key"])
+            cli(pc, "partner", "add", "card", a["key"])
+            for home, partner in ((card, "pc"), (pc, "card")):
+                cli(home, "addon", "enable", "files")
+                cli(home, "transport", "bind", partner, "sim-radio")
+            src = root / "stor.bin"
+            src.write_bytes(bytes(range(256)) * 64)
+            folder = root / "out"
+            folder.mkdir()
+
+            receive = transfer(pc, "receive", "card", str(folder), "--accept-if", "name=stor.bin,max-bytes=16384")
+            try:
+                ready = receive.stdout.readline()
+                self.assertIn("Venter", ready, ready)
+                # A message of another kind from the same partner, over the same radio, while the receiver holds it.
+                self.assertEqual(cli(card, "send", "pc", "vanlig melding over radio")["status"], "confirmed")
+                sent = transfer(card, "send", "pc", str(src))
+                try:
+                    sent_out, sent_err = sent.communicate(timeout=240)
+                    out, err = receive.communicate(timeout=240)
+                finally:
+                    Pilot.stop(sent)
+            finally:
+                Pilot.stop(receive)
+            self.assertEqual(sent.returncode, 0, sent_out + sent_err + out + err)
+            self.assertEqual(receive.returncode, 0, out + err)
+            self.assertIn("sim-radio", sent_out)
+            self.assertIn("Mottatt av", sent_out)
+            self.assertEqual((folder / "stor.bin").read_bytes(), src.read_bytes())
+            left = cli(pc, "read")["messages"]
+            self.assertEqual([m["body"].get("text") for m in left], ["vanlig melding over radio"])
+
+            # Frames as small as Zigbee's: the file does not fit one message there, and nothing is sent.
+            small = transfer(card, "send", "pc", str(src), frame=64)
+            out, err = small.communicate(timeout=120)
+            self.assertEqual(small.returncode, 2, out + err)
+            self.assertIn("for stor", err)
+            # A slow medium, and the owner allows a minute: stopped before the offer too.
+            slow = transfer(card, "send", "pc", str(src), "--max-seconds", "60", rate=100)
+            out, err = slow.communicate(timeout=120)
+            self.assertEqual(slow.returncode, 2, out + err)
+            self.assertIn("--max-seconds", err)
+            self.assertEqual(cli(pc, "read")["messages"], [], "nothing came of the two that stopped")
 
 
 if __name__ == "__main__":

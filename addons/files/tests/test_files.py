@@ -3,6 +3,7 @@ from contextlib import redirect_stderr, redirect_stdout
 import hashlib
 import io
 import json
+import math
 import os
 from pathlib import Path
 import stat
@@ -15,7 +16,8 @@ sys.path.insert(0, str(ROOT / "python" / "src"))
 sys.path.insert(0, str(ROOT))
 from aamio_files import accept_rules, files
 from aamio_files.process import handle
-from aamio_files.transfer import ChannelGone, Link, TransferError, main, receive_file, send_file
+from aamio_files.transfer import (SMALL_CONTENT, CarriedLink, ChannelGone, Link, Refused, TransferError, carried_size, main,
+                                  receive_file, send_file)
 from aamio_files.translog import TransferLog
 from types import SimpleNamespace
 from unittest.mock import ANY, Mock, patch
@@ -346,7 +348,7 @@ class InboxRenewal(TransferBase):
         rt.publish_presence.assert_not_called()
 
 
-class Command(TransferBase):
+class CommandBase(TransferBase):
     def cli(self, *words, runtime=None):
         home = self.root / "home"
         home.mkdir(exist_ok=True)
@@ -377,6 +379,8 @@ class Command(TransferBase):
         rt.open_channel_with.side_effect = open_with
         return rt, opened
 
+
+class Command(CommandBase):
     def test_open_channel_opens_one_for_the_partner_hands_it_over_when_asked_and_reads_it(self):
         rt, opened = self.opening()
         done = self.cli("receive", "Kari", str(self.dest), "--open-channel", "--ttl", "600",
@@ -486,6 +490,28 @@ class Consent(TransferBase):
                 asked.confirm.assert_called_once()
                 self.assertEqual(asked.sent, expected)
 
+    def test_the_medium_is_asked_before_the_offer_and_sets_the_wait_for_the_file_on_both_sides(self):
+        link = Mock(partner="Kari")
+        link.wait.side_effect = [files.control("accept", self.offer), files.control("saved", self.offer)]
+        addon = Mock()
+        addon.call.side_effect = [self.offer, self.packet]
+        with redirect_stdout(io.StringIO()):
+            send_file(link, addon, self.source, 5)
+        names = [call[0] for call in link.method_calls]
+        self.assertLess(names.index("before_offer"), names.index("send"))
+        link.phase_seconds.assert_called_once_with(5, self.offer["size"])
+        self.assertIs(link.wait.call_args_list[1].args[1], link.phase_seconds.return_value)
+        link = Mock(partner="Kari", key="peer")
+        link.wait.side_effect = [self.offer, self.packet]
+        addon = Mock()
+        addon.call.side_effect = [self.offer, {"path": str(self.dest / self.offer["name"]), "receipt": files.control("saved", self.offer)}]
+        link.describe.return_value = "Via: lora, omtrent 9 s"
+        with redirect_stdout(io.StringIO()) as said:
+            receive_file(link, addon, self.dest, 5, rules=accept_rules.parse_rules(["name=måling.csv"]))
+        link.phase_seconds.assert_called_once_with(5, self.offer["size"])
+        self.assertIs(link.wait.call_args_list[1].args[1], link.phase_seconds.return_value)
+        self.assertIn("Via: lora, omtrent 9 s", said.getvalue())
+
     def test_the_events_of_a_transfer_come_in_order_and_the_sender_says_its_id(self):
         took = self.receive(accept_rules.parse_rules(["name=måling.csv"]))
         self.assertEqual(took.log.events, ["offer_received", "approved", "saved_local", "receipt_sent"])
@@ -498,6 +524,170 @@ class Consent(TransferBase):
             self.assertTrue(send_file(link, addon, self.source, 5, log=log))
         self.assertEqual(log.events, ["offer_sent", "accepted", "data_sent", "saved_receipt"])
         self.assertIn(self.offer["id"], out.getvalue())
+
+
+class FakeService:
+    """A transport service as the core has it: started, asked what a route takes, and what came, taken one by one."""
+    def __init__(self, sealed=True, max_content=62583, seconds_per_byte=0.0):
+        self.started, self.asked, self.pending, self.took = 0, [], [], []
+        self.route = {"via": "lora", "profile": "sealed" if sealed else "open", "sealed": sealed,
+                      "max_content": max_content, "frame": 255}
+        self.seconds_per_byte = seconds_per_byte
+
+    def start(self, background=True, offer=None):
+        self.started += 1
+
+    def limits(self, pk, size=0, wait=30):
+        self.asked.append(size)
+        return dict(self.route, seconds=size * self.seconds_per_byte)
+
+    def entries(self, skip=()):
+        return [entry for entry in self.pending if entry["mark"] not in self.took]
+
+    def taken(self, keys):
+        self.took.extend(keys)
+
+
+def carried(frame, mark, key="peer", encrypted=True, data=None):
+    return {"channel": "lora", "w": None, "seq": None, "verified": True, "signed": True, "encrypted": encrypted, "replay": False,
+            "from_key": key, "via": "lora", "mark": mark,
+            "body": {"from": "abcd1234", "text": "aamio-files " + frame["kind"], "data": data or {"files": frame}}}
+
+
+class Carried(TransferBase):
+    def link(self, service=None, status="confirmed", max_seconds=600):
+        rt = a_runtime(self.root, a_channel("a" * 20))
+        rt.transport_service.return_value = service or FakeService()
+        rt.send.return_value = {"status": status, "via": "lora"}
+        return rt, CarriedLink(rt, {"key": "peer", "name": "Kari"}, 10, max_seconds)
+
+    def big(self):
+        self.source.write_bytes(bytes(range(256)) * 64)
+        return files.offer(self.source)
+
+    def test_the_transport_is_started_and_a_frame_goes_to_the_partner_as_a_message_over_it(self):
+        service = FakeService()
+        rt, link = self.link(service)
+        self.assertEqual(service.started, 1)
+        link.send(self.offer)
+        rt.send.assert_called_once_with("peer", "aamio-files offer", {"files": self.offer})
+        self.assertIn("lora", link.describe(self.offer))
+
+    def test_only_the_partner_s_sealed_frames_of_this_transfer_are_taken_and_the_rest_is_left_for_read(self):
+        service = FakeService()
+        rt, link = self.link(service)
+        accept = files.control("accept", self.offer)
+        service.pending = [carried(accept, "chat", data={"note": "a message, no frame"}),
+                           carried(accept, "stranger", key="other"),
+                           carried(accept, "readable", encrypted=False),
+                           carried(dict(accept, id="1" * 32), "another-transfer"),
+                           carried(accept, "this-one")]
+        with self.clocked():
+            self.assertEqual(link.wait(("accept", "decline"), 10, self.offer), accept)
+        self.assertEqual(service.took, ["this-one"])
+        self.assertEqual([entry["mark"] for entry in service.entries()], ["chat", "stranger", "readable", "another-transfer"])
+
+    def test_a_wait_with_nothing_for_it_ends_in_a_timeout(self):
+        rt, link = self.link()
+        with self.clocked(), self.assertRaisesRegex(TransferError, "Tidsavbrudd"):
+            link.wait(("accept",), 10, self.offer)
+
+    def test_a_file_too_large_for_one_message_on_the_medium_stops_before_the_offer(self):
+        offer = self.big()
+        service = FakeService(max_content=13878)
+        rt, link = self.link(service)
+        most = 3 * ((13878 - carried_size(0)) // 4)
+        with redirect_stdout(io.StringIO()), self.assertRaises(Refused) as stopped:
+            link.before_offer(offer)
+        self.assertIn("lora", str(stopped.exception))
+        self.assertIn(str(most), str(stopped.exception))
+        self.assertLessEqual(carried_size(most), 13878)
+        self.assertGreater(carried_size(most + 3), 13878)
+        rt.send.assert_not_called()
+
+    def test_a_readable_route_takes_no_file(self):
+        rt, link = self.link(FakeService(sealed=False))
+        with redirect_stdout(io.StringIO()), self.assertRaisesRegex(Refused, "forseglet"):
+            link.before_offer(self.offer)
+
+    def test_a_transfer_slower_than_the_owner_allows_stops_before_the_offer(self):
+        offer = self.big()
+        service = FakeService(seconds_per_byte=0.05)
+        expected = 0.05 * (carried_size(offer["size"]) + 3 * SMALL_CONTENT)
+        rt, link = self.link(service, max_seconds=600)
+        with redirect_stdout(io.StringIO()), self.assertRaises(Refused) as stopped:
+            link.before_offer(offer)
+        self.assertIn("--max-seconds", str(stopped.exception))
+        self.assertIn(str(round(expected)), str(stopped.exception))
+        rt, link = self.link(FakeService(seconds_per_byte=0.05), max_seconds=math.ceil(expected))
+        with redirect_stdout(io.StringIO()) as said:
+            link.before_offer(offer)
+        self.assertIn(str(round(expected)), said.getvalue())
+
+    def test_the_wait_for_the_file_and_its_receipt_is_as_long_as_the_medium_needs(self):
+        service = FakeService(seconds_per_byte=0.01)
+        rt, link = self.link(service)
+        self.assertEqual(link.phase_seconds(10, 16384), math.ceil(2 * 0.01 * carried_size(16384)))
+        self.assertEqual(link.phase_seconds(1000, 16384), 1000)
+        channel = a_channel("a" * 20)
+        self.assertEqual(Link(a_runtime(self.root, channel), "Kari", channel, 10).phase_seconds(10, 16384), 10)
+
+    def test_a_frame_whose_delivery_is_unknown_is_said(self):
+        rt, link = self.link(status="unknown")
+        with self.assertRaisesRegex(TransferError, "lora"):
+            link.send(self.offer)
+        for status in ("confirmed", "handed_over", "queued"):
+            with self.subTest(status=status):
+                rt, link = self.link(status=status)
+                link.send(self.offer)
+
+    def test_the_size_counted_is_the_body_the_core_sends(self):
+        packet = files.pack(self.source, self.offer)
+        body = {"from": "0" * 8, "text": "aamio-files data", "data": {"files": packet}, "seen": "0" * 64}
+        self.assertEqual(carried_size(self.offer["size"]),
+                         len(json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")))
+
+
+class CarriedCommand(CommandBase):
+    def bound(self):
+        rt = a_runtime(self.root, a_channel("a" * 20))
+        rt._bound_partner.return_value = {"key": "peer", "name": "Kari"}
+        rt.transport_service.return_value = FakeService()
+        return rt
+
+    def test_a_partner_bound_to_a_transport_is_reached_over_it_and_never_over_https(self):
+        for words in (("receive", "Kari", str(self.dest)), ("send", "Kari", str(self.source))):
+            with self.subTest(mode=words[0]):
+                rt = self.bound()
+                done = self.cli(*words, runtime=rt)
+                self.assertEqual(done.code, 0, done.err)
+                called = done.received if words[0] == "receive" else done.sent
+                self.assertIsInstance(called.call_args.args[0], CarriedLink)
+                rt.ensure_inbox.assert_not_called()
+                rt.publish_presence.assert_not_called()
+
+    def test_https_words_for_a_partner_on_a_transport_stop_before_anything_is_sent(self):
+        for words in (("--channel", "poke-1", "receive", "Kari", "."),
+                      ("receive", "Kari", ".", "--open-channel"),
+                      ("send", "Kari", str(self.source), "--reply-to", "b" * 20)):
+            with self.subTest(words=words):
+                rt = self.bound()
+                done = self.cli(*words, runtime=rt)
+                self.assertEqual(done.code, 2, done.err)
+                self.assertIn("transport", done.err)
+                rt.send.assert_not_called()
+                rt.open_channel_with.assert_not_called()
+
+    def test_max_seconds_is_a_whole_number_of_seconds(self):
+        for value in ("0", "-5", "ti"):
+            with self.subTest(value=value):
+                self.assertEqual(self.cli("send", "Kari", str(self.source), "--max-seconds", value).code, ("usage", 2))
+
+    def test_a_refusal_before_sending_exits_with_2(self):
+        with patch("aamio_files.transfer.run", side_effect=Refused("For stor for lora.")), \
+                redirect_stderr(io.StringIO()) as said:
+            self.assertEqual(main(), 2)
+        self.assertIn("For stor for lora.", said.getvalue())
 
 
 class Log(TransferBase):
