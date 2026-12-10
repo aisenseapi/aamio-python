@@ -25,6 +25,12 @@ aamio 0.7.10 as 0.4.0 does.
   («minst»): the core counts a medium where nothing is lost, and frames lost on a
   slow one are sent again. Zigbee took three times the estimate in the field.
   The wait for the file and its receipt is now at least three times it.
+- **A core too old for a transport is named before anything goes.** Run from a
+  checkout beside aamio 0.7.9 from pip, a send over a transport stopped with
+  `AttributeError` before the offer, and both called themselves 0.7.9. Now the
+  terminal says that files over a local transport need aamio 0.7.10, which aamio
+  is loaded and from which folder, and how to upgrade, before the transport is
+  started. Over HTTPS nothing changes.
 
 ## 0.4.0 - 2026-12-09
 

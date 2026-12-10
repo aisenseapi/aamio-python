@@ -286,6 +286,16 @@ class Link:
         return None
 
 
+def core_too_old():
+    """What is said when the aamio loaded has no limits() in its transport service, as 0.7.9 has not: its version and
+    the folder it was loaded from. In the field test of 9 December 2026 a checkout and aamio 0.7.9 from pip both called
+    themselves 0.7.9, and a send over a transport stopped with AttributeError before the offer."""
+    import aamio
+    return ("aamio-files trenger aamio 0.7.10 eller nyere for filer over en lokal transport, og aamio %s er lastet fra %s. "
+            "Oppgrader med pip install --upgrade aamio, eller legg en nyere først i PYTHONPATH. Ingenting er sendt eller tatt imot."
+            % (getattr(aamio, "__version__", "?"), os.path.dirname(os.path.abspath(aamio.__file__))))
+
+
 class CarriedLink:
     """A partner bound to a transport: every frame goes as a message over it, and never over HTTPS instead.
 
@@ -301,6 +311,10 @@ class CarriedLink:
         self.timeout = timeout
         self.max_seconds = max_seconds
         self.service = runtime.transport_service()
+        # What a route takes is the core's to say, and only aamio 0.7.10 says it: an older core is named here, before
+        # the transport starts and before anything goes.
+        if not callable(getattr(self.service, "limits", None)):
+            raise TransferError(core_too_old())
         # The transport runs while this process holds the home, so the partner's frames have somewhere to come.
         self.service.start()
         self.stale, self.said = set(), set()

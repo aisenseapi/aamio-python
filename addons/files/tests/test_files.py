@@ -567,6 +567,40 @@ class Carried(TransferBase):
         self.source.write_bytes(bytes(range(256)) * 64)
         return files.offer(self.source)
 
+    def test_a_core_without_limits_is_named_before_the_transport_starts_or_anything_goes(self):
+        """The field test of 9 December 2026: aamio-files 0.4.0 run from a checkout beside aamio 0.7.9 from pip stopped
+        with AttributeError before the offer, and both called themselves 0.7.9. Over a transport the add-on asks the
+        core's limits(), which came after 0.7.9: a core without it is named, with its version and the folder it was
+        loaded from, before the transport is started or anything is sent."""
+        import aamio
+
+        class ServiceOfAnOldCore:
+            """The transport service of aamio 0.7.9: started and read, and never asked what a route takes."""
+            def __init__(self):
+                self.started = 0
+
+            def start(self, background=True, offer=None):
+                self.started += 1
+
+            def entries(self, skip=()):
+                return []
+
+            def taken(self, keys):
+                pass
+
+        service = ServiceOfAnOldCore()
+        rt = a_runtime(self.root, a_channel("a" * 20))
+        rt.transport_service.return_value = service
+        with self.assertRaises(TransferError) as stopped:
+            CarriedLink(rt, {"key": "peer", "name": "Kari"}, 10, 600)
+        said = str(stopped.exception)
+        self.assertIn("aamio 0.7.10", said)
+        self.assertIn("aamio %s" % aamio.__version__, said)
+        self.assertIn(os.path.dirname(os.path.abspath(aamio.__file__)), said)
+        self.assertIn("Ingenting er sendt eller tatt imot.", said)
+        self.assertEqual(service.started, 0)
+        rt.send.assert_not_called()
+
     def test_the_transport_is_started_and_a_frame_goes_to_the_partner_as_a_message_over_it(self):
         service = FakeService()
         rt, link = self.link(service)
