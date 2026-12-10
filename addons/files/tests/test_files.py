@@ -16,8 +16,8 @@ sys.path.insert(0, str(ROOT / "python" / "src"))
 sys.path.insert(0, str(ROOT))
 from aamio_files import accept_rules, files
 from aamio_files.process import handle
-from aamio_files.transfer import (SMALL_CONTENT, CarriedLink, ChannelGone, Link, Refused, TransferError, carried_size, main,
-                                  receive_file, send_file)
+from aamio_files.transfer import (SMALL_CONTENT, SMALL_LEAST, CarriedLink, ChannelGone, Link, Refused, TransferError, Unconfirmed,
+                                  carried_size, main, receive_file, send_file, spoken)
 from aamio_files.translog import TransferLog
 from types import SimpleNamespace
 from unittest.mock import ANY, Mock, patch
@@ -465,6 +465,7 @@ class AcceptRules(unittest.TestCase):
 class Consent(TransferBase):
     def receive(self, rules=(), answer="ja"):
         link = Mock(partner="Kari", key="peer")
+        link.settle.return_value = []
         link.wait.side_effect = [self.offer, self.packet]
         addon = Mock()
         stored = {"path": str(self.dest / self.offer["name"]), "receipt": files.control("saved", self.offer)}
@@ -504,6 +505,7 @@ class Consent(TransferBase):
         link.phase_seconds.assert_called_once_with(5, self.offer["size"])
         self.assertIs(link.wait.call_args_list[1].args[1], link.phase_seconds.return_value)
         link = Mock(partner="Kari", key="peer")
+        link.settle.return_value = []
         link.wait.side_effect = [self.offer, self.packet]
         addon = Mock()
         addon.call.side_effect = [self.offer, {"path": str(self.dest / self.offer["name"]), "receipt": files.control("saved", self.offer)}]
@@ -529,25 +531,40 @@ class Consent(TransferBase):
 
 
 class FakeService:
-    """A transport service as the core has it: started, asked what a route takes, and what came, taken one by one."""
-    def __init__(self, sealed=True, max_content=62583, seconds_per_byte=0.0):
+    """A transport service as the core has it: started, asked what a route takes, and what came, taken one by one.
+
+    seconds is how long a send waits on the medium, with slack, and least the bare time its frames take there. outcomes
+    says how far a mark has come each time it is asked, the last answer for good, turned what the core turned away of
+    the partner's, and drained how long the core was given to let what it had queued go out."""
+    def __init__(self, sealed=True, max_content=62583, seconds_per_byte=0.0, least_per_byte=0.0):
         self.started, self.asked, self.pending, self.took = 0, [], [], []
         self.route = {"via": "lora", "profile": "sealed" if sealed else "open", "sealed": sealed,
                       "max_content": max_content, "frame": 255}
-        self.seconds_per_byte = seconds_per_byte
+        self.seconds_per_byte, self.least_per_byte = seconds_per_byte, least_per_byte
+        self.outcomes, self.turned, self.drained = {}, [], []
 
     def start(self, background=True, offer=None):
         self.started += 1
 
     def limits(self, pk, size=0, wait=30):
         self.asked.append(size)
-        return dict(self.route, seconds=size * self.seconds_per_byte)
+        return dict(self.route, seconds=size * self.seconds_per_byte, least=size * self.least_per_byte)
 
     def entries(self, skip=()):
         return [entry for entry in self.pending if entry["mark"] not in self.took]
 
     def taken(self, keys):
         self.took.extend(keys)
+
+    def outcome(self, mark):
+        answers = self.outcomes.get(mark) or [{"status": "unknown", "ended": None}]
+        return dict(answers.pop(0) if len(answers) > 1 else answers[0])
+
+    def refused(self, pk):
+        return [dict(one) for one in self.turned]
+
+    def drain(self, seconds=1.0):
+        self.drained.append(seconds)
 
 
 def carried(frame, mark, key="peer", encrypted=True, data=None):
@@ -560,7 +577,7 @@ class Carried(TransferBase):
     def link(self, service=None, status="confirmed", max_seconds=600):
         rt = a_runtime(self.root, a_channel("a" * 20))
         rt.transport_service.return_value = service or FakeService()
-        rt.send.return_value = {"status": status, "via": "lora"}
+        rt.send.return_value = {"status": status, "via": "lora", "mark": "m-1"}
         return rt, CarriedLink(rt, {"key": "peer", "name": "Kari"}, 10, max_seconds)
 
     def big(self):
@@ -588,18 +605,25 @@ class Carried(TransferBase):
             def taken(self, keys):
                 pass
 
-        service = ServiceOfAnOldCore()
-        rt = a_runtime(self.root, a_channel("a" * 20))
-        rt.transport_service.return_value = service
-        with self.assertRaises(TransferError) as stopped:
-            CarriedLink(rt, {"key": "peer", "name": "Kari"}, 10, 600)
-        said = str(stopped.exception)
-        self.assertIn("aamio 0.7.10", said)
-        self.assertIn("aamio %s" % aamio.__version__, said)
-        self.assertIn(os.path.dirname(os.path.abspath(aamio.__file__)), said)
-        self.assertIn("Ingenting er sendt eller tatt imot.", said)
-        self.assertEqual(service.started, 0)
-        rt.send.assert_not_called()
+        class ServiceOfTheFirstFieldPackage(ServiceOfAnOldCore):
+            """The transport service of 0.7.10.dev2, the packages of the field round of 10 December: it says what a
+            route takes, and not how far a mark has come or what it turned away."""
+            def limits(self, pk, size=0, wait=30):
+                return {"via": "lora", "profile": "sealed", "sealed": True, "max_content": 62583, "frame": 255, "seconds": 0.0}
+
+        for service in (ServiceOfAnOldCore(), ServiceOfTheFirstFieldPackage()):
+            with self.subTest(service=type(service).__name__):
+                rt = a_runtime(self.root, a_channel("a" * 20))
+                rt.transport_service.return_value = service
+                with self.assertRaises(TransferError) as stopped:
+                    CarriedLink(rt, {"key": "peer", "name": "Kari"}, 10, 600)
+                said = str(stopped.exception)
+                self.assertIn("aamio 0.7.10", said)
+                self.assertIn("aamio %s" % aamio.__version__, said)
+                self.assertIn(os.path.dirname(os.path.abspath(aamio.__file__)), said)
+                self.assertIn("Ingenting er sendt eller tatt imot.", said)
+                self.assertEqual(service.started, 0)
+                rt.send.assert_not_called()
 
     def test_the_transport_is_started_and_a_frame_goes_to_the_partner_as_a_message_over_it(self):
         service = FakeService()
@@ -648,17 +672,30 @@ class Carried(TransferBase):
 
     def test_a_transfer_slower_than_the_owner_allows_stops_before_the_offer(self):
         offer = self.big()
-        service = FakeService(seconds_per_byte=0.05)
-        expected = 0.05 * (carried_size(offer["size"]) + 3 * SMALL_CONTENT)
+        service = FakeService(least_per_byte=0.05)
+        expected = 0.05 * (carried_size(offer["size"]) + 3 * SMALL_LEAST)
         rt, link = self.link(service, max_seconds=600)
         with redirect_stdout(io.StringIO()), self.assertRaises(Refused) as stopped:
             link.before_offer(offer)
         self.assertIn("--max-seconds", str(stopped.exception))
-        self.assertIn(str(round(expected)), str(stopped.exception))
-        rt, link = self.link(FakeService(seconds_per_byte=0.05), max_seconds=math.ceil(expected))
+        self.assertIn("minst %d s" % int(expected), str(stopped.exception))
+        rt, link = self.link(FakeService(least_per_byte=0.05), max_seconds=math.ceil(expected))
         with redirect_stdout(io.StringIO()) as said:
             link.before_offer(offer)
-        self.assertIn(str(round(expected)), said.getvalue())
+        self.assertIn("minst %d s" % int(expected), said.getvalue())
+        # The limit is held against the time the frames take, and not against how long a send waits for them: over LoRa
+        # in the field round of 10 December 2026 a file of 8 KiB was stopped at 612 s of waiting, and took a third of it.
+        rt, link = self.link(FakeService(seconds_per_byte=1.0, least_per_byte=0.01), max_seconds=600)
+        with redirect_stdout(io.StringIO()):
+            link.before_offer(offer)
+        # Frames that take exactly what the owner allows go, and a second more than that does not.
+        exactly = carried_size(offer["size"]) + 3 * SMALL_LEAST
+        rt, link = self.link(FakeService(least_per_byte=1.0), max_seconds=exactly)
+        with redirect_stdout(io.StringIO()):
+            link.before_offer(offer)
+        rt, link = self.link(FakeService(least_per_byte=1.0), max_seconds=exactly - 1)
+        with redirect_stdout(io.StringIO()), self.assertRaises(Refused):
+            link.before_offer(offer)
 
     def test_the_wait_for_the_file_and_its_receipt_is_as_long_as_the_medium_needs(self):
         service = FakeService(seconds_per_byte=0.01)
@@ -776,6 +813,7 @@ class FieldTest(CommandBase):
 
     def test_the_receiver_starts_fresh_before_it_waits_for_an_offer(self):
         link = Mock(partner="Kari", key="peer")
+        link.settle.return_value = []
         link.wait.side_effect = [self.offer, self.packet]
         addon = Mock()
         addon.call.side_effect = [self.offer, {"path": str(self.dest / self.offer["name"]), "receipt": files.control("saved", self.offer)}]
@@ -785,10 +823,321 @@ class FieldTest(CommandBase):
         self.assertLess(names.index("start_fresh"), names.index("wait"))
 
     def test_the_estimate_is_said_as_the_least_time_the_medium_needs(self):
-        rt, link = Carried.link(self, FakeService(seconds_per_byte=0.01))
+        rt, link = Carried.link(self, FakeService(least_per_byte=0.01))
         with redirect_stdout(io.StringIO()) as said:
             link.before_offer(self.offer)
         self.assertIn("minst", said.getvalue())
+
+
+class ArrivingService(FakeService):
+    """What came is there from the second look on: the first look is the receiver's own, before it waits for an offer."""
+    def __init__(self, *arguments, **named):
+        super().__init__(*arguments, **named)
+        self.looks = 0
+
+    def entries(self, skip=()):
+        self.looks += 1
+        return [] if self.looks == 1 else super().entries(skip)
+
+
+class FieldRound(TransferBase):
+    """What the field round of 10 December 2026 found, over LoRa between a PC and a CardputerZero, held."""
+
+    def link(self, service, sends):
+        rt = a_runtime(self.root, a_channel("a" * 20))
+        rt.transport_service.return_value = service
+        rt.send.side_effect = [dict({"via": "lora"}, **one) for one in sends]
+        return rt, CarriedLink(rt, {"key": "peer", "name": "Kari"}, 10, 600)
+
+    def timed(self):
+        clock = Clock()
+        return clock, patch.multiple("aamio_files.transfer.time", monotonic=clock.monotonic, sleep=clock.sleep)
+
+    def receiving(self, outcomes):
+        """A receive of the one file with a rule that takes it: the accept gets its receipt, and the saved the outcomes."""
+        service = ArrivingService(seconds_per_byte=0.05)
+        service.pending = [carried(self.offer, "offer-in"), carried(self.packet, "data-in")]
+        service.outcomes["m-saved"] = outcomes
+        rt, link = self.link(service, [{"status": "confirmed", "mark": "m-accept"}, {"status": "handed_over", "mark": "m-saved"}])
+        addon = Mock()
+        addon.call.side_effect = [self.offer, {"path": str(self.dest / self.offer["name"]), "receipt": files.control("saved", self.offer)}]
+        return service, rt, link, addon
+
+    def test_the_time_said_is_the_time_the_frames_take_on_the_medium_and_not_how_long_a_send_waits(self):
+        """Finding 14. After the test of 9 December the estimate was called the least a transfer takes, and it was the
+        core's wait for a send, with slack: over LoRa 1 KiB took 69 s against "minst 280 s" and 16 KiB 431 s against
+        "minst 986 s", and 8 KiB was stopped by the limit of 600 s. What is said, and held against the limit, is the
+        time the frames take on the medium; the wait for the file is still the core's."""
+        size = self.offer["size"]
+        least = 0.01 * (carried_size(size) + 3 * SMALL_LEAST)
+        waited = 0.05 * (carried_size(size) + 3 * SMALL_CONTENT)
+        rt, link = self.link(FakeService(seconds_per_byte=0.05, least_per_byte=0.01), [])
+        with redirect_stdout(io.StringIO()) as said:
+            link.before_offer(self.offer)
+        self.assertIn("minst %d s" % int(least), said.getvalue())
+        self.assertNotIn(str(round(waited)), said.getvalue())
+        self.assertIn("minst %d s" % int(least), link.describe(self.offer))
+        self.assertEqual(link.phase_seconds(1, size), math.ceil(3 * 0.05 * carried_size(size)))
+        # A medium the frames take no time on is not said to take at least 0 s.
+        rt, fast = self.link(FakeService(), [])
+        with redirect_stdout(io.StringIO()) as said:
+            fast.before_offer(self.offer)
+        self.assertIn("under ett sekund", said.getvalue())
+        self.assertNotIn("minst", said.getvalue())
+        self.assertIn("under ett sekund", fast.describe(self.offer))
+
+    def test_at_least_is_whole_seconds_and_never_more_than_the_frames_take(self):
+        """The number after «minst» is one the frames have used for certain: 49.5 seconds is at least 49, and rounded
+        it was said as at least 50, which a transfer on a medium that loses nothing would have beaten."""
+        for seconds, said in ((0, "under ett sekund"), (0.99, "under ett sekund"), (1, "minst 1 s"), (1.99, "minst 1 s"),
+                              (49.5, "minst 49 s"), (403.9, "minst 403 s")):
+            self.assertEqual(spoken(seconds), said)
+
+    def test_the_receiver_waits_until_the_sender_has_the_word_that_the_file_is_saved(self):
+        """Finding 12. The receiver wrote that the file was saved, waited as long as one send does and left with 0; the
+        message lay in the outbox, where nothing sent it again, and the sender waited. It stays until the receipt for
+        it has come, the core sending it again meanwhile, and says that it came."""
+        service, rt, link, addon = self.receiving([{"status": "handed_over", "ended": None}, {"status": "queued", "ended": None},
+                                                   {"status": "confirmed", "ended": None}])
+        clock, timed = self.timed()
+        with timed, redirect_stdout(io.StringIO()) as said:
+            self.assertIs(receive_file(link, addon, self.dest, 5, rules=accept_rules.parse_rules(["name=måling.csv"])), True)
+        self.assertEqual([call.args[1] for call in rt.send.call_args_list], ["aamio-files accept", "aamio-files saved"])
+        self.assertIn("Lagret og kontrollert", said.getvalue())
+        self.assertIn("Kari har kvittert", said.getvalue())
+        self.assertGreaterEqual(clock.now, 2.0, "it looked at least twice before the receipt was there")
+        self.assertEqual(len(service.drained), 1)
+
+    def test_a_receipt_that_never_comes_is_said_with_what_sends_the_message_again_and_the_code_is_4(self):
+        service, rt, link, addon = self.receiving([{"status": "handed_over", "ended": None}])
+        log = Recorder()
+        clock, timed = self.timed()
+        with timed, redirect_stdout(io.StringIO()), self.assertRaises(Unconfirmed) as left:
+            receive_file(link, addon, self.dest, 5, rules=accept_rules.parse_rules(["name=måling.csv"]), log=log)
+        said = str(left.exception)
+        for part in ("lagret", "Kari", "aamio read --wait", "utboksen"):
+            self.assertIn(part, said)
+        # As long as three sends of a small message wait on this medium, and at least the timeout asked for.
+        self.assertEqual(link.answer_seconds(5), math.ceil(3 * 0.05 * SMALL_CONTENT))
+        self.assertEqual(link.answer_seconds(1000), 1000)
+        self.assertGreaterEqual(clock.now, link.answer_seconds(5))
+        self.assertEqual(log.events[-2:], ["receipt_sent", "receipt_unconfirmed"])
+        with patch("aamio_files.transfer.run", side_effect=Unconfirmed(said)), redirect_stderr(io.StringIO()) as shown:
+            self.assertEqual(main(), 4)
+        self.assertIn("aamio read --wait", shown.getvalue())
+
+    def test_whatever_stops_the_word_after_the_file_is_saved_leaves_the_same_state_and_the_code_is_4(self):
+        """The file is saved and checked, and the sender has not got the word: that is one state whatever stopped the
+        word, and a program that reads the exit code has to know the file is there. Tries used without a receipt, and a
+        send the partner's aamio never answered, ended with code 1 and no word that the file was saved."""
+        rules = accept_rules.parse_rules(["name=måling.csv"])
+        service, rt, link, addon = self.receiving([{"status": "handed_over", "ended": None}, {"status": "unknown", "ended": None}])
+        log = Recorder()
+        clock, timed = self.timed()
+        with timed, redirect_stdout(io.StringIO()), self.assertRaises(Unconfirmed) as left:
+            receive_file(link, addon, self.dest, 5, rules=rules, log=log)
+        for part in ("Fila er lagret og kontrollert her", "Kari", "alle forsøkene er brukt"):
+            self.assertIn(part, str(left.exception))
+        self.assertNotIn("sendes igjen neste gang", str(left.exception), "its tries are used: nothing sends it again")
+        self.assertEqual(log.events[-2:], ["receipt_sent", "receipt_unconfirmed"])
+        # The send of the word itself got no session: nothing was sent, and nothing lies in the outbox.
+        service, rt, link, addon = self.receiving([])
+        rt.send.side_effect = [{"via": "lora", "status": "confirmed", "mark": "m-accept"},
+                               RuntimeError("the partner did not answer on lora within 60 seconds, so nothing was sent.")]
+        log = Recorder()
+        clock, timed = self.timed()
+        with timed, redirect_stdout(io.StringIO()), self.assertRaises(Unconfirmed) as left:
+            receive_file(link, addon, self.dest, 5, rules=rules, log=log)
+        for part in ("Fila er lagret og kontrollert her", "Kari", "nothing was sent"):
+            self.assertIn(part, str(left.exception))
+        self.assertEqual(log.events[-2:], ["saved_local", "receipt_unconfirmed"])
+        # Over HTTPS nothing is changed: what stops the word there is the error it was.
+        https = Mock(partner="Kari", key="peer")
+        https.wait.side_effect = [self.offer, self.packet]
+        https.send.side_effect = [None, TransferError("Tjenesten svarte ikke.")]
+        addon = Mock()
+        addon.call.side_effect = [self.offer, {"path": str(self.dest / self.offer["name"]), "receipt": files.control("saved", self.offer)}]
+        with redirect_stdout(io.StringIO()), self.assertRaises(TransferError) as stopped:
+            receive_file(https, addon, self.dest, 5, rules=rules)
+        self.assertNotIsInstance(stopped.exception, Unconfirmed)
+        self.assertEqual(str(stopped.exception), "Tjenesten svarte ikke.")
+
+    def test_what_stops_the_last_wait_ends_nothing_that_was_decided_before_it(self):
+        """The last wait is for the core's own receipts, after the transfer is decided. A transport that went down then,
+        or a frame of this side's whose tries ran out, is said and changes nothing: a file the receiver has confirmed is
+        received, and a save that failed is the error it was."""
+        class Down(ArrivingService):
+            def limits(self, pk, size=0, wait=30):
+                if self.down:
+                    raise RuntimeError("lora did not come up within 30 seconds, so what it carries is not known")
+                return super().limits(pk, size, wait)
+
+            def taken(self, keys):
+                super().taken(keys)
+                # The transport goes down as the receiver's last word is taken.
+                self.down = "saved-in" in self.took
+
+        service = Down(seconds_per_byte=0.05)
+        service.down = False
+        service.pending = [carried(files.control("accept", self.offer), "accept-in"), carried(files.control("saved", self.offer), "saved-in")]
+        rt, link = self.link(service, [{"status": "confirmed", "mark": "m-offer"}, {"status": "confirmed", "mark": "m-data"}])
+        addon = Mock()
+        addon.call.side_effect = [self.offer, self.packet]
+        clock, timed = self.timed()
+        with timed, redirect_stdout(io.StringIO()) as said, redirect_stderr(io.StringIO()) as trouble:
+            self.assertIs(send_file(link, addon, self.source, 5), True)
+        self.assertIn("Mottatt av Kari", said.getvalue())
+        self.assertIn("did not come up", trouble.getvalue())
+        # A save that failed here stays the error it was, though the word about it ran out of tries.
+        service = ArrivingService(seconds_per_byte=0.05)
+        service.pending = [carried(self.offer, "offer-in"), carried(self.packet, "data-in")]
+        service.outcomes["m-failed"] = [{"status": "unknown", "ended": None}]
+        rt, link = self.link(service, [{"status": "confirmed", "mark": "m-accept"}, {"status": "handed_over", "mark": "m-failed"}])
+        addon = Mock()
+        addon.call.side_effect = [self.offer, OSError("disken er full")]
+        clock, timed = self.timed()
+        with timed, redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as trouble, self.assertRaisesRegex(OSError, "disken er full"):
+            receive_file(link, addon, self.dest, 5, rules=accept_rules.parse_rules(["name=måling.csv"]))
+        self.assertIn("alle forsøkene er brukt", trouble.getvalue())
+        self.assertNotIn("utboksen", trouble.getvalue(), "nothing sends it again, so nothing says that it waits there")
+        # And a decline whose tries ran out is a decline all the same, with what became of it said.
+        service = ArrivingService(seconds_per_byte=0.05)
+        service.pending = [carried(self.offer, "offer-in")]
+        service.outcomes["m-decline"] = [{"status": "unknown", "ended": None}]
+        rt, link = self.link(service, [{"status": "queued", "mark": "m-decline"}])
+        addon = Mock()
+        addon.call.side_effect = [self.offer]
+        clock, timed = self.timed()
+        with timed, redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as trouble:
+            self.assertIs(receive_file(link, addon, self.dest, 5, rules=accept_rules.parse_rules(["name=noe-annet.txt"])), False)
+        self.assertIn("alle forsøkene er brukt", trouble.getvalue())
+        self.assertNotIn("utboksen", trouble.getvalue())
+
+    def test_a_decline_that_gets_no_receipt_is_said_too(self):
+        service = ArrivingService(seconds_per_byte=0.05)
+        service.pending = [carried(self.offer, "offer-in")]
+        service.outcomes["m-decline"] = [{"status": "queued", "ended": None}]
+        rt, link = self.link(service, [{"status": "queued", "mark": "m-decline"}])
+        addon = Mock()
+        addon.call.side_effect = [self.offer]
+        clock, timed = self.timed()
+        with timed, redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as said:
+            self.assertIs(receive_file(link, addon, self.dest, 5, rules=accept_rules.parse_rules(["name=noe-annet.txt"])), False)
+        self.assertIn("Avslaget", said.getvalue())
+        self.assertIn("Kari", said.getvalue())
+
+    def test_the_sender_lets_the_receipt_for_the_last_message_go_out_and_waits_for_none_of_its_own(self):
+        """The sender leaves when the word that the file is saved has come. The receipt the core owes for that word is
+        queued then, and has to go out before the transport stops, or the receiver waits for it; the sender's own
+        offer and data need no receipt any more, so it waits for none."""
+        service = ArrivingService(seconds_per_byte=0.05)
+        service.pending = [carried(files.control("accept", self.offer), "accept-in"), carried(files.control("saved", self.offer), "saved-in")]
+        # The offer's tries run out after the accept has come: the answer showed that it arrived, so that ends nothing.
+        service.outcomes["m-offer"] = [{"status": "handed_over", "ended": None}, {"status": "handed_over", "ended": None},
+                                       {"status": "unknown", "ended": None}]
+        service.outcomes["m-data"] = [{"status": "handed_over", "ended": None}]
+        rt, link = self.link(service, [{"status": "handed_over", "mark": "m-offer"}, {"status": "handed_over", "mark": "m-data"}])
+        addon = Mock()
+        addon.call.side_effect = [self.offer, self.packet]
+        clock, timed = self.timed()
+        with timed, redirect_stdout(io.StringIO()) as said:
+            self.assertIs(send_file(link, addon, self.source, 5), True)
+        self.assertIn("Mottatt av Kari", said.getvalue())
+        self.assertLess(clock.now, 10, "no wait for the receipts of the offer and the data")
+        self.assertEqual(len(service.drained), 1)
+        self.assertGreaterEqual(service.drained[0], 1.0)
+
+    def test_a_frame_the_partner_s_aamio_did_not_store_goes_again_in_a_new_session_and_only_once(self):
+        """Findings 10 and 15. A message that comes in a session past its lifetime, or one opened before the partner's
+        aamio started again, is not stored there and never will be, and a receipt of kind 3 or 4 says so. Neither side
+        said anything, and the sender waited to its timeout. The frame goes again, which the core does in a new
+        session, and the terminal says it."""
+        rt, link = self.link(FakeService(), [{"status": "unknown", "ended": "not_stored", "mark": "m-1"}, {"status": "confirmed", "mark": "m-2"}])
+        with redirect_stderr(io.StringIO()) as said:
+            link.send(self.offer)
+        self.assertEqual(rt.send.call_count, 2)
+        self.assertEqual(rt.send.call_args_list[0], rt.send.call_args_list[1])
+        self.assertIn("ny samtale", said.getvalue())
+        self.assertIn("Kari", said.getvalue())
+        self.assertIn("utløpt", said.getvalue())
+        self.assertNotIn("kan ha fått", said.getvalue())
+        # A session the partner's aamio does not know any more is another matter: the frame may have come there before
+        # the session was lost, and the terminal says that rather than that it was not taken.
+        for ended in ("session_unknown", "session_unknown_other"):
+            rt, link = self.link(FakeService(), [{"status": "unknown", "ended": ended, "mark": "m-1"}, {"status": "confirmed", "mark": "m-2"}])
+            with redirect_stderr(io.StringIO()) as said:
+                link.send(self.offer)
+            self.assertEqual(rt.send.call_count, 2, ended)
+            self.assertIn("kjenner ikke", said.getvalue())
+            self.assertIn("kan ha fått", said.getvalue())
+            self.assertIn("ny samtale", said.getvalue())
+            self.assertNotIn("utløpt", said.getvalue())
+        rt, link = self.link(FakeService(), [{"status": "unknown", "ended": "session_unknown", "mark": "m-1"},
+                                             {"status": "unknown", "ended": "not_stored", "mark": "m-2"}])
+        with redirect_stderr(io.StringIO()), self.assertRaisesRegex(TransferError, "heller"):
+            link.send(self.offer)
+        self.assertEqual(rt.send.call_count, 2)
+        # Another frame of the same transfer has its own one time.
+        rt, link = self.link(FakeService(), [{"status": "unknown", "ended": "not_stored", "mark": "m-1"}, {"status": "confirmed", "mark": "m-2"},
+                                             {"status": "unknown", "ended": "not_stored", "mark": "m-3"}, {"status": "confirmed", "mark": "m-4"}])
+        with redirect_stderr(io.StringIO()):
+            link.send(self.offer)
+            link.send(self.packet)
+        self.assertEqual(rt.send.call_count, 4)
+        # An unknown outcome that no receipt of kind 3 or 4 explains is no reason to send again: it may have arrived.
+        rt, link = self.link(FakeService(), [{"status": "unknown", "ended": None, "mark": "m-1"}])
+        with self.assertRaisesRegex(TransferError, "ingen kvittering"):
+            link.send(self.offer)
+        self.assertEqual(rt.send.call_count, 1)
+
+    def test_a_frame_refused_while_its_answer_is_waited_for_goes_again_and_one_out_of_tries_ends_the_wait(self):
+        service = FakeService()
+        service.outcomes["m-1"] = [{"status": "handed_over", "ended": None}, {"status": "unknown", "ended": "not_stored"}]
+        service.outcomes["m-2"] = [{"status": "confirmed", "ended": None}]
+        rt, link = self.link(service, [{"status": "handed_over", "mark": "m-1"}, {"status": "handed_over", "mark": "m-2"}])
+        link.send(self.offer)
+        with self.clocked(), redirect_stderr(io.StringIO()) as said, self.assertRaisesRegex(TransferError, "Tidsavbrudd"):
+            link.wait(("accept", "decline"), 10, self.offer)
+        self.assertEqual(rt.send.call_count, 2, "the offer went again while the accept was waited for")
+        self.assertIn("ny samtale", said.getvalue())
+        service = FakeService()
+        service.outcomes["m-1"] = [{"status": "unknown", "ended": None}]
+        rt, link = self.link(service, [{"status": "queued", "mark": "m-1"}])
+        link.send(self.offer)
+        with self.clocked(), self.assertRaisesRegex(TransferError, "kvittering"):
+            link.wait(("accept", "decline"), 10, self.offer)
+        self.assertEqual(rt.send.call_count, 1)
+
+    def test_a_message_of_the_partner_s_that_the_core_turned_away_is_said_once_and_what_cost_no_message_is_not(self):
+        service = FakeService()
+        service.turned = [{"session": "ab" * 8, "code": "carry_session_expired"}, {"session": "cd" * 8, "code": "carry_nonce_used"}]
+        rt, link = self.link(service, [])
+        with self.clocked(), redirect_stderr(io.StringIO()) as said, self.assertRaisesRegex(TransferError, "Tidsavbrudd"):
+            link.wait(("offer",), 10)
+        self.assertEqual(said.getvalue().count("avvist"), 1)
+        self.assertIn("Kari", said.getvalue())
+        self.assertIn("utløpt", said.getvalue())
+        self.assertNotIn("carry_nonce_used", said.getvalue())
+        # No receipt went back for it, as the core says, so the partner's aamio sends it again to no end: said as it is.
+        self.assertIn("får ikke beskjed", said.getvalue())
+        service = FakeService()
+        service.turned = [{"session": "ab" * 8, "code": "carry_session_expired", "answered": True},
+                          {"session": "ef" * 8, "code": "carry_too_large", "answered": False}]
+        rt, link = self.link(service, [])
+        with self.clocked(), redirect_stderr(io.StringIO()) as said, self.assertRaisesRegex(TransferError, "Tidsavbrudd"):
+            link.wait(("offer",), 10)
+        lines = said.getvalue().splitlines()
+        self.assertEqual(len(lines), 2, lines)
+        self.assertIn("utløpt", lines[0])
+        self.assertIn("Karis aamio får beskjed om det.", lines[0])
+        self.assertIn("større enn profilen", lines[1])
+        self.assertIn("får ikke beskjed", lines[1])
+
+    def test_over_https_there_is_no_receipt_to_wait_for(self):
+        channel = a_channel("a" * 20)
+        https = Link(a_runtime(self.root, channel), "Kari", channel, 10)
+        self.assertEqual(https.settle(("saved",), 60), [])
+        self.assertEqual(https.answer_seconds(7), 7)
 
 
 def subprocess_result(code, stdout):

@@ -226,6 +226,12 @@ class Radio(unittest.TestCase):
             self.assertIn("sim-radio", sent_out)
             self.assertIn("Mottatt av", sent_out)
             self.assertEqual((folder / "stor.bin").read_bytes(), src.read_bytes())
+            # The time said is the frames' own at the radio's rate, 22 kB at 4000 bytes a second, and not the wait for
+            # a send, which is some 25 seconds there; and the receiver stayed until the sender had its last word.
+            self.assertRegex(sent_out, r"rammene bruker minst [5-7] s på mediet")
+            self.assertIn("card har kvittert for beskjeden om at fila er lagret.", out)
+            self.assertEqual(err.strip(), "", "nothing was turned away or sent again on a medium that loses nothing")
+            self.assertEqual(sent_err.strip(), "")
             left = cli(pc, "read")["messages"]
             self.assertEqual([m["body"].get("text") for m in left], ["vanlig melding over radio"])
 
@@ -239,6 +245,7 @@ class Radio(unittest.TestCase):
             out, err = slow.communicate(timeout=120)
             self.assertEqual(slow.returncode, 2, out + err)
             self.assertIn("--max-seconds", err)
+            self.assertRegex(err, r"Rammene bruker minst 2[0-9][0-9] s over sim-radio")
             self.assertEqual(cli(pc, "read")["messages"], [], "nothing came of the two that stopped")
 
 

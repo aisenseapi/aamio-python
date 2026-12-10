@@ -3,10 +3,11 @@
 aamio-files, the add-on. Dates are the day the version was committed. Every
 entry says what changed for somebody using it.
 
-## 0.4.1 - 2026-12-09
+## 0.4.1 - 2026-12-10
 
 What the field test of 9 December 2026 found, over aamio.at, the local network,
-Bluetooth, Zigbee, LoRa and ESP-NOW. Not offered for download yet, and it needs
+Bluetooth, Zigbee, LoRa and ESP-NOW, and the field round of 10 December with a
+build of it over the same media. Not offered for download yet, and it needs
 aamio 0.7.10 as 0.4.0 does.
 
 - **An offer that came before the receiver started is passed over, and said.**
@@ -21,16 +22,47 @@ aamio 0.7.10 as 0.4.0 does.
 - **The add-on's refusals are said in Norwegian on the terminal,** as
   «Velg en vanlig fil på høyst 16384 byte.» The add-on itself still answers
   agents in English, over MCP too.
-- **Over a transport the estimate is the least the transfer takes, and said so**
-  («minst»): the core counts a medium where nothing is lost, and frames lost on a
-  slow one are sent again. Zigbee took three times the estimate in the field.
-  The wait for the file and its receipt is now at least three times it.
+- **Over a transport the time said is the time the frames take on the medium,**
+  at the rate the transport gives, and nothing more: «rammene bruker minst 49 s
+  på mediet». 0.4.0 said how long the core waits for a send, with its slack, as
+  an estimate, and after 9 December that was called the least a transfer takes.
+  Over LoRa on 10 December a file of 1 KiB took 69 seconds against «minst 280 s»
+  and one of 16 KiB 431 against «minst 986 s», and 8 KiB was stopped by the
+  limit of 600 seconds at «minst 612 s». `--max-seconds` is held against the
+  frames' time now, so 16 KiB goes over LoRa at 60 bytes a second without it.
+  The wait for the file and its receipt is still set by the core's wait for a
+  send, and is at least three times it.
+- **The receiver stays until the sender has the word that the file is saved.**
+  Over a transport the core sends a message again until its receipt comes, but
+  only while the program runs. `receive` wrote that the file was saved, waited
+  as long as one send does and left with 0, and over LoRa the sender waited on
+  for a word nothing sent again. It stays now until the partner's aamio has
+  given its receipt, and says so. Without one within the wait it ends with exit
+  code 4: the file is saved and checked, the word lies in the outbox and goes
+  again the next time aamio runs in the home, and the terminal says how. The
+  code is 4 too when something else stops the word once the file is saved, as
+  tries used without a receipt, and the terminal says what; that was code 1,
+  with no word that the file was saved. A decline waits for its receipt the
+  same way. `send` lets the receipt for the receiver's last word go out before
+  it stops the transport.
+- **A frame the partner's aamio did not take is sent once more, and said.** A
+  session over a transport lives 600 seconds unless the profile says otherwise,
+  and an aamio that has started again takes nothing in a session from before.
+  What comes in such a session is not stored, and the sender's aamio is told so.
+  Neither side said anything: the sender waited for an answer until its timeout.
+  The frame goes once more now, in a new session, with a line on the terminal;
+  a second such answer for the same frame ends the transfer. Tries used without
+  a receipt end the wait too, where it ran to the timeout.
+- **What aamio here turned away of the partner's is said,** once: why, and
+  whether the partner's aamio is told. The receiver waited for a frame its own
+  aamio had refused.
 - **A core too old for a transport is named before anything goes.** Run from a
   checkout beside aamio 0.7.9 from pip, a send over a transport stopped with
   `AttributeError` before the offer, and both called themselves 0.7.9. Now the
   terminal says that files over a local transport need aamio 0.7.10, which aamio
   is loaded and from which folder, and how to upgrade, before the transport is
-  started. Over HTTPS nothing changes.
+  started. Over HTTPS nothing changes. A build of 0.7.10 from before 10 December
+  is named the same way: it lacks what 0.4.1 asks of the transport service.
 
 ## 0.4.0 - 2026-12-09
 

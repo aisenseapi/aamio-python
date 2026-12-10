@@ -18,10 +18,24 @@ from .translog import TransferLog
 
 ADDRESS = re.compile(r"[a-z2-7]{20}")
 NO_LOG = TransferLog(None)
-# Over a transport: the most content counted for each of the small messages (offer, accept, saved), and the most
-# seconds a transfer may take there unless the owner gives more with --max-seconds.
+# Over a transport: the most content counted for each of the small messages (offer, accept, saved) where a wait is
+# worked out, the least where the time their frames take is, and the most seconds those frames may take there unless
+# the owner gives more with --max-seconds.
 SMALL_CONTENT = 512
+SMALL_LEAST = 200
 MAX_SECONDS = 600
+# Why a frame is over before its receipt, as the core's ended says it when a receipt of the partner's aamio ended it
+# (contract 3, A7.1). not_stored: its session had run out there, or was opened before that aamio started again, and it
+# was not stored. The other two: that aamio does not know the session, so the frame may have come before it was lost.
+# Either way the core sends it no more, and a frame of a transfer may come twice: the other side takes each kind once.
+ENDED = ("not_stored", "session_unknown", "session_unknown_other")
+# What the core here turned away of the partner's, where it cost a message, as the terminal says it.
+TURNED_AWAY = {
+    "carry_session_expired": "samtalen den kom i, var utløpt her: den ble åpnet før dette programmet startet, eller har levd lenger enn profilen gir",
+    "carry_session_unknown": "aamio her kjenner ikke samtalen den kom i",
+    "carry_too_large": "den var større enn profilen for partneren tar",
+    "carry_rate_limited": "partneren har sendt mer på ett minutt enn aamio tar imot",
+}
 # The add-on's refusals, by reason, as the terminal says them.
 REFUSED = {
     "file_limit": "Velg en vanlig fil på høyst 16384 byte.",
@@ -45,6 +59,16 @@ class ChannelGone(TransferError):
 
 class Refused(TransferError):
     """Stopped before anything was sent, as the medium or the owner's limit says. Exit code 2."""
+
+
+class Unconfirmed(TransferError):
+    """The file is saved and checked here, and the sender has no receipt for the word that says so. Exit code 4."""
+
+
+def spoken(seconds):
+    """The time frames take on a medium, as the terminal says it: whole seconds they have used for certain, so never
+    more than they take, and never at least 0 s."""
+    return "under ett sekund" if seconds < 1 else "minst %d s" % int(seconds)
 
 
 def carried_size(size):
@@ -285,6 +309,13 @@ class Link:
     def describe(self, offer):
         return None
 
+    # And the service has a message when send returns: no receipt to wait for before the program leaves.
+    def answer_seconds(self, timeout):
+        return timeout
+
+    def settle(self, kinds, seconds):
+        return []
+
 
 def core_too_old():
     """What is said when the aamio loaded has no limits() in its transport service, as 0.7.9 has not: its version and
@@ -311,13 +342,16 @@ class CarriedLink:
         self.timeout = timeout
         self.max_seconds = max_seconds
         self.service = runtime.transport_service()
-        # What a route takes is the core's to say, and only aamio 0.7.10 says it: an older core is named here, before
-        # the transport starts and before anything goes.
-        if not callable(getattr(self.service, "limits", None)):
+        # What a route takes, how far a mark has come and what was turned away are the core's to say, and only aamio
+        # 0.7.10 says them: an older core is named here, before the transport starts and before anything goes.
+        if not all(callable(getattr(self.service, name, None)) for name in ("limits", "outcome", "refused", "drain")):
             raise TransferError(core_too_old())
         # The transport runs while this process holds the home, so the partner's frames have somewhere to come.
         self.service.start()
         self.stale, self.said = set(), set()
+        # What this transfer sent that has no receipt yet, by the core's mark; the frames sent a second time, each
+        # once; and what the core turned away of the partner's, said once.
+        self.sent, self.again, self.turned = {}, set(), set()
 
     def start_fresh(self):
         """What waits in the home now came before this receive started: an offer among it is passed over."""
@@ -329,12 +363,60 @@ class CarriedLink:
     def send(self, frame):
         sent = self.runtime.send(self.key, "aamio-files " + frame["kind"], {"files": frame})
         if sent.get("status") == "unknown":
+            if sent.get("ended") in ENDED:
+                return self.send_again(frame, sent["ended"])
             raise TransferError(f"{sent.get('via')} fikk ingen kvittering for {frame['kind']}, og partneren kan ha fått det eller ikke. "
                                 "Se aamio transport list før nytt forsøk.")
+        if sent.get("status") != "confirmed" and sent.get("mark"):
+            # The core goes on sending it while this program runs: what becomes of it is looked at in watch.
+            self.sent[sent["mark"]] = frame
+
+    def send_again(self, frame, ended):
+        """A frame the partner's aamio answered that it did not store, since the session it went in had run out there or
+        was opened before that aamio started again, or one whose session that aamio does not know (the field round of
+        10 December 2026): it goes once more, and the core takes a new session for it. A second such answer for the
+        same frame ends the transfer."""
+        what = (frame["kind"], frame.get("id"))
+        if what in self.again:
+            raise TransferError(f"{self.partner}s aamio tok ikke imot {frame['kind']} i en ny samtale heller. "
+                                "Start begge sider på nytt, og prøv igjen.")
+        self.again.add(what)
+        if ended == "not_stored":
+            why = f"{self.partner}s aamio tok ikke imot {frame['kind']}, fordi samtalen den gikk i, var utløpt der."
+        else:
+            why = f"{self.partner}s aamio kjenner ikke samtalen {frame['kind']} gikk i, og kan ha fått den eller ikke."
+        print(why + " Sender på nytt i en ny samtale.", file=sys.stderr, flush=True)
+        self.send(frame)
+
+    def watch(self):
+        """What has happened meanwhile to what this transfer sent, and to what the partner sent: a frame the partner's
+        aamio did not store goes again, one whose tries are used ends the transfer, and a message of the partner's that
+        the core here turned away is said, once. Neither was said by either side until the field round of 10 December."""
+        for mark, frame in list(self.sent.items()):
+            now = self.service.outcome(mark)
+            if now.get("status") == "confirmed":
+                del self.sent[mark]
+            elif now.get("status") == "unknown":
+                del self.sent[mark]
+                if now.get("ended") in ENDED:
+                    self.send_again(frame, now["ended"])
+                else:
+                    raise TransferError(f"Det kom ingen kvittering for {frame['kind']} fra {self.partner}, og alle forsøkene er brukt. "
+                                        "Partneren kan ha fått det eller ikke. Se aamio transport list før nytt forsøk.")
+        for refusal in self.service.refused(self.pk):
+            what = (refusal.get("session"), refusal.get("code"))
+            if what in self.turned or refusal.get("code") not in TURNED_AWAY:
+                continue
+            self.turned.add(what)
+            told = (f"{self.partner}s aamio får beskjed om det." if refusal.get("answered")
+                    else f"{self.partner}s aamio får ikke beskjed om det over transporten.")
+            print(f"En melding fra {self.partner} ble avvist her: {TURNED_AWAY[refusal['code']]}. {told}",
+                  file=sys.stderr, flush=True)
 
     def wait(self, kinds, seconds, agreement=None):
         end = time.monotonic() + seconds
         while time.monotonic() < end:
+            self.watch()
             for entry in self.service.entries():
                 frame = frame_of(entry, self.key, kinds, agreement)
                 if frame is None:
@@ -345,17 +427,22 @@ class CarriedLink:
                         passed_over(frame)
                     continue
                 self.service.taken([entry["mark"]])
+                # The partner's next frame shows that what went before it arrived: no receipt is waited for any more.
+                self.sent.clear()
                 return frame
             time.sleep(min(0.5, max(0, end - time.monotonic())))
         raise TransferError("Tidsavbrudd i påvente av " + "/".join(kinds) + ". Kontroller begge terminalene.")
 
-    def estimate(self, size):
-        """Seconds the transfer of a file of size bytes takes on the medium: the data, and the three small messages."""
-        return self.limits(carried_size(size))["seconds"] + 3 * self.limits(SMALL_CONTENT)["seconds"]
+    def least(self, size):
+        """Seconds the frames of the transfer of a file of size bytes take on the medium at the rate the transport gave:
+        the data, and the three small messages at the least they are. The waits, the core's own answers and frames
+        sent again come on top. The core's wait for a send, with its slack, was said here as the least a transfer
+        takes, and over LoRa a file took a quarter to a half of it (the field round of 10 December 2026)."""
+        return self.limits(carried_size(size))["least"] + 3 * self.limits(SMALL_LEAST)["least"]
 
     def before_offer(self, offer):
-        """Stops before the offer when the medium cannot carry the file in one message, goes readable, or would take
-        longer than the owner allows; else says how long it will take."""
+        """Stops before the offer when the medium cannot carry the file in one message, goes readable, or its frames
+        alone would take longer than the owner allows; else says how long they take."""
         need = carried_size(offer["size"])
         said = self.limits(need)
         route = f"{said['via']} (profilen {said['profile']})"
@@ -366,24 +453,65 @@ class CarriedLink:
             most = max(0, 3 * ((said["max_content"] - carried_size(0)) // 4))
             raise Refused(f"Fila er for stor for {route}: {offer['size']} byte, og høyst {most} byte går i én melding der "
                           f"med rammer på {said['frame']} byte. Ingenting er sendt.")
-        # The core's estimate is of a medium where nothing is lost. Frames lost on a slow one are sent again, so it is
-        # the least the transfer takes, and said so (the field test of 9 December 2026: Zigbee took three times it).
-        seconds = self.estimate(offer["size"])
+        # The time the frames take is the least a transfer takes, and what the owner's limit is held against: a file
+        # whose frames alone take longer cannot arrive within it. Frames lost on a slow medium are sent again, and
+        # every message waits for its turn, so a transfer takes longer (9 December 2026: Zigbee took three times it).
+        seconds = self.least(offer["size"])
         if seconds > self.max_seconds:
-            raise Refused(f"Overføringen tar minst {round(seconds)} s over {route}, og grensen er {self.max_seconds} s. "
+            raise Refused(f"Rammene bruker {spoken(seconds)} over {route}, og grensen er {self.max_seconds} s. "
                           "Hev den med --max-seconds, eller send en mindre fil. Ingenting er sendt.")
-        print(f"Over {said['via']}: minst {round(seconds)} s, mer hvis rammer går tapt.", flush=True)
+        print(f"Over {said['via']}: rammene bruker {spoken(seconds)} på mediet. "
+              "Venting og rammer som sendes på nytt, kommer i tillegg.", flush=True)
 
     def phase_seconds(self, timeout, size):
-        """The wait for the file and its receipt: as long as asked, and at least three times the least the medium needs."""
+        """The wait for the file and its receipt: as long as asked, and at least three times what a send of it waits."""
         return max(timeout, math.ceil(3 * self.limits(carried_size(size))["seconds"]))
 
+    def answer_seconds(self, timeout):
+        """The wait for the receipt of this side's last message: as long as asked, and at least three times what a send
+        of a small message waits on the medium."""
+        return max(timeout, math.ceil(3 * self.limits(SMALL_CONTENT)["seconds"]))
+
     def describe(self, offer):
-        return f"Via: {self.service.limits(self.pk)['via']}, minst {round(self.estimate(offer['size']))} s"
+        return f"Via: {self.service.limits(self.pk)['via']}, {spoken(self.least(offer['size']))} på mediet"
+
+    # A receipt is the partner's core saying it has the message: over a transport the host waits for it and says so.
+    confirms = True
+
+    def settle(self, kinds, seconds):
+        """Before the program leaves. The frames of kinds this transfer sent are waited for until each has its receipt,
+        for seconds at the most: the core sends them again only while this process runs, and a receiver that left with
+        its last word unconfirmed left the sender waiting for it (the field round of 10 December 2026). Then what the
+        core has queued is let go out, as the receipt it owes for the partner's last message. Gives the kinds that
+        have no receipt yet."""
+        end = time.monotonic() + seconds
+        while True:
+            self.watch()
+            left = [frame["kind"] for frame in self.sent.values() if frame["kind"] in kinds]
+            if not left or time.monotonic() >= end:
+                break
+            time.sleep(min(0.5, max(0, end - time.monotonic())))
+        self.service.drain(max(1.0, min(float(seconds), self.limits(SMALL_CONTENT)["seconds"])))
+        return left
 
 
 def response(kind, agreement):
     return {"v": 1, "kind": kind, "id": agreement["id"], "sha256": agreement["sha256"]}
+
+
+# What can stop a send or a wait on a link: the host's own errors, and the core's, which are of these kinds.
+STOPPED = (TransferError, OSError, RuntimeError, LookupError, ValueError)
+
+
+def unconfirmed(link, kinds, timeout):
+    """The last wait, after a transfer is decided: the kinds of this side's last word that have no receipt yet and lie
+    in the outbox, as settle gives them. What stops the wait, as a transport that went down or a word whose tries ran
+    out, is said and changes nothing that was decided before it; nothing waits in the outbox then."""
+    try:
+        return link.settle(kinds, link.answer_seconds(timeout))
+    except STOPPED as error:
+        print(str(error), file=sys.stderr, flush=True)
+        return []
 
 
 def send_file(link, addon, path, timeout, log=NO_LOG):
@@ -400,12 +528,16 @@ def send_file(link, addon, path, timeout, log=NO_LOG):
     if decision["kind"] == "decline":
         log.event("declined_by_peer")
         print("Mottakeren avslo. Ingen filinnhold sendt.")
+        # The receipt the core owes for the answer goes out before the transport stops.
+        unconfirmed(link, (), timeout)
         return False
     log.event("accepted")
     try:
         packet = addon.call("pack", path, compact(offer))
     except (TransferError, OSError):
         link.send(response("cancel", offer))
+        if unconfirmed(link, ("cancel",), timeout):
+            print(f"Avbruddet er ikke kvittert av {link.partner}, som kan stå og vente på filinnholdet.", file=sys.stderr, flush=True)
         raise
     link.send(packet)
     log.event("data_sent")
@@ -413,6 +545,9 @@ def send_file(link, addon, path, timeout, log=NO_LOG):
         result = link.wait(("saved", "failed"), link.phase_seconds(timeout, offer["size"]), offer)
     except (TransferError, OSError, RuntimeError) as e:
         raise TransferError(f"Filinnholdet ble sendt. Lagring er ubekreftet. {e}") from e
+    # The partner's last word has come. The receipt the core owes for it is queued now, and goes out before the
+    # transport stops: the partner waits for it before it leaves.
+    unconfirmed(link, (), timeout)
     if result["kind"] == "failed":
         log.event("failed_by_peer")
         raise TransferError("Mottakeren klarte ikke å lagre og kontrollere filen.")
@@ -447,11 +582,15 @@ def receive_file(link, addon, directory, timeout, confirm=input, rules=(), log=N
     if not approved:
         link.send(response("decline", offer))
         print("Avslått.")
+        if unconfirmed(link, ("decline",), timeout):
+            print(f"Avslaget er ikke kvittert av {link.partner}. Det ligger i utboksen og sendes igjen neste gang aamio kjører "
+                  f"i dette hjemmet. Til da kan {link.partner} stå og vente.", file=sys.stderr, flush=True)
         return False
     link.send(response("accept", offer))
     packet = link.wait(("data", "cancel"), link.phase_seconds(timeout, offer["size"]), offer)
     if packet["kind"] == "cancel":
         log.event("cancelled_by_peer")
+        unconfirmed(link, (), timeout)
         raise TransferError("Avsenderen avbrøt før filinnholdet ble sendt.")
     try:
         with tempfile.TemporaryDirectory(prefix="aamio-files-") as folder:
@@ -460,11 +599,34 @@ def receive_file(link, addon, directory, timeout, confirm=input, rules=(), log=N
             stored = addon.call("save", compact(offer), local_packet, directory)
     except (TransferError, OSError):
         link.send(response("failed", offer))
+        if unconfirmed(link, ("failed",), timeout):
+            print(f"Beskjeden om at lagringen feilet, er ikke kvittert av {link.partner}, som kan stå og vente.",
+                  file=sys.stderr, flush=True)
         raise
     log.event("saved_local", path=stored["path"])
     print("Lagret og kontrollert:", stored["path"], flush=True)
-    link.send(stored["receipt"])
-    log.event("receipt_sent")
+    # The sender waits for this word, and the core sends it again only while this program runs: it stays until the
+    # receipt for it has come. In the field round of 10 December 2026 the receiver left after one send's wait, with 0.
+    # The file is saved from here on, so over a transport whatever stops the word leaves one state, said as such: saved
+    # here, and the sender without the word. Over HTTPS the service has the message when send returns, as before.
+    try:
+        link.send(stored["receipt"])
+        log.event("receipt_sent")
+        waited = link.answer_seconds(timeout)
+        left = link.settle(("saved",), waited)
+    except STOPPED as error:
+        if getattr(link, "confirms", False) is not True:
+            raise
+        log.event("receipt_unconfirmed")
+        raise Unconfirmed(f"Fila er lagret og kontrollert her, men det er ikke bekreftet at {link.partner} har fått beskjeden om det. "
+                          f"{error}") from error
+    if left:
+        log.event("receipt_unconfirmed")
+        raise Unconfirmed(f"Fila er lagret og kontrollert her, men {link.partner} har ikke kvittert for beskjeden om det etter {waited} s. "
+                          "Beskjeden ligger i utboksen og sendes igjen neste gang aamio kjører i dette hjemmet, for eksempel med "
+                          f"aamio read --wait 25. Til da kan {link.partner} stå og vente.")
+    if getattr(link, "confirms", False) is True:
+        print(f"{link.partner} har kvittert for beskjeden om at fila er lagret.", flush=True)
     return True
 
 
@@ -500,7 +662,7 @@ def run():
     send.add_argument("file", type=Path)
     send.add_argument("--reply-to", help="partnerens kjente skriveadresse fra et bekreftet poke-svar")
     send.add_argument("--max-seconds", type=int, default=MAX_SECONDS,
-                      help="over en lokal transport: stopp før tilbudet når overføringen ville tatt lenger (standard 600)")
+                      help="over en lokal transport: stopp før tilbudet når rammene alene ville brukt lenger på mediet (standard 600)")
     receive = modes.add_parser("receive", help="vent på tilbud og bekreft på terminalen")
     receive.add_argument("partner")
     receive.add_argument("directory", type=Path)
@@ -587,6 +749,9 @@ def main():
     except Refused as exc:
         print(str(exc), file=sys.stderr)
         return 2
+    except Unconfirmed as exc:
+        print(str(exc), file=sys.stderr)
+        return 4
     except (TransferError, ValueError, LookupError, OSError, RuntimeError, subprocess.TimeoutExpired, ImportError) as exc:
         print(str(exc), file=sys.stderr)
         return 1

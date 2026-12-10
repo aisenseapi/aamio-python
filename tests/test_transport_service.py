@@ -984,3 +984,80 @@ def test_an_add_on_is_told_how_far_a_mark_came_and_what_was_turned_away_of_a_par
         a.close()
         b.close()
 
+
+FILES = ROOT / "addons" / "files" / "python" / "src"
+
+
+@pytest.mark.skipif(not FILES.is_dir(), reason="addons/files is not in this copy: the source package of the core leaves the add-ons out")
+def test_aamio_files_sends_a_frame_again_when_the_partner_s_aamio_started_again_and_both_sides_say_it(lan_env, monkeypatch, capsys):
+    """Findings 10 and 15 of the field round of 10 December 2026, with the add-on's own link over this core and the
+    local network. A frame that went in a session opened before the partner's aamio started again is not stored
+    there, and a receipt of kind 3 says so. Neither side said anything: the sender waited for an answer to its
+    timeout, and the receiver for a frame that never came. The sender's link sends the frame once more, which the
+    core does in a new session, and says it, whether the answer comes after the send has returned, as over a slow
+    medium, or within it; the receiver's says what was turned away, and that the sender is told."""
+    import importlib
+
+    monkeypatch.syspath_prepend(str(FILES))
+    transfer = importlib.import_module("aamio_files.transfer")
+    port_a, port_b = free_ports(2)
+    a, b = homes(lan_env, (port_a, port_b))
+
+    def frame(kind):
+        return {"v": 1, "kind": kind, "id": "1f" * 16, "sha256": "ab" * 32}
+
+    def frames_at(runtime):
+        return [entry["body"]["data"]["files"]["kind"] for entry in runtime.transport_service().entries()]
+
+    def started_again():
+        runtime = Runtime(home=str(lan_env / "b"), host=NOWHERE, archive=True)
+        runtime.transport_service().environ = dict(os.environ, **lan_variables(port_b, port_a))
+        runtime.start(require_inbox=False)
+        return runtime
+
+    try:
+        b.start(require_inbox=False)
+        sender = transfer.CarriedLink(a, {"key": b.keys.public, "name": "b"}, 10)
+        sender.send(frame("accept"))
+        assert frames_at(b) == ["accept"] and sender.sent == {}, "it came, and its receipt with it"
+
+        # The answer comes after the send has returned. b is away while the frame goes, in the session from before, so
+        # the send gives it to the medium and gets no receipt in the second it waits.
+        b.close()
+        a.work_budget = 1
+        sender.send(frame("decline"))
+        (mark, waiting), = sender.sent.items()
+        assert waiting == frame("decline") and a.transport_service().outcome(mark) == {"status": "handed_over", "ended": None}
+        b = started_again()
+        capsys.readouterr()
+        a.work_budget = 5
+        until = time.monotonic() + 30
+        while not sender.again and time.monotonic() < until:
+            sender.watch()
+            time.sleep(0.1)
+        said = capsys.readouterr().err
+        assert a.transport_service().outcome(mark) == {"status": "unknown", "ended": "not_stored"}
+        assert sender.again == {("decline", "1f" * 16)} and sender.sent == {}, (sender.again, sender.sent)
+        assert "bs aamio tok ikke imot decline" in said and "utløpt der" in said and "Sender på nytt i en ny samtale." in said, said
+        assert frames_at(b) == ["accept", "decline"], "once, in the new session: the try in the old one was never stored"
+
+        # The answer comes within the send: b has started again and is there, and the frame goes in the session the
+        # decline opened.
+        b.close()
+        b = started_again()
+        receiver = transfer.CarriedLink(b, {"key": a.keys.public, "name": "a"}, 10)
+        sender.send(frame("saved"))
+        said = capsys.readouterr().err
+        assert "bs aamio tok ikke imot saved" in said and "Sender på nytt i en ny samtale." in said, said
+        assert frames_at(b) == ["accept", "decline", "saved"]
+        assert sender.sent == {} and sender.again == {("decline", "1f" * 16), ("saved", "1f" * 16)}
+        # The receiver's side of the same: what its core turned away in this process, said once however often it looks.
+        receiver.watch()
+        receiver.watch()
+        told = capsys.readouterr().err
+        assert told.count("En melding fra a ble avvist her") == 1 and "utløpt her" in told and "as aamio får beskjed om det." in told, told
+        # And the frame is there for the wait, as any other.
+        assert receiver.wait(("saved",), 5, frame("offer"))["kind"] == "saved"
+    finally:
+        a.close()
+        b.close()
