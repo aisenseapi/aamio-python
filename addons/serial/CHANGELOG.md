@@ -14,6 +14,12 @@ for somebody using it.
   Now a frame is given to the modem only when the one before has had
   `len(frame) / AAMIO_SERIAL_RATE` seconds since it was written, as straight to
   another aamio already. Set the rate to what the medium carries.
+- **The table says 60 bytes a second for LoRa at SF9, not 200,** the same on
+  both sides. The radio sends one way at a time and listens before it sends. At
+  200 the core on a CardputerZero asked for a session again while the answer
+  from the other side still waited for a free channel, and gave up after 30
+  seconds; at 60 it waits longer, and the handshake was done in 25 seconds (the
+  field test of 8 December 2026). The rate left out is still 200.
 
 ## 0.1.1 - 2026-12-05
 

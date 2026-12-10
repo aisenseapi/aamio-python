@@ -54,7 +54,7 @@ pip install aamio-serial
 aamio addon enable serial
 $env:AAMIO_SERIAL_PORT = "COM8"
 $env:AAMIO_SERIAL_MAX_FRAME = "255"
-$env:AAMIO_SERIAL_RATE = "200"
+$env:AAMIO_SERIAL_RATE = "60"
 aamio partner add other KEY_OF_THE_OTHER
 aamio transport bind other serial
 aamio serve
@@ -70,7 +70,7 @@ Numbers that have carried aamio:
 
 | Medium | `AAMIO_SERIAL_MAX_FRAME` | `AAMIO_SERIAL_RATE` | Other |
 |---|---|---|---|
-| LoRa, 125 kHz, SF9 | 255 | 200 | |
+| LoRa, 125 kHz, SF9 | 255 | 60 | the same on both sides: the radio sends one way at a time and listens before it sends, and at 200 the core asked again while the answer still waited for a free channel |
 | ESP-NOW | 240 | 20000 | `AAMIO_SERIAL_LINK_ACK=1` when the modem waits for the acknowledgement |
 | Zigbee, one command a frame | 64 | 2000 | |
 
