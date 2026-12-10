@@ -621,6 +621,8 @@ py -V:3.12-64 -m aamio whoami
 
 Then write `py -V:3.12-64 -m aamio` wherever this page writes `aamio`.
 
+Smart App Control can also refuse a file it let load before. On 10 December 2026 it refused `_cffi_backend` in a new virtual environment on such a machine, and later the same day in the Python installation itself, where the file had loaded all day and was not changed. After that aamio started in no environment on that Windows. It ran in WSL on the same machine instead, with PyNaCl from Ubuntu's archive (`python3-nacl`).
+
 ## Running the full Python test suite
 
 From the repository root, install the test dependency once in your development environment and run the suite with four workers:

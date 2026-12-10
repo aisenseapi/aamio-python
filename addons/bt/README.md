@@ -84,6 +84,23 @@ this in the adapter's page scan, so a machine that takes connections only from
 machines it was paired with looks to it like one that takes them from
 everyone.
 
+On 10 December 2026 the same two machines showed what does not work: a Linux
+machine cannot call a Windows machine it was never paired with. Windows turned
+the call from the CardputerZero away, so a send from it ended in
+`carry_not_sent` after 30 seconds, three times of three, while files of 1 to
+16 KiB went from Windows, after a first try that gave up. The captures of the
+team that ran it put the reason under aamio: the pairing goes through, Windows
+takes the central role in the connection, both sides turn encryption on at
+once, and Linux hangs up. What Linux sends does reach Windows over a
+connection Windows opened, so an answer goes, and a file went from Linux once
+the receiver on Windows had sent a greeting first. aamio-bt does not open a
+connection for a receiver that only waits, so between such a pair a message or
+a file goes from Linux only after the Windows side has sent something in the
+same run. On that CardputerZero three settings together let it open the
+connection itself, `btmgmt sc off`, `hciconfig hci0 lm central,accept` and
+`hciconfig hci0 lp sniff`, and without any one of them the fault came back.
+That is a way round on one machine, not something aamio-bt does.
+
 On Windows on ARM with Smart App Control on, an x64 Python runs aamio where a
 new ARM one may not load PyNaCl: see aamio's README. Bluetooth works the same
 under emulation.
