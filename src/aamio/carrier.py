@@ -91,7 +91,13 @@ class Carrier:
         rate_down = process.properties.get("rate_down")
         frame_down = process.properties.get("max_frame_down")
         slow = isinstance(rate_down, (int, float)) and not isinstance(rate_down, bool) and rate_down > 0 and isinstance(frame_down, int)
-        self.reassembly = Reassembly(clock, frame_seconds=frame_down / rate_down if slow else 0.0)
+        # A partner sends a message again whole one turn after a try began, and what one try lacks is filled in from the
+        # next: frames are held while it has three of its longest turns, its turn as _turn works it out, the random part
+        # at the top, from the frames and the rate of what comes in here (the field test of 9 December 2026, finding 2).
+        seconds_down = frame_down / rate_down if slow else 0.0
+        answer_down = -(-ANSWER_BYTES // max(1, frame_down - carry.FRAME_HEADER)) if slow else 0
+        self.reassembly = Reassembly(clock, frame_seconds=seconds_down,
+                                     turn=lambda count: SLACK * seconds_down * (count + answer_down) * (1 + JITTER))
         self.frame_limit = process.properties["max_frame_up"]
         # A full frame's time on the medium, as the transport's rate says, and what the waits are measured in where the
         # medium is slow. Over sound a frame is 16 seconds: a try every 2 seconds filled the air with copies of a

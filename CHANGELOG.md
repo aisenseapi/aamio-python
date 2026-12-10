@@ -15,6 +15,15 @@ not what moved in the source.
 - `entries()` and `taken(marks)` of the transport service are described for add-ons: what came over a transport and
   was not taken, in read's shape, and taking exactly the messages an add-on is for, so the rest stays for
   `aamio read`.
+- Over a slow medium the frames of a message are held while the sender may still send it again, so what one try
+  lacks is filled in from the next. A message goes again whole until its receipt comes, and the receiver puts frames
+  from different tries together, but it let frames that made no whole message go 120 seconds after the first of them.
+  Over LoRa the next try at a message of eight frames begins 76 to 115 seconds after one began and takes 34 seconds on
+  the air, so frames from more than about one try were never held together, and in the field test of 9 December 2026
+  a file of 1 KiB never came. They are held now for three of the sender's longest waits between tries and the time
+  the frames take, from the rate and the largest frame the transport gives for what comes in: 378 seconds for eight
+  frames over that LoRa. A medium that gives no rate holds them 120 seconds as before. Nothing changes on the air, so
+  it works with any sender, and aamio-php and the Node runtime hold them the same way.
 
 ## 0.7.9 - 2026-12-07
 

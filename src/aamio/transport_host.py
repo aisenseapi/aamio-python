@@ -47,6 +47,8 @@ HANG_TIMEOUTS = 3
 HANG_ROOM_SECONDS = 60
 FORGET_SECONDS = 600
 FRAME_GROUPS, FRAME_BYTES, FRAME_SECONDS = 32, 256 * 1024, 120
+# A group is held on a slow medium while the sender has this many of its longest turns to send the message again.
+HOLD_TURNS = 3
 WRITE_QUEUE = 1024
 # here on a ready (B3): where others reach this transport now, at most this many addresses.
 HERE_MOST = 4
@@ -571,22 +573,32 @@ class Reassembly:
     """Frames from the medium, sorted by tag into envelopes, within the limits of A10.
 
     A group is let go FRAME_SECONDS after its first frame, or on a slow medium
-    after twice the time its frames take there, whichever is longer. frame_seconds
-    is a full frame's time on the medium, as the transport's rate says. Over
-    sound a frame takes 16 seconds and more, so a message of more than six
+    after twice the time its frames take there, or once the sender has had
+    HOLD_TURNS of its longest turns to send the message again and the last try
+    has had its time on the medium, whichever is longest. frame_seconds is a full
+    frame's time on the medium, as the transport's rate says, and turn the
+    longest a sender waits there before it sends a message of so many frames
+    again, as the carrier works it out; without it, a turn is nothing.
+
+    Over sound a frame takes 16 seconds and more, so a message of more than six
     frames could never be put together within 120 seconds, and went again and
-    again for nothing.
+    again for nothing. A message goes again whole, and what one try lacks is
+    filled in from the next, but over LoRa the next try at eight frames began 76
+    to 115 seconds after one and took 34 seconds on the air: a group let go 120
+    seconds after its first frame never had more than about one try, and a file
+    of 1 KiB never came (the field test of 9 December 2026, finding 2).
     """
 
-    def __init__(self, clock=time.monotonic, frame_seconds=0.0):
+    def __init__(self, clock=time.monotonic, frame_seconds=0.0, turn=None):
         self.clock = clock
         self.frame_seconds = frame_seconds
+        self.turn = turn or (lambda count: 0.0)
         self.groups = {}   # tag -> {"first", "frames": {index: bytes}, "bytes", "count"}
         self.dropped = 0   # groups and frames let go to stay within A10, counted
 
     def lifetime(self, count):
         """How long a group of count frames is kept after its first frame."""
-        return max(FRAME_SECONDS, 2 * count * self.frame_seconds)
+        return max(FRAME_SECONDS, 2 * count * self.frame_seconds, HOLD_TURNS * self.turn(count) + count * self.frame_seconds)
 
     def add(self, frame):
         """An envelope when a group is complete, None while it is not; CarryRefused for a frame or a group that cannot be.

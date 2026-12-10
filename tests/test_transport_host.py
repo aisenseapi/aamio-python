@@ -347,13 +347,13 @@ def test_a_message_whose_tries_run_out_without_a_receipt_is_unknown_never_confir
 NOW = 1_794_700_000
 
 
-def opened_pair(profile):
-    """A's session towards B, opened through the two states directly."""
+def opened_pair(profile, at=0.0):
+    """A's session towards B, opened through the two states directly, at the monotonic time at."""
     at_a, at_b = CarryState(A), CarryState(B)
-    session, ask = at_a.ask(B.public_raw, profile, 0.0)
-    _, challenge, _ = at_b.deliver(ask, [A.public_raw], profile, 0.0, NOW)
-    _, opening, _ = at_a.deliver(challenge, [B.public_raw], profile, 0.0, NOW)
-    assert at_b.deliver(opening, [A.public_raw], profile, 0.0, NOW)[0] == "accepted"
+    session, ask = at_a.ask(B.public_raw, profile, at)
+    _, challenge, _ = at_b.deliver(ask, [A.public_raw], profile, at, NOW)
+    _, opening, _ = at_a.deliver(challenge, [B.public_raw], profile, at, NOW)
+    assert at_b.deliver(opening, [A.public_raw], profile, at, NOW)[0] == "accepted"
     return at_a, at_b, session
 
 
@@ -878,4 +878,66 @@ def test_an_open_ends_every_challenge_to_that_partner_and_none_goes_again(openin
         clock.now += 2.1
         carrier.pump()
     assert len(medium.given) == given, "and nothing goes out again in the twenty seconds after"
+
+
+# ------------------------------------------------------------------ the field test of 2026-12-09, finding 2
+
+# Over LoRa at SF9 in the field test a full frame of 255 bytes took 4.25 seconds: 60 bytes a second.
+LORA = 255 / 60
+
+
+def lora_medium():
+    medium = Medium(room=1000, frame=255)
+    medium.properties.update({"max_frame_down": 255, "rate_up": 60, "rate_down": 60})
+    return medium
+
+
+def test_over_lora_three_tries_that_each_lose_frames_fill_each_other_in():
+    """Finding 2 of the field test of 9 December 2026: a file of 1 KiB over LoRa never came, though the receiver heard
+    the same frames again and again. A message goes again whole until its receipt comes, and the receiver fills in what
+    one try lacks from the next, but it let a group go 120 seconds after its first frame, and over LoRa the next try at
+    eight frames begins 76 to 115 seconds after one began and takes 34 seconds on the air. A group is held now while the
+    sender has three of its longest turns to send it again and the last try its time on the air: here each try lacks
+    two of the eight frames, and only the three together make the message."""
+    clock, profile = Clock(), carry_state.profile(mode="sealed")
+    at_a, at_b, session = opened_pair(profile, at=clock.now)
+    out, into = lora_medium(), lora_medium()
+    sender = Carrier(at_a, out, profile, [B.public_raw], clock=clock, wall=lambda: NOW)
+    sender.random = Fixed(0.999)
+    receiver = Carrier(at_b, into, profile, [A.public_raw], clock=clock, wall=lambda: NOW)
+    # Three turns of 2 x 4.25 x (8 + 1) seconds with the whole random part, and one try on the air: 378.25 seconds.
+    assert receiver.reassembly.lifetime(8) == pytest.approx(3 * 2 * LORA * 9 * 1.5 + 8 * LORA)
+    fast = Carrier(CarryState(B), Medium(room=1000, frame=255), profile, [A.public_raw], clock=clock, wall=lambda: NOW)
+    assert fast.reassembly.lifetime(8) == transport_host.FRAME_SECONDS, "a medium that gives no rate holds a group 120 seconds, as before"
+    # An answer of 200 bytes is counted in frames after their headers, as the sender's turn counts it: three of 100 bytes.
+    narrow = Medium(room=1000, frame=100)
+    narrow.properties.update({"max_frame_down": 100, "rate_up": 50, "rate_down": 50})
+    narrow_receiver = Carrier(CarryState(B), narrow, profile, [A.public_raw], clock=clock, wall=lambda: NOW)
+    assert narrow_receiver.reassembly.lifetime(8) == pytest.approx(3 * 2 * 2 * (8 + 3) * 1.5 + 8 * 2)
+    content = b"aamio-files " * 140
+    key = sender.send(B.public_raw, session, content)
+    for lost in ({1, 5}, {1, 6}, {5, 6}):
+        assert receiver.inbox == [], "no try alone, and no two, make the message"
+        given = len(out.given)
+        until = clock.now + 200
+        while len(out.given) == given:
+            assert clock.now < until, "the sender never tried again"
+            clock.now += 1
+            sender.pump()
+        frames = out.given[given:]
+        assert len(frames) == 8
+        for index, frame in enumerate(frames):
+            clock.now += LORA
+            if index not in lost:
+                into.events = [("received", None, frame)]
+                receiver.pump()
+    assert [entry[3] for entry in receiver.inbox] == [content], "frames from three tries, put together once"
+    out.events = [("received", None, frame) for frame in into.given]
+    sender.pump()
+    assert sender.confirmed(key), "and its receipt came back"
+    given = len(out.given)
+    for _ in range(400):
+        clock.now += 1
+        sender.pump()
+    assert len(out.given) == given, "and the message goes no more"
 
