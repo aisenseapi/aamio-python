@@ -995,9 +995,12 @@ class Service:
 
     def limits(self, pk, size=0, wait=WAIT_DEFAULT):
         """What the route to pk takes, for an add-on that sends over it: the transport and profile, whether a message
-        goes sealed, the most content one message carries, the transport's largest frame, and how long size bytes of
-        content take when nothing is lost (seconds: an ask, its challenge and the open, the message and its receipt,
-        with slack, as a send on the command line waits for them).
+        goes sealed, the most content one message carries, the transport's largest frame, how long a send of size bytes
+        of content waits when nothing is lost (seconds: an ask, its challenge and the open, the message and its
+        receipt, with slack, as a send on the command line waits for them), and the time the frames of that message
+        take on the medium at the rate the transport gave and nothing more (least: no ask, no answer, no wait for a
+        turn). seconds is what a wait is set by, and least what a transfer cannot be quicker than: an add-on said the
+        first as the least, and over LoRa a file took a quarter to a half of it (the field round of 10 December 2026).
 
         The most is the least of the profile's max_content and what carry splits into its most frames of the largest
         frame, after each frame's header and the envelope's own bytes. Frame and rate are what the transport says
@@ -1018,7 +1021,44 @@ class Service:
             carrier = self._carrier(name)
             most = carry.MOST_FRAMES * (carrier.frame_limit - carry.FRAME_HEADER) - overhead
             return {"via": name, "profile": route["profile"], "sealed": sealed, "max_content": max(0, min(profile["max_content"], most)),
-                    "frame": carrier.frame_limit, "seconds": carrier.patience(size)}
+                    "frame": carrier.frame_limit, "seconds": carrier.patience(size), "least": carrier.bare(size + overhead)}
+
+    def outcome(self, mark):
+        """How far a message sent over a transport has come, by the mark send gave it, for an add-on that goes on after
+        the send returned: status as send says it (confirmed, handed_over, queued or unknown), and ended, why it is over
+        before its receipt when a receipt of kind 3 or 4 ended it in this process (not_stored, session_unknown or
+        session_unknown_other, contract 3, A7.1), else None. A mark nothing is known of is unknown.
+
+        The core sends a message again until its receipt comes, long after a send has returned, and a receipt of kind 3
+        says for good that it was not stored. A program that had sent and waited for an answer heard neither: it
+        waited to its own timeout (the field round of 10 December 2026).
+        """
+        with self.lock:
+            status = self.carry().outcome(mark)
+            handed, ended = False, None
+            for entry in self.running.values():
+                carrier = entry["carrier"]
+                if carrier is None:
+                    continue
+                handed = handed or carrier.handed_over(mark)
+                if status == "unknown" and ended is None:
+                    ended = carrier.ended_by(mark)
+        if status == "waiting":
+            status = "handed_over" if handed else "queued"
+        return {"status": status, "ended": ended}
+
+    def refused(self, pk):
+        """What this process turned away of what a partner sent over a transport, each once: session, code, and
+        answered, whether a receipt of kind 3 or 4 went back for it (contract 3, A7.1). The user is told in attention;
+        this is for a program that waits for the partner's message, which was refused here and never comes."""
+        with self.lock:
+            found = []
+            for entry in self.running.values():
+                carrier = entry["carrier"]
+                if carrier is not None:
+                    found.extend({"session": session.hex(), "code": code, "answered": answered}
+                                 for session, code, answered in carrier.refusals_from(pk))
+        return sorted(found, key=lambda one: (one["session"], one["code"]))
 
     def _transport_said(self, name, since):
         """What the transport said of the latest frame it could not send since the send began, for carry_not_sent, or

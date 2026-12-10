@@ -12,6 +12,17 @@ not what moved in the source.
   when nothing is lost. The most is the least of the profile's `max-content` and what 255 frames of the transport's
   largest frame hold after their headers and the envelope's own bytes. aamio-files 0.4.0 refuses a file the medium
   cannot carry, or one that would take longer than its owner allows, with it.
+- `limits` says two times, and they are not the same thing. `seconds` is how long a send of that size waits when
+  nothing is lost: an ask, its challenge and the open, the message and its receipt, with slack. `least` is the time the
+  frames of the message take on the medium at the rate the transport gave, and nothing more. aamio-files said the
+  first as the least a file takes, and over LoRa in the field round of 10 December 2026 a file took a quarter to a
+  half of it.
+- An add-on that goes on after a send returned can ask what became of the message:
+  `runtime.transport_service().outcome(mark)` gives its status as send says it, and `ended` when a receipt of kind 3
+  or 4 ended it (`not_stored`, `session_unknown` or `session_unknown_other`). `refused(key)` gives what this process
+  turned away of a partner's, each once: the session, the code, and whether a receipt went back. Both were said in
+  attention only, to a person, and a program that waited for the partner's answer waited to its own timeout on both
+  sides.
 - `entries()` and `taken(marks)` of the transport service are described for add-ons: what came over a transport and
   was not taken, in read's shape, and taking exactly the messages an add-on is for, so the rest stays for
   `aamio read`.

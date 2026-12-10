@@ -941,3 +941,19 @@ def test_over_lora_three_tries_that_each_lose_frames_fill_each_other_in():
         sender.pump()
     assert len(out.given) == given, "and the message goes no more"
 
+
+
+def test_the_time_the_frames_of_a_message_take_is_its_bytes_at_the_rate_and_nothing_else():
+    """Finding 14 of the field round of 10 December 2026. An add-on said the wait for a send, with its slack, as the
+    least a file takes, and over LoRa a file of 16 KiB took 431 seconds against "at least 986". The time the frames of
+    an envelope take at the transport's rate is told apart from that wait: its bytes and nine for each frame's header,
+    at 60 bytes a second. For the data messages of the files sent in the field, of 1, 4 and 16 KiB, it lies under the
+    69, 138 and 425 seconds the whole transfers took, and under half of what a send of them waits."""
+    carrier = Carrier(CarryState(A), lora_medium(), carry_state.profile(), [B.public_raw], clock=Clock(), wall=lambda: NOW)
+    assert carrier.bare(246) == pytest.approx(255 / 60) and carrier.bare(247) == pytest.approx((247 + 2 * 9) / 60)
+    for envelope, frames, measured in ((1801, 8, 69), (5897, 24, 138), (22281, 91, 425)):
+        assert carrier.bare(envelope) == pytest.approx((envelope + 9 * frames) / 60)
+        assert measured / 3 < carrier.bare(envelope) < measured
+        assert carrier.bare(envelope) < carrier.patience(envelope - 147) / 2
+    fast = Carrier(CarryState(A), Medium(room=1000, frame=128), carry_state.profile(), [B.public_raw], clock=Clock(), wall=lambda: NOW)
+    assert fast.bare(22281) == 0

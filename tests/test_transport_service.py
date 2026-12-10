@@ -927,3 +927,60 @@ def test_every_add_on_in_this_repository_has_a_manifest_the_core_takes(path):
 
 def test_there_are_manifests_to_check():
     assert {path.parent.name for path in OWN_MANIFESTS} >= {"aamio_lan", "aamio_sim_radio"}
+
+
+# ------------------------------------------------------------------ what an add-on asks, the field round of 10 December 2026
+
+def test_what_a_route_takes_tells_the_wait_for_a_send_from_the_time_its_frames_take(lan_env):
+    """An add-on asks the service what the route to a partner takes. seconds is how long a send waits, with slack, and
+    least the time the frames of the message take on the medium at its rate and nothing more. aamio-files said the
+    first as the least a file takes, and over LoRa a file took a quarter to a half of it. Here over the local network,
+    which says a million bytes a second."""
+    a, b = homes(lan_env)
+    try:
+        b.start(require_inbox=False)
+        said = a.transport_service().limits(b.keys.public_raw, size=10_000)
+        assert said["via"] == "lan" and said["sealed"] is True, said
+        envelope = 10_000 + 147
+        frames = -(-envelope // (said["frame"] - 9))
+        assert frames > 1 and said["least"] == pytest.approx((envelope + 9 * frames) / 1_000_000), said
+        assert 0 < said["least"] < said["seconds"], said
+    finally:
+        a.close()
+        b.close()
+
+
+def test_an_add_on_is_told_how_far_a_mark_came_and_what_was_turned_away_of_a_partner_s(lan_env):
+    """A program that has sent and waits for the partner's answer hears, after the send returned, neither that the
+    partner's aamio did not store the message nor, on the other side, that a message of the partner's was turned away:
+    both went to attention alone, and aamio-files waited to its timeout on both sides. outcome says how far a mark
+    came and why it ended, and refused what was turned away of a partner's, with whether a receipt went back."""
+    port_a, port_b = free_ports(2)
+    a, b = homes(lan_env, (port_a, port_b))
+    try:
+        b.start(require_inbox=False)
+        first = a.send("b", "før omstarten")
+        assert first["status"] == "confirmed", first
+        assert a.transport_service().outcome(first["mark"]) == {"status": "confirmed", "ended": None}
+        assert a.transport_service().outcome("a mark nobody gave") == {"status": "unknown", "ended": None}
+        assert b.transport_service().refused(a.keys.public_raw) == []
+        b.close()
+        b = Runtime(home=str(lan_env / "b"), host=NOWHERE, archive=True)
+        b.transport_service().environ = dict(os.environ, **lan_variables(port_b, port_a))
+        b.start(require_inbox=False)
+        a.work_budget = 5
+        lost = a.send("b", "i den gamle økten")
+        assert lost["status"] == "unknown" and lost["ended"] == "not_stored", lost
+        assert a.transport_service().outcome(lost["mark"]) == {"status": "unknown", "ended": "not_stored"}
+        turned = b.transport_service().refused(a.keys.public_raw)
+        assert turned == [{"session": lost["mark"].split(":")[1], "code": "carry_session_expired", "answered": True}], turned
+        assert b.transport_service().refused(b.keys.public_raw) == [], "of a's, and of nobody else's"
+        assert a.transport_service().refused(b.keys.public_raw) == [], "and a turned nothing away"
+        # What a program does with not_stored: it sends the content again, and the core takes a new session for it.
+        again = a.send("b", "i en ny økt")
+        assert again["status"] == "confirmed" and again["mark"].split(":")[1] != lost["mark"].split(":")[1], again
+        assert [entry["body"]["text"] for entry in b.transport_service().entries()] == ["før omstarten", "i en ny økt"], "what was not stored is not there"
+    finally:
+        a.close()
+        b.close()
+

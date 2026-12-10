@@ -120,6 +120,7 @@ class Carrier:
         self.addresses = dict(addresses or {})
         self.refused = []        # the newest codes, for a test or a log to read
         self.refusals_said = set()  # (partner pk, session, code) of refusals said once
+        self.refusals_answered = set()  # those of them a receipt of kind 3 or 4 went back for (A7.1)
         self.unverified = {}        # code -> how many were turned away before a sender was known, not said yet
         self.unverified_said_at = None
         self.budget, self.budget_at = UNVERIFIED_PER_SECOND, clock()
@@ -181,6 +182,13 @@ class Carrier:
         """How long a send of size bytes of content takes on this medium when nothing is lost: an ask, its challenge and
         the open, the message and its receipt, with slack. Next to nothing on a fast medium."""
         return SLACK * self.frame_seconds * (4 * self._frames(ANSWER_BYTES) + self._frames(size + MESSAGE_BYTES))
+
+    def bare(self, size):
+        """The time an envelope of size bytes takes on this medium at the rate the transport gave, its frames' headers
+        counted and nothing else: no ask, no answer, no wait for a turn, and no frame sent again. Nothing on a fast
+        medium. patience is how long a send waits, with slack; over LoRa a file took a quarter to a half of it (the
+        field round of 10 December 2026), so the least a message takes is told apart from it here."""
+        return self.frame_seconds * (size + carry.FRAME_HEADER * self._frames(size)) / self.frame_limit
 
     def _queue(self, envelope, to, key=None, counted=True):
         """An envelope in frames, waiting for room. counted says whether the try it is has been counted in the state:
@@ -410,7 +418,10 @@ class Carrier:
             return
         if len(self.refusals_said) >= SAID_KEPT:
             self.refusals_said.clear()
+            self.refusals_answered.clear()
         self.refusals_said.add(said)
+        if answered:
+            self.refusals_answered.add(said)
         who = self.name_of(reading.sender)
         if code == "carry_session_expired" and answered:
             self.attention("session_expired", "a message from %s came in a session this aamio can no longer take messages in, and was refused, so it "
@@ -428,6 +439,13 @@ class Carrier:
         self.log("transport %s: %s from %s was refused with %s, and %s (contract 3, A7.1)"
                  % (self.process.name, KIND_NAMES.get(reading.kind, "an envelope"), who, code,
                     "a receipt saying so is queued to go back" if answered else "nothing went back over the medium"))
+
+    def refusals_from(self, partner_pk):
+        """What this process turned away of what a partner sent, once its sender was verified: (session, code, whether a
+        receipt of kind 3 or 4 went back for it), each once, in no order. For a program that waits for the partner's
+        message and would otherwise hear nothing: the user is told in attention, which such a program does not read."""
+        return [(session, code, (pk, session, code) in self.refusals_answered)
+                for pk, session, code in self.refusals_said if pk == partner_pk]
 
     def _end(self, key, why):
         """Why a message is over before its receipt, for the answer a send gives while this process lives (ended_by)."""
