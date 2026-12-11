@@ -40,6 +40,19 @@ not what moved in the source.
   `hash_prefix` is null for it now, in the poke and in its contact object. What counts as a poke, what is kept of it,
   how it is told and the key of its one first answer are held by one file of vectors, `tests/poke_vectors.json`, made
   from this runtime, so that every runtime that reads a home says the same of the same post.
+- A first answer to a poke that never left the machine can be sent. When the disk was full as it was about to go, or
+  a gate asked for more work than a tool call is given time for, the answer stayed in the outbox as stopped, and
+  nothing could send it: the same words gave the entry back, a new answer is never sealed for a poke, and `aamio
+  outbox retry` passed it by as a message that never left, while the answer's own note said that `aamio outbox retry
+  --id` sends it. `aamio outbox retry` and `aamio_outbox_retry` send it now, the bytes that were written down, and
+  from the command line with the work done there. Any other message that never left is still its sender's to send
+  again, and a first answer that was forgotten with `aamio outbox forget` is not sent.
+- Half of a character in the words of `aamio poke answer`, or in the id, is refused as `invalid_answer`, as the Node
+  runtime and aamio-php refuse it. It ended as an encoding error with no code.
+- A poke from a key that signs and that nothing can be sealed to is refused as `contact_not_available` when it is
+  answered, before the reply inbox is opened, for the owner and for a wake round alike. Such a key can be made, and
+  the board takes a post signed with it. The answer ended as the library's own error with no code, and a routine on
+  a host was told that the owner's runtime was unavailable, which reads as try again.
 
 ## 0.7.9 - 2026-12-07
 

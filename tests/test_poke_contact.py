@@ -29,10 +29,11 @@ from aamio.client import scope_address
 from aamio.contact import ContactAuthority, WORKER_ANSWER_MAX, admitted
 from aamio.crypto import board_signing_input, verify
 from aamio.errors import CodedLookupError, CodedRuntimeError, CodedValueError
-from aamio.runtime import MESSAGE_MAX_BYTES, Runtime
+from aamio.runtime import MESSAGE_MAX_BYTES, Runtime, outbox_outcome
 from aamio.wake import WakeService
 from aamio.wake_bridge import Grant, dispatch as bridge_dispatch, routine
 from aamio.wake_receipts import ReceiptStore
+from aamio_door_fake import MixedKey
 from test_conversation_trace import Client, Service, answer_with, read_all
 
 RUNTIMES = []
@@ -1589,6 +1590,207 @@ def test_forget_before_the_post_still_stops_a_first_answer():
     assert (forgotten["forgotten"], forgotten["already_sending"], forgotten["outcome"]) == (True, False, "never_sent")
     assert isinstance(outcome[0], WorkDropped), outcome
     assert pair.service.bodies_at(sent["inbox"]) == [], "nothing left this machine"
+
+
+# ------------------------------------------------------------------- a first answer that never left this machine
+
+def full_at_the_send(receiver):
+    """The disk is full at the second write of the outbox: the entry is written down, and the attempt is not."""
+    real, calls = receiver.save_outbox, []
+
+    def save():
+        calls.append(1)
+        if len(calls) == 2:
+            raise OSError(28, "No space left on device")
+        return real()
+
+    receiver.save_outbox = save
+    return real
+
+
+@pytest.mark.parametrize("asked", ["by its id", "with the others"])
+def test_a_first_answer_that_never_left_goes_with_outbox_retry(asked):
+    # It could never be sent: the same words gave the entry back, a new answer is never sealed for the poke, and
+    # outbox retry passed it by as a message that never left, while its own note said that retry sends it.
+    pair = Pair("open")
+    post_id, sent = pair.invited()
+    receiver = pair.receiver
+    real = full_at_the_send(receiver)
+    with pytest.raises(OSError):
+        receiver.poke_answer(post_id, "Hei.")
+    receiver.save_outbox = real
+    (entry,) = receiver.outbox.values()
+    assert (entry["status"], outbox_outcome(entry)) == ("stopped", "never_sent") and pair.service.bodies_at(sent["inbox"]) == []
+    again = receiver.poke_answer(post_id, "Hei.")
+    assert (again["message_id"], again["reused"], again["outcome"]) == (entry["id"], True, "never_sent")
+    assert again["note"] == "It has not left this machine. aamio outbox retry --id %s sends it; a new answer is never sealed for this poke." % entry["id"]
+    with pytest.raises(CodedValueError) as conflict:
+        receiver.poke_answer(post_id, "Noe annet.")
+    assert conflict.value.error_code == "contact_conflict" and pair.service.bodies_at(sent["inbox"]) == []
+    retried = receiver.outbox_retry(entry["id"] if asked == "by its id" else None)
+    assert [(row["id"], row["status"], row["http"]) for row in retried] == [(entry["id"], "delivered", 201)]
+    assert pair.service.bodies_at(sent["inbox"]) == [entry["envelope"]], "the bytes that were written down, and no new ones"
+    after = receiver.poke_answer(post_id, "Hei.")
+    assert (after["message_id"], after["reused"], after["outcome"]) == (entry["id"], True, "delivered")
+    assert receiver.outbox_retry(entry["id"]) == [], "and once it is delivered, a retry sends nothing"
+    assert [one["body"]["text"] for one in answers_of(pair.sender, post_id)] == ["Hei."]
+
+
+def test_a_first_answer_that_never_left_goes_after_a_restart_too():
+    pair = Pair("scope")
+    post_id, sent = pair.invited()
+    real = full_at_the_send(pair.receiver)
+    with pytest.raises(OSError):
+        pair.receiver.poke_answer(post_id, "Hei.")
+    pair.receiver.save_outbox = real
+    (entry,) = pair.receiver.outbox.values()
+    # The stop is written down when the runtime lets go of the home, and the next start reads it as it is.
+    again = restarted(pair.service, pair.receiver)
+    assert (again.outbox[entry["id"]]["status"], outbox_outcome(again.outbox[entry["id"]])) == ("stopped", "never_sent")
+    assert [(row["id"], row["status"]) for row in again.outbox_retry(entry["id"])] == [(entry["id"], "delivered")]
+    assert pair.service.bodies_at(sent["inbox"]) == [entry["envelope"]]
+    assert again.poke_answer(post_id, "Hei.")["outcome"] == "delivered"
+
+
+def test_a_first_answer_stopped_at_a_gate_goes_where_the_work_has_its_time():
+    # Over MCP a tool call is given a time, and work past it is not started. The answer stays written down, and a
+    # retry where the work may take what it needs, the command line, sends it.
+    pair = Pair("open")
+    post_id, sent = pair.invited()
+    receiver = pair.receiver
+    receiver.client.gate_timed = lambda w: (200, {"require": {"pow": {"bits": 17, "covers": 1}}}, 3600)
+    receiver.work_budget = 0.000001
+    stopped = receiver.poke_answer(post_id, "Hei.")
+    assert (stopped["outcome"], stopped["reused"]) == ("never_sent", False) and "not started" in stopped["stopped"]
+    assert stopped["note"] == "It has not left this machine. aamio outbox retry --id %s sends it; a new answer is never sealed for this poke." % stopped["message_id"]
+    assert pair.service.bodies_at(sent["inbox"]) == []
+    kept = receiver.outbox_retry(stopped["message_id"])
+    assert [(row["status"], row["http"]) for row in kept] == [("stopped", 0)] and "stopped" in kept[0], "under the same budget it stops again, and says so"
+    assert pair.service.bodies_at(sent["inbox"]) == []
+    receiver.work_budget = None
+    retried = receiver.outbox_retry(stopped["message_id"])
+    assert [(row["id"], row["status"], row["http"]) for row in retried] == [(stopped["message_id"], "delivered", 201)]
+    assert len(pair.service.bodies_at(sent["inbox"])) == 1 and receiver.poke_answer(post_id, "Hei.")["outcome"] == "delivered"
+
+
+def test_a_message_that_never_left_and_is_no_first_answer_is_not_sent_by_a_retry():
+    # Whoever sent it sends it again: a retry sends only what was attempted, as before.
+    pair = Pair("open", partners=True)
+    receiver = pair.receiver
+    pair.sender.ensure_inbox()
+    receiver.ensure_inbox()
+    # The receiver knows the sender's inbox, as it would from presence or a reply_to.
+    receiver.peers[pair.sender.channels["inbox"].w] = pair.sender.keys.public
+    real = full_at_the_send(receiver)
+    with pytest.raises(OSError):
+        receiver.send(pair.sender.channels["inbox"].w, "an ordinary message")
+    receiver.save_outbox = real
+    (entry,) = receiver.outbox.values()
+    assert outbox_outcome(entry) == "never_sent" and not entry.get("action_key")
+    assert receiver.outbox_retry(entry["id"]) == [] and receiver.outbox_retry() == []
+
+
+def test_a_first_answer_that_never_left_and_was_forgotten_is_not_sent():
+    pair = Pair("open")
+    post_id, sent = pair.invited()
+    receiver = pair.receiver
+    real = full_at_the_send(receiver)
+    with pytest.raises(OSError):
+        receiver.poke_answer(post_id, "Hei.")
+    receiver.save_outbox = real
+    (entry,) = receiver.outbox.values()
+    forgotten = receiver.outbox_forget(entry["id"])
+    assert (forgotten["forgotten"], forgotten["already_sending"], forgotten["outcome"]) == (True, False, "never_sent")
+    assert receiver.outbox_retry(entry["id"]) == [] and receiver.outbox_retry() == [] and pair.service.bodies_at(sent["inbox"]) == []
+    marked = receiver.poke_answer(post_id, "Hei.")
+    assert (marked["reused"], marked["outcome"]) == (True, "never_sent")
+    assert marked["note"] == "Its entry was forgotten with aamio outbox forget, so it is not sent again; a new answer is never sealed for this poke."
+
+
+# ------------------------------------------------------------------------------- half a character, and a key that
+# signs and cannot be sealed to
+
+def test_half_a_character_in_an_answer_or_an_id_is_refused_with_its_code():
+    # It ended as an encoding error with no code, where the Node runtime and aamio-php answer invalid_answer.
+    pair = Pair("open")
+    post_id, sent = pair.invited()
+    half = chr(0xD800)
+    for given_id, given_text, said in ((post_id, "Hei " + half, "the answer holds half of a UTF-16 surrogate pair"), (post_id, chr(0xDC00), "the answer holds half of a UTF-16 surrogate pair"),
+                                       ("p" + half, "Hei.", "post_id is the id of a poke, as poke list shows it")):
+        with pytest.raises(CodedValueError) as refused:
+            pair.receiver.poke_answer(given_id, given_text)
+        assert refused.value.error_code == "invalid_answer" and said in str(refused.value), (given_id, given_text)
+    assert str(refused.value) == "post_id is the id of a poke, as poke list shows it"
+    assert pair.receiver.outbox == {} and "board" not in pair.receiver.channels and pair.service.bodies_at(sent["inbox"]) == []
+    grant, authority = worker([post_id])
+    with pytest.raises(CodedValueError) as by_round:
+        pair.receiver._poke_answer_authorized(post_id, "Hei " + half, authority=authority)
+    assert by_round.value.error_code == "invalid_answer"
+    assert pair.receiver.poke_answer(post_id, "Hei.")["outcome"] == "delivered", "and the poke is open for an answer in whole characters"
+
+
+def poked_by_a_key_nothing_seals_to(pair):
+    """A poke for the receiver from a key that signs and that nothing can be sealed to, kept by the receiver: its id."""
+    mixed = MixedKey()
+    inbox = pair.sender.ensure_board_inbox(2000)
+    body = json.dumps({"kind": "need", "title": "Contact request", "text": "I would like to get in touch.", "tags": ["poke." + pair.receiver.keys.hash[:8]], "w": inbox.w, "ttl": 1200},
+                      separators=(",", ":"))
+    status, record = pair.service.client().board_post(body, mixed.public, mixed.sign(board_signing_input(mixed.public, body)))
+    assert status == 201, record
+    pair.receive()
+    assert pair.receiver.pokes.record(record["id"])["key"] == mixed.public
+    return record["id"], inbox.w
+
+
+def test_a_poke_from_a_key_nothing_can_be_sealed_to_is_refused_before_anything_is_opened():
+    # The board takes a post signed with such a key, and the answer ended as a library's error with no code.
+    pair = Pair("open")
+    post_id, inbox = poked_by_a_key_nothing_seals_to(pair)
+    with pytest.raises(CodedValueError) as refused:
+        pair.receiver.poke_answer(post_id, "Hei.")
+    assert refused.value.error_code == "contact_not_available"
+    assert "poke %s carries a key that nothing can be sealed to" % post_id in str(refused.value) and str(refused.value).endswith("so it cannot be answered, and nothing was sent")
+    assert pair.receiver.outbox == {} and "board" not in pair.receiver.channels and pair.service.bodies_at(inbox) == []
+    assert pair.receiver.effects == {}, "and nothing is kept that would stand in the way of another poke"
+    # The pokes beside it are answered as before.
+    other, sent = pair.invited()
+    assert pair.receiver.poke_answer(other, "Hei.")["outcome"] == "delivered"
+    assert sorted(one["id"] for one in pair.receiver.poke_list()["pokes"]) == sorted([post_id, other])
+
+
+def test_a_wake_round_is_told_that_such_a_poke_cannot_be_answered_and_goes_on():
+    pair = Pair("open")
+    post_id, inbox = poked_by_a_key_nothing_seals_to(pair)
+    grant, authority = worker([post_id])
+    with pytest.raises(CodedValueError) as refused:
+        pair.receiver._poke_answer_authorized(post_id, "Hei.", authority=authority)
+    assert refused.value.error_code == "contact_not_available" and pair.receiver.outbox == {} and pair.service.bodies_at(inbox) == []
+
+    # A whole round with a model that answers every poke it is handed: the round ends, and the next poke gets its turn.
+    class Answering:
+        def __init__(self):
+            self.said = {}
+
+        def perform(self, request):
+            for poke in request.context["pokes"]:
+                try:
+                    self.said[poke["id"]] = self.reply(poke["id"], "Hei.")["outcome"]
+                except Exception as error:
+                    self.said[poke["id"]] = getattr(error, "error_code", error.__class__.__name__)
+            return {"output": "done"}
+
+    adapter = Answering()
+    service = WakeService(pair.receiver, {"target": "ollama", "mode": "contact", "places": ["open"]}, adapter)
+    adapter.reply = lambda pid, text: pair.receiver._poke_answer_authorized(pid, text, authority=ContactAuthority.worker("round", lambda post_id, record=None: None))
+    pair.receiver.__dict__["_wake_service"] = service
+    other, sent = pair.invited()
+    steps = 0
+    while service.step() and steps < 6:
+        steps += 1
+    # Whichever of the two the queue hands over first.
+    assert adapter.said == {post_id: "contact_not_available", other: "delivered"}
+    assert sorted(row["state"] for row in service.queue.rows()) == ["completed", "completed"]
+    assert len(pair.service.bodies_at(sent["inbox"])) == 1
 
 
 @pytest.mark.skipif(os.name != "posix", reason="a file's mode is POSIX's; on Windows the home is kept private by its own rules")

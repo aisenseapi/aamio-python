@@ -468,6 +468,18 @@ def outbox_retryable(entry):
             and entry.get("last_status") in SEND_TRY_LATER)
 
 
+def first_answer_unsent(entry):
+    """Whether this is the one first answer to a poke, written down and never sent: no byte of it has left this machine.
+
+    A message that never left is not sent by a retry, since whoever made it makes it again. The first answer to a poke
+    cannot be made again: the same words give this entry back, and a new one is never sealed for the poke. So when the
+    disk was full as it was about to go, or a gate stopped it, it could never be sent at all, while its own note said
+    that aamio outbox retry sends it (found on 11 December 2026, while the Node runtime's answer was built). It is the
+    one message a retry sends for the first time.
+    """
+    return entry is not None and bool(entry.get("action_key")) and outbox_outcome(entry) == "never_sent"
+
+
 def outbox_open(entry):
     """Whether this message still has something to decide.
 
@@ -4359,14 +4371,15 @@ class Runtime:
 
             # Worth sending again, which is not the same as unsettled: a rate window
             # is settled and is exactly what a second attempt is for. One the service
-            # will refuse again, or has already stored, is not.
-            if not outbox_retryable(entry):
+            # will refuse again, or has already stored, is not. And the first answer
+            # to a poke that never left, which nothing else can send.
+            if not (outbox_retryable(entry) or first_answer_unsent(entry)):
                 continue
 
             # The first answer to a poke goes again under the lock its answer is made under, so a retry and a second
             # call to answer never send the same entry at once, and one forgotten meanwhile is not sent.
             with (self._contact_lock(entry["action_key"]) if entry.get("action_key") else contextlib.nullcontext()):
-                if entry.get("action_key") and (self.outbox.get(entry["id"]) is not entry or not outbox_retryable(entry)):
+                if entry.get("action_key") and (self.outbox.get(entry["id"]) is not entry or not (outbox_retryable(entry) or first_answer_unsent(entry))):
                     continue
                 try:
                     status, _ = self._deliver(entry, budget=self._call_budget())
@@ -5731,10 +5744,14 @@ class Runtime:
         """
         if not isinstance(authority, ContactAuthority):
             raise TypeError("an answer to a poke is made with the owner's own authority or a wake round's, never without one")
-        if not isinstance(post_id, str) or not post_id or len(post_id) > 256:
+        if not isinstance(post_id, str) or not post_id or len(post_id) > 256 or _half_pair(post_id):
             raise CodedValueError("invalid_answer", "post_id is the id of a poke, as poke list shows it")
         if not isinstance(text, str) or not text.strip():
             raise CodedValueError("invalid_answer", "the answer to a poke is text; the conversation goes on with ordinary messages to the reply address it gives")
+        if _half_pair(text):
+            # Half of a character has no bytes of its own: the digest of the words would have nothing to be taken
+            # over. It ended here as an encoding error with no code, where the Node runtime and aamio-php refuse it.
+            raise CodedValueError("invalid_answer", "%s, so nothing was sent" % unfit_text("the answer", "half a pair"))
         if authority.text_max is not None and len(text) > authority.text_max:
             raise CodedValueError("invalid_answer", "a wake round's first answer is at most %d characters, by its owner's policy, so nothing was sent; the conversation goes on with ordinary messages" % authority.text_max)
         authority.admit(post_id)
@@ -5767,6 +5784,13 @@ class Runtime:
                 except Exception:
                     back = ""
                 raise CodedValueError("contact_not_available", "poke %s has no reply address here, so it cannot be answered as a contact, and nothing was sent: a version from before 0.7.9 kept it and it was not on the board when this home read it again, or the runtime that sent it named none%s" % (post_id, back))
+            try:
+                # Before the reply inbox is opened. The key on a post is a stranger's, and one can be made that signs,
+                # so the board takes the post, and that nothing can be sealed to. The answer ended as a library's
+                # error with no code, for the owner and for a wake round alike, with the inbox opened for nothing.
+                self.keys.seal(record["key"], b"")
+            except Exception as error:
+                raise CodedValueError("contact_not_available", "poke %s carries a key that nothing can be sealed to (%s), so it cannot be answered, and nothing was sent" % (post_id, error)) from None
             remaining = max(0, int(record["expire_at"]) - int(time.time()))
             channel = self.ensure_board_inbox(remaining + ANSWER_MARGIN)
             body = {"post": post_id, "reply_to": channel.w, "from": self.keys.hash[:8]}
