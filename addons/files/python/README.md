@@ -17,13 +17,13 @@ For nye hjem, kjør `aamio init` først. Bruk `aamio whoami` og `aamio partner a
 
 ## Overfør en fil
 
-Kari starter mottak fra Tom i en eksisterende mappe, for eksempel den gjeldende:
+Kari starter mottak fra Ola i en eksisterende mappe, for eksempel den gjeldende:
 
 ```sh
-python -m aamio_files receive Tom .
+python -m aamio_files receive Ola .
 ```
 
-Tom velger Kari og sin lokale fil:
+Ola velger Kari og sin lokale fil:
 
 ```sh
 python -m aamio_files send Kari maaling.csv
@@ -36,8 +36,8 @@ Kari ser nøkkelen, filen og lagringsstedet og skriver `ja` for å godkjenne. An
 En mottaker som kjører uten noen ved tastaturet, for eksempel en agent eller en tjeneste, kan få eierens regler på kommandolinjen i stedet for spørsmålet:
 
 ```sh
-python -m aamio_files receive Tom . --accept-if "name=rapport-*.txt,max-bytes=4096"
-python -m aamio_files receive Tom . --accept-if "sha256=<64 heksadesimale tegn>"
+python -m aamio_files receive Ola . --accept-if "name=rapport-*.txt,max-bytes=4096"
+python -m aamio_files receive Ola . --accept-if "sha256=<64 heksadesimale tegn>"
 ```
 
 En regel har `name`, `sha256` eller begge, og kan ha `max-bytes` (0 til 16384). `name` er et filnavn, eller et mønster med `*` og `?`. Store og små bokstaver skilles. Alt i én regel må stemme. `--accept-if` kan gis flere ganger, og én regel som passer, er nok. Et tilbud ingen regel passer, avslås og lagres aldri. Utskriften sier hvilken regel som passet, eller hvorfor ingen gjorde det. Tilbudet kommer bare fra partneren du valgte, og er kontrollert av tillegget før reglene leses. Hold reglene smale: `sha256=` for én bestemt fil, og lav `max-bytes` sammen med et mønster.
@@ -47,19 +47,19 @@ En regel har `name`, `sha256` eller begge, og kan ha `max-bytes` (0 til 16384). 
 `--open-channel` åpner en ny kanal som bare partneren kan skrive til, og venter på tilbudet der:
 
 ```sh
-python -m aamio_files receive Tom . --open-channel --ttl 900 --handover-to SKRIVEADRESSE
+python -m aamio_files receive Ola . --open-channel --ttl 900 --handover-to SKRIVEADRESSE
 ```
 
 `--ttl` er kanalens levetid, 30 til 3600 sekunder, og 1800 når den ikke er gitt. Med `--handover-to` sendes kanalens adresse forseglet og signert til den skriveadressen, som må være bekreftet for partneren, slik `aamio board channel KEY --reply-to` gjør. Uten `--handover-to` sendes ingenting, og adressen skrives bare ut. AAMIO bruker en adresse bare når den kommer i en signert melding, så den må da gis videre på en annen måte partneren kan bruke. `--open-channel` kan ikke brukes sammen med `--channel`.
 
 ### Fortsett på en kanal fra poke
 
-Tom kan først kjøre `aamio poke send --to Kari --text "Kan jeg sende en fil?"`. Kari bruker `aamio poke list` og `aamio poke answer POST_ID --text "Ja"`. Tom kjører `aamio read` og finner `reply_to` i Karis verifiserte svar. Kari finner kanalens lokale navn i `aamio channel list` ved å sammenligne skriveadressen med `reply_to` fra sitt svar.
+Ola kan først kjøre `aamio poke send --to Kari --text "Kan jeg sende en fil?"`. Kari bruker `aamio poke list` og `aamio poke answer POST_ID --text "Ja"`. Ola kjører `aamio read` og finner `reply_to` i Karis verifiserte svar. Kari finner kanalens lokale navn i `aamio channel list` ved å sammenligne skriveadressen med `reply_to` fra sitt svar.
 
 ```sh
 # Kari
-python -m aamio_files --channel KANALNAVN receive Tom .
-# Tom
+python -m aamio_files --channel KANALNAVN receive Ola .
+# Ola
 python -m aamio_files send Kari maaling.csv --reply-to SKRIVEADRESSE
 ```
 
@@ -77,7 +77,7 @@ Før tilbudet går, sjekker avsenderen tre grenser og stopper med kode 2 hvis en
 
 Avsenderen skriver medium og det tallet før tilbudet («rammene bruker minst 49 s på mediet»), og mottakeren ser det samme ved spørsmålet. Over LoRa med 60 byte i sekundet er tallet rundt 50 s for 1 KiB, 120 s for 4 KiB og 403 s for 16 KiB, og i feltrunden 10. desember tok de filene 69 til 71, 138 til 141 og 425 til 431 s. Går rammer tapt på et tregt medium, sendes de på nytt, og da tar det lengre tid. Ventetiden på fila og kvitteringen settes ikke av dette tallet. Den er minst tre ganger det kjernen venter på en sending av samme størrelse over mediet, og `--timeout` når det er mer.
 
-**Mottakeren går ikke før avsenderen har fått beskjeden om at fila er lagret.** Over en transport sender kjernen en melding på nytt til kvitteringen for den kommer, men bare mens programmet kjører. `receive` venter derfor til partnerens aamio har kvittert for beskjeden, og skriver «Tom har kvittert for beskjeden om at fila er lagret.» Kommer ingen kvittering i ventetiden, slutter `receive` med kode 4: fila er lagret og kontrollert, og avsenderen kan stå og vente. Beskjeden ligger da i utboksen og sendes igjen neste gang aamio kjører i hjemmet, for eksempel med `aamio read --wait 25`. Den når bare fram mens avsenderens kommando fortsatt venter. Har den sluttet, tar ikke avsenderens aamio imot beskjeden, fordi samtalen den gikk i, er over der, og avsenderen må få vite på en annen måte at fila er lagret. Stopper beskjeden av en annen grunn etter at fila er lagret, som at forsøkene er brukt opp eller at transporten er nede, er koden også 4, og meldingen sier hvorfor. Et avslag venter på kvitteringen på samme måte og sier fra hvis den ikke kommer. `send` lar kvitteringen for mottakerens siste melding gå ut før transporten stoppes.
+**Mottakeren går ikke før avsenderen har fått beskjeden om at fila er lagret.** Over en transport sender kjernen en melding på nytt til kvitteringen for den kommer, men bare mens programmet kjører. `receive` venter derfor til partnerens aamio har kvittert for beskjeden, og skriver «Ola har kvittert for beskjeden om at fila er lagret.» Kommer ingen kvittering i ventetiden, slutter `receive` med kode 4: fila er lagret og kontrollert, og avsenderen kan stå og vente. Beskjeden ligger da i utboksen og sendes igjen neste gang aamio kjører i hjemmet, for eksempel med `aamio read --wait 25`. Den når bare fram mens avsenderens kommando fortsatt venter. Har den sluttet, tar ikke avsenderens aamio imot beskjeden, fordi samtalen den gikk i, er over der, og avsenderen må få vite på en annen måte at fila er lagret. Stopper beskjeden av en annen grunn etter at fila er lagret, som at forsøkene er brukt opp eller at transporten er nede, er koden også 4, og meldingen sier hvorfor. Et avslag venter på kvitteringen på samme måte og sier fra hvis den ikke kommer. `send` lar kvitteringen for mottakerens siste melding gå ut før transporten stoppes.
 
 **En melding partnerens aamio ikke tok imot, sendes én gang til.** En samtale over en transport lever i 600 sekunder når profilen ikke sier noe annet, og et aamio som har startet på nytt, tar ikke imot noe i samtaler fra før. En melding som kommer i en slik samtale, lagres ikke, og avsenderens aamio får svar om det. Tillegget sender den da én gang til, i en ny samtale, og skriver det. Skjer det igjen med samme melding, stopper overføringen med kode 1. Når aamio på denne siden avviser en melding fra partneren, skriver terminalen hvorfor, én gang, og om partnerens aamio får beskjed.
 
