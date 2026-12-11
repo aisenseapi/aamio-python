@@ -942,7 +942,9 @@ class FieldTest(CommandBase):
                 with patch("aamio_files.transfer.subprocess.run", return_value=answer(reason)), self.assertRaises(TransferError) as failed:
                     Addon(self.root).call(command, self.source)
                 self.assertNotIsInstance(failed.exception, Refused)
-        with patch("aamio_files.transfer.subprocess.run", return_value=answer("file_limit")),                 patch("aamio_files.transfer.run", side_effect=lambda: Addon(self.root).call("offer", self.source)),                 redirect_stderr(io.StringIO()) as said:
+        with patch("aamio_files.transfer.subprocess.run", return_value=answer("file_limit")), \
+                patch("aamio_files.transfer.run", side_effect=lambda: Addon(self.root).call("offer", self.source)), \
+                redirect_stderr(io.StringIO()) as said:
             self.assertEqual(main(), 2)
         self.assertIn("Velg en vanlig fil på høyst 16384 byte.", said.getvalue())
 
