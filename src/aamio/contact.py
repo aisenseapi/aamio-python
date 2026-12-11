@@ -151,8 +151,10 @@ def contact_view(record, *, own_prefix, partner, full):
     came, and whether it can be answered. full adds them."""
     prefix = None
     try:
-        from .crypto import key_hash
-        prefix = key_hash(record["key"])[:8]
+        from .crypto import is_key, key_hash
+        # A key that is no key has no prefix, in all three runtimes: what a lenient decoder made of other text was
+        # hashed here, and no two libraries make the same bytes of it.
+        prefix = key_hash(record["key"])[:8] if is_key(record["key"]) else None
     except Exception:
         prefix = None
     origins = [one for one in record.get("origins") or [] if isinstance(one, dict)]

@@ -35,6 +35,11 @@ not what moved in the source.
   the frames take, from the rate and the largest frame the transport gives for what comes in: 378 seconds for eight
   frames over that LoRa. A medium that gives no rate holds them 120 seconds as before. Nothing changes on the air, so
   it works with any sender, and aamio-php and the Node runtime hold them the same way.
+- A poke from text that is no key has no hash prefix. `poke list`, `poke show` and `aamio_pokes` gave one all the
+  same, made of whatever bytes a lenient decoder got out of the text, and no two libraries make the same bytes of it.
+  `hash_prefix` is null for it now, in the poke and in its contact object. What counts as a poke, what is kept of it,
+  how it is told and the key of its one first answer are held by one file of vectors, `tests/poke_vectors.json`, made
+  from this runtime, so that every runtime that reads a home says the same of the same post.
 
 ## 0.7.9 - 2026-12-07
 

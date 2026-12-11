@@ -25,7 +25,7 @@ import threading
 import time
 
 from .contact import contact_view, listed_at as contact_listed_at, origins_of as contact_origins, reply_address
-from .crypto import key_hash
+from .crypto import is_key, key_hash
 from .errors import CodedLookupError, CodedValueError
 
 FILE = "pokes.json"
@@ -305,10 +305,9 @@ class Pokes:
     def view(self, record, full=False):
         """A poke as the agent is told of it. From a stranger, only where it came from, unless full."""
         partner = self.rt.partner_by_key(record["key"])
-        try:
-            prefix = key_hash(record["key"])[:8]
-        except Exception:
-            prefix = None
+        # A key that is no key has no prefix, in all three runtimes: what a lenient decoder made of other text was
+        # hashed here, and no two libraries make the same bytes of it.
+        prefix = key_hash(record["key"])[:8] if is_key(record["key"]) else None
         shown = {"id": record["id"], "from": "partner" if partner else "stranger", "hash_prefix": prefix, "places": record.get("places") or [], "expire_at": record["expire_at"]}
         if partner:
             shown["partner"] = partner["name"]
