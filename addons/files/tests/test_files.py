@@ -1263,13 +1263,16 @@ class Log(TransferBase):
         self.assertIsNone(TransferLog(None, "send", "Kari", "K" * 43).event("start"))
 
     def refusing(self, which):
-        """os.open as the log calls it, refusing the calls numbered in which, counted from 1."""
+        """os.open, refusing the log's own calls numbered in which, counted from 1. Only a call that appends is the
+        log's: on Linux the clean-up of a temporary folder opens folders through os.open too, and counted with the
+        log's lines it took the refusal meant for one of them (the Linux round of the release check, 11 December 2026)."""
         calls, real = [], os.open
 
         def opened(*args, **kwargs):
-            calls.append(args)
-            if len(calls) in which:
-                raise PermissionError(13, "Permission denied", str(args[0]))
+            if len(args) > 1 and args[1] & os.O_APPEND:
+                calls.append(args)
+                if len(calls) in which:
+                    raise PermissionError(13, "Permission denied", str(args[0]))
             return real(*args, **kwargs)
         return patch("aamio_files.translog.os.open", side_effect=opened)
 
