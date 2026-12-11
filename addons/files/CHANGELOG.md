@@ -45,6 +45,13 @@ aamio 0.7.10 as 0.4.0 does.
   with no word that the file was saved. A decline waits for its receipt the
   same way. `send` lets the receipt for the receiver's last word go out before
   it stops the transport.
+- **The reply address in the partner's signed offer is kept for the next send.**
+  Grok received a file with `receive --open-channel` and then sent one back
+  with `send --reply-to` to the address the offer named; it was refused here,
+  since only `aamio read` bound that address to the partner, and receive never
+  ran one. Now a verified frame from the partner binds the address it names to
+  the partner's key and writes it down, as a read does. An address another key
+  holds is not rebound.
 - **A frame the partner's aamio did not take is sent once more, and said.** A
   session over a transport lives 600 seconds unless the profile says otherwise,
   and an aamio that has started again takes nothing in a session from before.

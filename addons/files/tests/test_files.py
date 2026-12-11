@@ -118,7 +118,13 @@ class FileTests(unittest.TestCase):
                 return None
             def home_file(self_, filename):
                 return self.root / filename
-        link = Link(FakeRuntime(), "PC", SimpleNamespace(label="inbox", w="a"*20, after=0, instance="test"), 10)
+            def _bind_settled(self_, address, key):
+                self_.peers[address] = key
+            def save_state(self_):
+                self_.saved = True
+        runtime = FakeRuntime()
+        runtime.peers = {}
+        link = Link(runtime, "PC", SimpleNamespace(label="inbox", w="a"*20, after=0, instance="test"), 10)
         ok = files.control("accept", self.offer)
         good = dict(verified=True, encrypted=True, signed=True, replay=False,
                     from_key="peer", body={"reply_to":"b"*20, "data":{"files":ok}})
@@ -129,6 +135,48 @@ class FileTests(unittest.TestCase):
         self.assertIs(link.wait(("accept",), 10, self.offer), ok)
         self.assertFalse(link.pending)
         self.assertEqual(link.address, "b"*20)
+        self.assertEqual(runtime.peers, {"b"*20: "peer"})
+        self.assertIs(runtime.saved, True)
+
+    def test_a_reply_address_in_the_partner_s_signed_offer_is_kept_for_the_next_send(self):
+        """Finding 19 of the field round of 10 December 2026: Grok received a file with receive --open-channel and then
+        sent one back with send --reply-to, to the address the signed offer named. It was refused here, since that
+        address was bound to the partner only by aamio read, which receive never ran. A verified frame from the partner
+        binds the address it names to the partner's key and the binding is written down, as a read does; an address
+        another key holds is not rebound, and an unverified frame binds nothing."""
+        from aamio.runtime import Runtime
+
+        home = self.root / "home"
+        kari = Runtime(home=str(self.root / "kari"), host="http://127.0.0.1:9", archive=False)
+        self.addCleanup(kari.close)
+        rt = Runtime(home=str(home), host="http://127.0.0.1:9", archive=False)
+        try:
+            rt.partner_add("Kari", kari.keys.public)
+            channel = SimpleNamespace(label="files-1", w="a" * 20, after=0, instance="test")
+            offer = dict(seq=2, verified=True, encrypted=True, signed=True, replay=False, from_key=kari.keys.public,
+                         body={"reply_to": "b" * 20, "data": {"files": self.offer}})
+            link = Link(rt, "Kari", channel, 10)
+            # Unverified first: it is passed over, and binds nothing.
+            link.pending.append(dict(offer, seq=1, verified=False, body=dict(offer["body"], reply_to="c" * 20)))
+            link.pending.append(offer)
+            self.assertEqual(link.wait(("offer",), 10), self.offer)
+            self.assertNotIn("c" * 20, rt.peers)
+        finally:
+            rt.close()
+        # A new process on the same home, as send is: the address is known to be the partner's.
+        rt = Runtime(home=str(home), host="http://127.0.0.1:9", archive=False)
+        try:
+            self.assertEqual(rt.peers.get("b" * 20), kari.keys.public)
+            self.assertEqual(Link(rt, "Kari", channel, 10, "b" * 20).address, "b" * 20)
+            # An address bound to another key keeps its binding, and that frame is passed over as before.
+            rt.peers["d" * 20] = "someone-else"
+            link = Link(rt, "Kari", channel, 10)
+            link.pending.append(dict(offer, seq=3, body=dict(offer["body"], reply_to="d" * 20)))
+            link.pending.append(dict(offer, seq=4))
+            self.assertEqual(link.wait(("offer",), 10), self.offer)
+            self.assertEqual((rt.peers["d" * 20], link.address), ("someone-else", "b" * 20))
+        finally:
+            rt.close()
 
     def test_unconfirmed_storage(self):
         link = Mock(partner="Kari")

@@ -282,6 +282,12 @@ class Link:
                     or self.runtime.peers.get(reply, self.key) != self.key):
                 continue
             self.address = reply
+            if self.runtime.peers.get(reply) is None:
+                # The address a verified frame of the partner's names is the partner's from now on, written down as a
+                # read binds it, so a send --reply-to to it after this receive is taken (finding 19 of the field round
+                # of 10 December 2026). An address another key holds is passed over above and never rebound.
+                self.runtime._bind_settled(reply, self.key)
+                self.runtime.save_state()
             if frame["kind"] == "offer":
                 self.runtime.save_json(self.checkpoint, {"w": reader.channel.w, "instance": reader.instance, "seq": entry["seq"]})
             return frame
