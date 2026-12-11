@@ -47,6 +47,10 @@ REFUSED = {
     "bad_encoding": "Datapakken er ikke gyldig base64. Be om den på nytt.",
     "name_in_use": "Sjekk fila i mottaksmappa, eller velg en annen mappe. Ingen fil ble overskrevet.",
 }
+# The refusals of an offer that are about the file chosen: larger than the add-on takes or no regular file, or a name
+# it does not carry. The send stops before anything is sent, as it does at the medium's limits, and with their code: a
+# file one byte over ended with 1, the code an unclear delivery has (the field round of 10 December 2026).
+NOT_OFFERED = ("file_limit", "invalid_name")
 
 
 class TransferError(Exception):
@@ -58,7 +62,8 @@ class ChannelGone(TransferError):
 
 
 class Refused(TransferError):
-    """Stopped before anything was sent, as the medium or the owner's limit says. Exit code 2."""
+    """Stopped before anything was sent, as the medium, the owner's limit or the add-on's own limits on a file say.
+    Exit code 2."""
 
 
 class Unconfirmed(TransferError):
@@ -135,7 +140,9 @@ class Addon:
         if child.returncode:
             # The add-on answers agents in English, over MCP too; on the terminal its refusals are said in Norwegian.
             said = REFUSED.get(response.get("reason"))
-            raise TransferError(said or response.get("fix") or response.get("error") or "Tillegget avslo kallet.")
+            # Only for the offer: the same answer to a later call comes after the partner has heard of the file.
+            kind = Refused if command == "offer" and response.get("reason") in NOT_OFFERED else TransferError
+            raise kind(said or response.get("fix") or response.get("error") or "Tillegget avslo kallet.")
         return response
 
 

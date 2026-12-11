@@ -353,7 +353,16 @@ class Radio(unittest.TestCase):
             self.assertEqual(slow.returncode, 2, out + err)
             self.assertIn("--max-seconds", err)
             self.assertRegex(err, r"Rammene bruker minst 2[0-9][0-9] s over sim-radio")
-            self.assertEqual(cli(pc, "read")["messages"], [], "nothing came of the two that stopped")
+            # A file over the add-on's own limit, by one byte: stopped before the offer as the two above, and with their
+            # code. It ended with 1, as an unclear delivery does (the field round of 10 December 2026).
+            over = root / "over.bin"
+            over.write_bytes(b"x" * 16385)
+            large = transfer(card, "send", "pc", str(over))
+            out, err = large.communicate(timeout=120)
+            self.assertEqual(large.returncode, 2, out + err)
+            self.assertIn("Velg en vanlig fil på høyst 16384 byte.", err)
+            self.assertNotIn("Tilbud sendt", out)
+            self.assertEqual(cli(pc, "read")["messages"], [], "nothing came of the three that stopped")
 
     def test_the_receiver_ends_with_code_4_when_the_sender_is_gone_after_the_file_was_stored(self):
         """The field round of 10 December 2026, finding 3, from the other side: the receiver has stored the file and

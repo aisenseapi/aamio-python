@@ -924,6 +924,28 @@ class FieldTest(CommandBase):
                     Addon(self.root).call("offer", self.source)
                 self.assertIn(said, str(refused.exception))
 
+    def test_a_file_the_add_on_will_not_offer_stops_the_send_with_code_2(self):
+        """A file over the add-on's own limit ended a send with 1, the code an unclear delivery has, while one too large
+        for the medium ended it with 2: nothing was sent either time, and a script could not tell the two apart (the
+        field round of 10 December 2026). What the add-on refuses of the file chosen, before any offer, is a refusal
+        before sending. The same answer to pack comes after the offer was accepted, and is none."""
+        from aamio_files.transfer import Addon
+        answer = lambda reason: subprocess_result(2, json.dumps({"reason": reason, "fix": "A fix."}))
+        for reason, said in (("file_limit", "Velg en vanlig fil på høyst 16384 byte"), ("invalid_name", "Bruk et kort filnavn")):
+            with self.subTest(reason=reason):
+                with patch("aamio_files.transfer.subprocess.run", return_value=answer(reason)), self.assertRaises(Refused) as stopped:
+                    Addon(self.root).call("offer", self.source)
+                self.assertIn(said, str(stopped.exception))
+        for command, reason in (("pack", "file_limit"), ("pack", "invalid_name"), ("offer", "content_changed"),
+                                ("offer", "something_new"), ("store", "name_in_use")):
+            with self.subTest(command=command, reason=reason):
+                with patch("aamio_files.transfer.subprocess.run", return_value=answer(reason)), self.assertRaises(TransferError) as failed:
+                    Addon(self.root).call(command, self.source)
+                self.assertNotIsInstance(failed.exception, Refused)
+        with patch("aamio_files.transfer.subprocess.run", return_value=answer("file_limit")),                 patch("aamio_files.transfer.run", side_effect=lambda: Addon(self.root).call("offer", self.source)),                 redirect_stderr(io.StringIO()) as said:
+            self.assertEqual(main(), 2)
+        self.assertIn("Velg en vanlig fil på høyst 16384 byte.", said.getvalue())
+
     def test_an_offer_that_came_before_the_receiver_started_is_passed_over_and_said(self):
         old = dict(self.offer, id="1" * 32)
         channel = a_channel("a" * 20)

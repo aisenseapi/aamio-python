@@ -59,6 +59,11 @@ offered for download yet, and it needs aamio 0.7.10 as 0.4.0 does.
   the short field round of 11 December the address was bound and never shown,
   and was read out of the home's archive of sent messages. Over a transport
   there is no reply address, and no such line.
+- **A file the add-on will not offer ends the send with exit code 2,** as one
+  the medium cannot carry does: a file over 16384 bytes, one that is no regular
+  file, or a name the add-on does not carry. It ended with 1, the code an
+  unclear delivery has, though nothing was sent either time, so a script could
+  not tell the two apart (the field round of 10 December 2026).
 - **What is said with code 4 no longer promises more than happens.** When the
   receipt for the word that the file is saved does not come, the word lies in
   the outbox and goes again the next time aamio runs in the home. The message
