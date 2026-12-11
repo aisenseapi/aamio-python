@@ -4,6 +4,8 @@ import hashlib
 import os
 from pathlib import Path
 import queue
+import re
+import signal
 import socket
 import subprocess
 import sys
@@ -139,6 +141,94 @@ class Pilot(unittest.TestCase):
                                         for m in received))
                     self.assertFalse(any(m["body"].get("data", {}).get("files") for m in cli(third, "read")["messages"]))
 
+    def test_a_file_goes_back_to_the_reply_address_a_signed_offer_named_with_no_read_between(self):
+        """Finding 19 of the field round of 10 December 2026, as the field ran it: grok receives on a channel it opened,
+        the offer names a reply address grok has never seen, and grok sends a file back to that address with
+        send --reply-to and no aamio read between. The send was refused, "Svaradressen er ikke bekreftet", since only a
+        read bound the address. Run with the wheels from before the fix on 11 December it was refused here too."""
+        encoding = {"encoding": "utf-8", "errors": "replace"}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", NO_PROXY="127.0.0.1,localhost")
+            server = subprocess.Popen(["node", "--input-type=module", "-e", NODE_FIXTURE, env["AAMIO_JS_CHECKOUT"]],
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, **encoding)
+            self.addCleanup(self.stop, server)
+            addresses = server.stdout.readline()
+            if not addresses:
+                self.fail(server.stderr.read())
+            env.update(json.loads(addresses))
+            grok, adv = root / "grok-home", root / "adv-home"
+
+            def cli(home, *words):
+                r = subprocess.run([sys.executable, "-m", "aamio", "--home", str(home), *words],
+                                   env=env, capture_output=True, timeout=40, **encoding)
+                self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+                return json.loads(r.stdout)
+
+            def files(home, *words):
+                return subprocess.Popen([sys.executable, "-u", "-m", "aamio_files", "--home", str(home), "--timeout", "40", *words],
+                                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, **encoding)
+
+            g, a = cli(grok, "init"), cli(adv, "init")
+            cli(grok, "partner", "add", "adv", a["key"])
+            cli(adv, "partner", "add", "grok", g["key"])
+            cli(grok, "addon", "enable", "files")
+            cli(adv, "addon", "enable", "files")
+            cli(adv, "read")
+            # adv answers from a channel of its own, so the reply address in its offer is one grok has never been told.
+            cli(adv, "channel", "open", "retur", "--ttl", "1800", "--allow", "grok")
+            channels = {c["label"]: c["w"] for c in cli(adv, "channel", "list")["channels"]}
+            inbox, retur = channels["inbox"], channels["retur"]
+            to_grok, to_adv = root / "fra-adv.txt", root / "fra-grok.txt"
+            to_grok.write_bytes(b"fra adv til grok\n")
+            to_adv.write_bytes(b"fra grok til adv\n")
+            at_grok, at_adv = root / "hos-grok", root / "hos-adv"
+            at_grok.mkdir()
+            at_adv.mkdir()
+
+            receive = files(grok, "receive", "adv", str(at_grok), "--open-channel", "--handover-to", inbox,
+                            "--accept-if", "name=fra-adv.txt,max-bytes=16384")
+            try:
+                opened = ""
+                for _ in range(6):
+                    said = receive.stdout.readline()
+                    opened += said
+                    if "Venter" in said or not said:
+                        break
+                found = re.search(r"adresse ([a-z2-7]{20})", opened)
+                self.assertIsNotNone(found, opened)
+                cli(adv, "read")   # the signed handover: the channel grok opened is grok's from here on
+                sent = files(adv, "--channel", "retur", "send", "grok", str(to_grok), "--reply-to", found.group(1))
+                try:
+                    sent_out, sent_err = sent.communicate(timeout=120)
+                    out, err = receive.communicate(timeout=120)
+                finally:
+                    self.stop(sent)
+            finally:
+                self.stop(receive)
+            self.assertEqual((sent.returncode, receive.returncode), (0, 0), sent_out + sent_err + out + err)
+            self.assertEqual((at_grok / "fra-adv.txt").read_bytes(), to_grok.read_bytes())
+            # Written down by receive itself, where a new process finds it.
+            self.assertEqual(json.loads((grok / "state.json").read_text(encoding="utf-8"))["peers"].get(retur), a["key"])
+
+            back = files(adv, "--channel", "retur", "receive", "grok", str(at_adv), "--accept-if", "name=fra-grok.txt,max-bytes=16384")
+            try:
+                ready = back.stdout.readline()
+                self.assertIn("Venter", ready, ready)
+                again = files(grok, "send", "adv", str(to_adv), "--reply-to", retur)
+                try:
+                    again_out, again_err = again.communicate(timeout=120)
+                    back_out, back_err = back.communicate(timeout=120)
+                finally:
+                    self.stop(again)
+            finally:
+                self.stop(back)
+            self.assertEqual(again.returncode, 0, again_out + again_err)
+            self.assertNotIn("Svaradressen er ikke bekreftet", again_err)
+            self.assertIn("Mottatt av adv", again_out)
+            self.assertEqual(back.returncode, 0, back_out + back_err)
+            self.assertEqual((at_adv / "fra-grok.txt").read_bytes(), to_adv.read_bytes())
+
     @staticmethod
     def stop(process):
         if process.poll() is None:
@@ -158,6 +248,18 @@ def udp_ports(count):
     finally:
         for udp in held:
             udp.close()
+
+
+def end_with_all_it_started(process):
+    """Ends a process at once, and what it started. On Windows the interpreter of a virtual environment is a child of
+    its launcher, and Popen.kill ends the launcher alone; elsewhere the process was started in a session of its own."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True)
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
 
 
 def sim_radio():
@@ -247,6 +349,71 @@ class Radio(unittest.TestCase):
             self.assertIn("--max-seconds", err)
             self.assertRegex(err, r"Rammene bruker minst 2[0-9][0-9] s over sim-radio")
             self.assertEqual(cli(pc, "read")["messages"], [], "nothing came of the two that stopped")
+
+    def test_the_receiver_ends_with_code_4_when_the_sender_is_gone_after_the_file_was_stored(self):
+        """The field round of 10 December 2026, finding 3, from the other side: the receiver has stored the file and
+        sends the word of it, and the sender is gone, so no receipt for the word comes. The receiver waits for it and
+        then ends with code 4, saying the file is saved here and the word unconfirmed: neither 0, as if the sender knew,
+        nor 1, as if nothing were saved. Only unit tests held this before the release check of 11 December."""
+        encoding = {"encoding": "utf-8", "errors": "replace"}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            card, pc = root / "card-home", root / "pc-home"
+            ports = dict(zip((card, pc), udp_ports(2)))
+            base = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", AAMIO_HOST="http://127.0.0.1:9")
+
+            # A radio slow enough that the word takes over a second to arrive, so the sender is gone well before it.
+            def env(home):
+                other = pc if home == card else card
+                return dict(base, AAMIO_SIM_PORT=str(ports[home]), AAMIO_SIM_PEERS=str(ports[other]),
+                            AAMIO_SIM_MAX_FRAME="255", AAMIO_SIM_RATE="250")
+
+            def cli(home, *words):
+                r = subprocess.run([sys.executable, "-m", "aamio", "--home", str(home), *words],
+                                   env=env(home), capture_output=True, timeout=120, **encoding)
+                self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+                return json.loads(r.stdout)
+
+            def transfer(home, *words):
+                return subprocess.Popen([sys.executable, "-u", "-m", "aamio_files", "--home", str(home), "--timeout", "20", *words],
+                                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                        env=env(home), start_new_session=os.name != "nt", **encoding)
+
+            a, b = cli(card, "whoami"), cli(pc, "whoami")
+            cli(card, "partner", "add", "pc", b["key"])
+            cli(pc, "partner", "add", "card", a["key"])
+            for home, partner in ((card, "pc"), (pc, "card")):
+                cli(home, "addon", "enable", "files")
+                cli(home, "transport", "bind", partner, "sim-radio")
+            src = root / "liten.bin"
+            src.write_bytes(bytes(range(256)) * 2)
+            folder = root / "out"
+            folder.mkdir()
+
+            receive = transfer(pc, "receive", "card", str(folder), "--accept-if", "name=liten.bin,max-bytes=16384")
+            sent = None
+            try:
+                seen = receive.stdout.readline()
+                self.assertIn("Venter", seen, seen)
+                sent = transfer(card, "send", "pc", str(src))
+                while "Lagret og kontrollert" not in seen:
+                    line = receive.stdout.readline()
+                    if not line:
+                        self.fail("the receiver ended before it had stored the file: " + seen + receive.stderr.read())
+                    seen += line
+                end_with_all_it_started(sent)
+                out, err = receive.communicate(timeout=300)
+            finally:
+                if sent is not None:
+                    end_with_all_it_started(sent)
+                    sent.communicate()
+                end_with_all_it_started(receive)
+                receive.communicate()
+            self.assertEqual(receive.returncode, 4, seen + out + err)
+            self.assertIn("Fila er lagret og kontrollert her", err)
+            self.assertIn("card har ikke kvittert", err)
+            self.assertNotIn("har kvittert for beskjeden", seen + out)
+            self.assertEqual((folder / "liten.bin").read_bytes(), src.read_bytes())
 
 
 if __name__ == "__main__":

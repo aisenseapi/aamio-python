@@ -71,15 +71,35 @@ def test_the_add_on_s_own_tests_pass_against_this_core(tmp_path):
     assert done.returncode == 0 and "Ran 63 tests" in done.stderr and "\nOK" in done.stderr, done.stderr[-3000:]
 
 
-def test_a_file_goes_between_two_homes_of_this_core(tmp_path):
+def through_the_stand_in_service(tmp_path, select):
+    """One of the add-on's round trips through aamio-js's stand-in for the service, chosen by its name: each is a test of
+    its own here, so they run beside each other and none waits for the others."""
     missing = [name for name, there in (("node", shutil.which("node")), ("aamio-js with node_modules", os.path.isdir(os.path.join(JS, "node_modules")))) if not there]
     if missing:
         pytest.skip("not found here: %s (AAMIO_JS_CHECKOUT)" % ", ".join(missing))
-    done = own_tests(tmp_path, "test_roundtrip.py", select="Pilot", AAMIO_JS_CHECKOUT=os.path.abspath(JS))
+    done = own_tests(tmp_path, "test_roundtrip.py", select=select, AAMIO_JS_CHECKOUT=os.path.abspath(JS))
     assert done.returncode == 0 and "Ran 1 test" in done.stderr and "\nOK" in done.stderr and "skipped" not in done.stderr, done.stderr[-3000:]
+
+
+def over_the_simulated_radio(tmp_path, select):
+    """One of the add-on's round trips over the simulated radio from this repository, on 127.0.0.1, and no service: it
+    needs no Node."""
+    done = own_tests(tmp_path, "test_roundtrip.py", select=select, addons="aamio_sim_radio", path=(SIM,))
+    assert done.returncode == 0 and "Ran 1 test" in done.stderr and "\nOK" in done.stderr and "skipped" not in done.stderr, done.stderr[-3000:]
+
+
+def test_a_file_goes_between_two_homes_of_this_core(tmp_path):
+    through_the_stand_in_service(tmp_path, "test_transfer_in_separate_processes")
+
+
+def test_a_file_goes_back_to_the_reply_address_an_offer_named_with_no_read_between(tmp_path):
+    # Finding 19 of the field round of 10 December 2026, as the field ran it.
+    through_the_stand_in_service(tmp_path, "test_a_file_goes_back_to_the_reply_address_a_signed_offer_named_with_no_read_between")
 
 
 def test_a_file_goes_over_a_transport_between_two_homes_of_this_core(tmp_path):
-    # The simulated radio from this repository, on 127.0.0.1, and no service: the round trip needs no Node.
-    done = own_tests(tmp_path, "test_roundtrip.py", select="Radio", addons="aamio_sim_radio", path=(SIM,))
-    assert done.returncode == 0 and "Ran 1 test" in done.stderr and "\nOK" in done.stderr and "skipped" not in done.stderr, done.stderr[-3000:]
+    over_the_simulated_radio(tmp_path, "test_a_file_goes_over_a_transport_and_what_the_medium_cannot_carry_stops_before_the_offer")
+
+
+def test_the_receiver_of_a_file_ends_with_code_4_when_the_sender_is_gone_after_it_was_stored(tmp_path):
+    over_the_simulated_radio(tmp_path, "test_the_receiver_ends_with_code_4_when_the_sender_is_gone_after_the_file_was_stored")
