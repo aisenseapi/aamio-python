@@ -1013,6 +1013,12 @@ class FieldRound(TransferBase):
         said = str(left.exception)
         for part in ("lagret", "Kari", "aamio read --wait", "utboksen"):
             self.assertIn(part, said)
+        # What goes again is taken only while the sender's command still waits: once it has ended, its aamio turns the
+        # word away, the session it went in being over there, and the core here gives it up. Run end to end in the
+        # release check of 11 December 2026, the message promised the word and the sender never got it.
+        for part in ("mens kommandoen hos Kari fortsatt venter", "på en annen måte"):
+            self.assertIn(part, said)
+        self.assertNotIn("Til da kan Kari stå og vente", said)
         # As long as three sends of a small message wait on this medium, and at least the timeout asked for.
         self.assertEqual(link.answer_seconds(5), math.ceil(3 * 0.05 * SMALL_CONTENT))
         self.assertEqual(link.answer_seconds(1000), 1000)
@@ -1121,6 +1127,7 @@ class FieldRound(TransferBase):
             self.assertIs(receive_file(link, addon, self.dest, 5, rules=accept_rules.parse_rules(["name=noe-annet.txt"])), False)
         self.assertIn("Avslaget", said.getvalue())
         self.assertIn("Kari", said.getvalue())
+        self.assertIn("mens kommandoen hos Kari fortsatt venter", said.getvalue())
 
     def test_the_sender_lets_the_receipt_for_the_last_message_go_out_and_waits_for_none_of_its_own(self):
         """The sender leaves when the word that the file is saved has come. The receipt the core owes for that word is

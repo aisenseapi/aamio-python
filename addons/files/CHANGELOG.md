@@ -54,6 +54,14 @@ aamio 0.7.10 as 0.4.0 does.
   holds is not rebound. A home that cannot be written to still takes the file:
   the address is then bound for that command only, and a line says so, with
   `aamio read` as what binds it.
+- **What is said with code 4 no longer promises more than happens.** When the
+  receipt for the word that the file is saved does not come, the word lies in
+  the outbox and goes again the next time aamio runs in the home. The message
+  said the sender would then have it. It has it only while its command still
+  waits: once that has ended, its aamio turns the word away, the session it
+  went in being over there, and the core here gives it up. The message now
+  says so, and that the sender then has to be told another way. The same for
+  a decline that gets no receipt.
 - **A log that stops taking lines no longer hides a file that was stored or
   delivered.** With `--log`, a line that could not be written went out of the
   command as an error. After the file was stored, the receiver then said

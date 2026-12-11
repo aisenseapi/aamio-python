@@ -608,7 +608,7 @@ def receive_file(link, addon, directory, timeout, confirm=input, rules=(), log=N
         print("Avslått.")
         if unconfirmed(link, ("decline",), timeout):
             print(f"Avslaget er ikke kvittert av {link.partner}. Det ligger i utboksen og sendes igjen neste gang aamio kjører "
-                  f"i dette hjemmet. Til da kan {link.partner} stå og vente.", file=sys.stderr, flush=True)
+                  f"i dette hjemmet, og når bare fram mens kommandoen hos {link.partner} fortsatt venter.", file=sys.stderr, flush=True)
         return False
     link.send(response("accept", offer))
     packet = link.wait(("data", "cancel"), link.phase_seconds(timeout, offer["size"]), offer)
@@ -648,7 +648,9 @@ def receive_file(link, addon, directory, timeout, confirm=input, rules=(), log=N
         log.event("receipt_unconfirmed")
         raise Unconfirmed(f"Fila er lagret og kontrollert her, men {link.partner} har ikke kvittert for beskjeden om det etter {waited} s. "
                           "Beskjeden ligger i utboksen og sendes igjen neste gang aamio kjører i dette hjemmet, for eksempel med "
-                          f"aamio read --wait 25. Til da kan {link.partner} stå og vente.")
+                          f"aamio read --wait 25. Den når bare fram mens kommandoen hos {link.partner} fortsatt venter. Har den "
+                          f"sluttet, tar ikke aamio hos {link.partner} imot beskjeden, og {link.partner} må få vite på en annen "
+                          "måte at fila er lagret.")
     if getattr(link, "confirms", False) is True:
         print(f"{link.partner} har kvittert for beskjeden om at fila er lagret.", flush=True)
     return True
