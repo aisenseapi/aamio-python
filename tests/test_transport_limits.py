@@ -125,6 +125,8 @@ def test_the_most_is_what_carry_sends_in_one_message_and_a_byte_more_is_not(fram
 
 
 def test_an_add_on_takes_its_own_messages_and_read_hands_over_the_rest(radio_env):
+    """Guards what must not change: entries() and taken(marks) did this in 0.7.9 too, and this test passes there. They
+    are described for add-ons from 0.7.10, and aamio-files 0.4.0 is built on them."""
     port_a, port_b = free_udp_ports(2)
     a = Runtime(home=str(radio_env / "a"), host=NOWHERE)
     b = Runtime(home=str(radio_env / "b"), host=NOWHERE)
