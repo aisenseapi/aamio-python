@@ -210,12 +210,17 @@ class Pilot(unittest.TestCase):
             self.assertEqual((at_grok / "fra-adv.txt").read_bytes(), to_grok.read_bytes())
             # Written down by receive itself, where a new process finds it.
             self.assertEqual(json.loads((grok / "state.json").read_text(encoding="utf-8"))["peers"].get(retur), a["key"])
+            # And shown by receive: in the short field round of 11 December 2026 the address was bound and never said,
+            # and was read out of the home's archive of sent messages. grok takes it from what receive wrote, as its
+            # owner has to, and not from adv's own list of channels.
+            shown = re.findall(r"^Svaradresse: ([a-z2-7]{20})$", out, re.M)
+            self.assertEqual(shown, [retur], out)
 
             back = files(adv, "--channel", "retur", "receive", "grok", str(at_adv), "--accept-if", "name=fra-grok.txt,max-bytes=16384")
             try:
                 ready = back.stdout.readline()
                 self.assertIn("Venter", ready, ready)
-                again = files(grok, "send", "adv", str(to_adv), "--reply-to", retur)
+                again = files(grok, "send", "adv", str(to_adv), "--reply-to", shown[0])
                 try:
                     again_out, again_err = again.communicate(timeout=120)
                     back_out, back_err = back.communicate(timeout=120)

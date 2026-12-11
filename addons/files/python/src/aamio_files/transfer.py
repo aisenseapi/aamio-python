@@ -333,6 +333,13 @@ class Link:
     def describe(self, offer):
         return None
 
+    def reply_address(self):
+        """The address this side's frames go to. In a receive that is the one the partner's verified offer named, and
+        None until the offer has come. receive says it with the offer, since send --reply-to takes it: in the short
+        field round of 11 December 2026 the address was bound and never shown, and was read out of the home's archive
+        of sent messages."""
+        return self.address
+
     # And the service has a message when send returns: no receipt to wait for before the program leaves.
     def answer_seconds(self, timeout):
         return timeout
@@ -499,6 +506,10 @@ class CarriedLink:
     def describe(self, offer):
         return f"Via: {self.service.limits(self.pk)['via']}, {spoken(self.least(offer['size']))} på mediet"
 
+    def reply_address(self):
+        """None: there is no reply address on a transport, where the binding is the route both ways."""
+        return None
+
     # A receipt is the partner's core saying it has the message: over a transport the host waits for it and says so.
     confirms = True
 
@@ -589,7 +600,10 @@ def receive_file(link, addon, directory, timeout, confirm=input, rules=(), log=N
     offer = addon.call("inspect", compact(link.wait(("offer",), timeout)))
     log.event("offer_received", offer)
     via = link.describe(offer)
-    print(f"Avsender: {link.partner} ({link.key})\nOverføring: {offer['id']}\n"
+    # The address the offer asked for answers at is the one a send --reply-to back to this partner takes.
+    reply = link.reply_address()
+    print(f"Avsender: {link.partner} ({link.key})\n" + (f"Svaradresse: {reply}\n" if isinstance(reply, str) else "") +
+          f"Overføring: {offer['id']}\n"
           f"Fil: {offer['name']} ({offer['size']} byte)\n" + (via + "\n" if isinstance(via, str) else "") +
           f"SHA-256: {offer['sha256']}\nMål: {directory / offer['name']}", flush=True)
     if rules:
@@ -686,7 +700,8 @@ def run():
     send = modes.add_parser("send", help="tilby en fil til en partner")
     send.add_argument("partner")
     send.add_argument("file", type=Path)
-    send.add_argument("--reply-to", help="partnerens kjente skriveadresse fra et bekreftet poke-svar")
+    send.add_argument("--reply-to", help="partnerens kjente skriveadresse: fra et bekreftet poke-svar, eller den receive "
+                                         "viser som Svaradresse når partneren har sendt et tilbud")
     send.add_argument("--max-seconds", type=int, default=MAX_SECONDS,
                       help="over en lokal transport: stopp før tilbudet når rammene alene ville brukt lenger på mediet (standard 600)")
     receive = modes.add_parser("receive", help="vent på tilbud og bekreft på terminalen")

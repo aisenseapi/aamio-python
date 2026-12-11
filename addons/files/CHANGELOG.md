@@ -6,9 +6,9 @@ entry says what changed for somebody using it.
 ## 0.4.1 - 2026-12-10
 
 What the field test of 9 December 2026 found, over aamio.at, the local network,
-Bluetooth, Zigbee, LoRa and ESP-NOW, and the field round of 10 December with a
-build of it over the same media. Not offered for download yet, and it needs
-aamio 0.7.10 as 0.4.0 does.
+Bluetooth, Zigbee, LoRa and ESP-NOW, the field round of 10 December with a
+build of it over the same media, and the short round of 11 December. Not
+offered for download yet, and it needs aamio 0.7.10 as 0.4.0 does.
 
 - **An offer that came before the receiver started is passed over, and said.**
   A receiver took an offer left from an earlier round and waited 300 seconds for
@@ -54,6 +54,11 @@ aamio 0.7.10 as 0.4.0 does.
   holds is not rebound. A home that cannot be written to still takes the file:
   the address is then bound for that command only, and a line says so, with
   `aamio read` as what binds it.
+- **`receive` shows the reply address the offer named,** as `Svaradresse:`
+  with the sender, so the owner has the address `send --reply-to` takes. In
+  the short field round of 11 December the address was bound and never shown,
+  and was read out of the home's archive of sent messages. Over a transport
+  there is no reply address, and no such line.
 - **What is said with code 4 no longer promises more than happens.** When the
   receipt for the word that the file is saved does not come, the word lies in
   the outbox and goes again the next time aamio runs in the home. The message

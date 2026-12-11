@@ -65,6 +65,19 @@ python -m aamio_files send Kari maaling.csv --reply-to SKRIVEADRESSE
 
 Uten `--reply-to` søker senderen etter partnerens innboks via AAMIO presence. Dette bruker AAMIOs HTTP(S)-kanaler. Svaradressen fra et poke-svar må allerede være knyttet til partnerens nøkkel. Meldinger som gjelder andre personer eller overføringer får ligge til vanlig `aamio read`. Filverten holder sin egen leseposisjon.
 
+### Send en fil tilbake
+
+`receive` skriver adressen tilbudet ba om svar på, på linjen `Svaradresse:` rett under avsenderen. Adressen er da knyttet til partnerens nøkkel i hjemmet, så Kari kan sende en fil tilbake dit med en gang, uten `aamio read` imellom:
+
+```sh
+# Ola venter der tilbudet ba om svar: i innboksen, eller med --channel KANALNAVN foran receive
+python -m aamio_files receive Kari .
+# Kari
+python -m aamio_files send Ola svar.txt --reply-to SVARADRESSE
+```
+
+Kan hjemmet ikke skrives til, gjelder knytningen bare kommandoen som tok imot tilbudet. Da sier `receive` det, og `aamio read` knytter adressen. Over en lokal transport finnes ingen svaradresse, og linjen skrives ikke.
+
 ### Over LoRa, Bluetooth og andre lokale transporter
 
 Er partneren bundet til en transport, med `aamio transport bind NAVN TRANSPORT`, går fila over den, slik `aamio send` til partneren gjør, og aldri over HTTPS i stedet. Det trengs ikke noe eget valg. Begge må ha bundet hverandre, og mottakeren må kjøre `receive` når fila sendes. Mens `receive` venter, holder den hjemmet og transporten.

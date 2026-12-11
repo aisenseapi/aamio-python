@@ -612,6 +612,48 @@ class Consent(TransferBase):
         self.assertIs(link.wait.call_args_list[1].args[1], link.phase_seconds.return_value)
         self.assertIn("Via: lora, omtrent 9 s", said.getvalue())
 
+    def test_the_reply_address_the_offer_named_is_shown_where_there_is_one(self):
+        """The short field round of 11 December 2026: receive took a file and bound the reply address its signed offer
+        named, and send --reply-to to that address was taken right after, with no aamio read between. But receive never
+        showed the address, and it was read out of the home's archive of sent messages. Over HTTPS the address the
+        verified offer named is said with the offer, before the line the owner is asked at. Over a transport there is
+        no reply address, and nothing is said of one."""
+        channel = a_channel("a" * 20)
+        rt = a_runtime(self.root, channel)
+        rt.client.read.return_value = (200, a_page(channel.w, count=0))
+        link = Link(rt, "Kari", channel, 10)
+        self.assertIsNone(link.reply_address(), "no frame has named one yet")
+        link.pending.append(self.entry(self.offer))
+        link.pending.append(self.entry(self.packet))
+        stored = {"path": str(self.dest / self.offer["name"]), "receipt": files.control("saved", self.offer)}
+        addon = Mock()
+        addon.call.side_effect = [self.offer, stored]
+        with redirect_stdout(io.StringIO()) as said:
+            self.assertTrue(receive_file(link, addon, self.dest, 5, rules=accept_rules.parse_rules(["name=måling.csv"])))
+        lines = said.getvalue().splitlines()
+        self.assertEqual([line for line in lines if line.startswith("Svaradresse")], ["Svaradresse: " + "b" * 20])
+        shown, sender, asked = (next(n for n, line in enumerate(lines) if line.startswith(word))
+                                for word in ("Svaradresse:", "Avsender:", "Mål:"))
+        self.assertTrue(sender < shown < asked, lines)
+        self.assertEqual(link.reply_address(), "b" * 20)
+
+        # Over a transport the binding is the route both ways: no address, and no line.
+        _, carried_link = Carried.link(self, FakeService())
+        self.assertIsNone(carried_link.reply_address())
+        over_radio = Mock(partner="Kari", key="peer")
+        over_radio.settle.return_value = []
+        over_radio.wait.side_effect = [self.offer, self.packet]
+        over_radio.reply_address.return_value = None
+        over_radio.describe.return_value = "Via: lora, minst 9 s på mediet"
+        addon = Mock()
+        addon.call.side_effect = [self.offer, stored]
+        with redirect_stdout(io.StringIO()) as said:
+            receive_file(over_radio, addon, self.dest, 5, rules=accept_rules.parse_rules(["name=måling.csv"]))
+        self.assertIn("Via: lora", said.getvalue())
+        self.assertNotIn("Svaradresse", said.getvalue())
+        # And only an address is ever shown: what is no text is left out, as for the line about the medium.
+        self.assertNotIn("Svaradresse", self.receive(accept_rules.parse_rules(["name=måling.csv"])).out)
+
     def test_the_events_of_a_transfer_come_in_order_and_the_sender_says_its_id(self):
         took = self.receive(accept_rules.parse_rules(["name=måling.csv"]))
         self.assertEqual(took.log.events, ["offer_received", "approved", "saved_local", "receipt_sent"])
