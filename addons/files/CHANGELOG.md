@@ -54,6 +54,14 @@ aamio 0.7.10 as 0.4.0 does.
   holds is not rebound. A home that cannot be written to still takes the file:
   the address is then bound for that command only, and a line says so, with
   `aamio read` as what binds it.
+- **A log that stops taking lines no longer hides a file that was stored or
+  delivered.** With `--log`, a line that could not be written went out of the
+  command as an error. After the file was stored, the receiver then said
+  nothing of the file it had and the sender never got the word; after the
+  sender had the word, `send` ended with an error for a delivered file. Now
+  the first line has to be written, or the transfer does not begin, as
+  before, and a later line that cannot be written is said on stderr while the
+  transfer goes on.
 - **A frame passed over for its reply address is said.** A verified frame of
   the partner's that names a reply address this home has bound to another key
   is not answered, as before, and now a line says so, once for the address. The

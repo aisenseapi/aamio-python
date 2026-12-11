@@ -1262,6 +1262,68 @@ class Log(TransferBase):
             self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
         self.assertIsNone(TransferLog(None, "send", "Kari", "K" * 43).event("start"))
 
+    def refusing(self, which):
+        """os.open as the log calls it, refusing the calls numbered in which, counted from 1."""
+        calls, real = [], os.open
+
+        def opened(*args, **kwargs):
+            calls.append(args)
+            if len(calls) in which:
+                raise PermissionError(13, "Permission denied", str(args[0]))
+            return real(*args, **kwargs)
+        return patch("aamio_files.translog.os.open", side_effect=opened)
+
+    def test_the_first_line_has_to_be_written_and_a_later_one_that_cannot_be_is_said(self):
+        """The release check of 11 December 2026, point 2: a line the log could not take went out of the command as an
+        error, whatever the transfer had done by then. The first line shows that the log can be kept at all, and a
+        transfer whose owner asked for a log does not begin without one, as before. A later line that cannot be written
+        is said, and the transfer goes on: the next line is tried as any other."""
+        nowhere = TransferLog(self.root / "finnes-ikke" / "logg.jsonl", "send", "Kari", "K" * 43)
+        said = io.StringIO()
+        with redirect_stderr(said), self.assertRaises(OSError):
+            nowhere.event("start")
+        self.assertEqual(said.getvalue(), "")
+        path = self.root / "logg.jsonl"
+        log = TransferLog(path, "receive", "Kari", "K" * 43)
+        with redirect_stderr(said), self.refusing({2}):
+            self.assertEqual(log.event("start")["event"], "start")
+            self.assertIsNone(log.event("saved_local", self.offer, path="x"))
+            self.assertEqual(log.event("receipt_sent")["event"], "receipt_sent")
+        self.assertEqual([json.loads(line)["event"] for line in path.read_text(encoding="utf-8").splitlines()],
+                         ["start", "receipt_sent"])
+        self.assertEqual(len(said.getvalue().splitlines()), 1)
+        for word in ("saved_local", str(path), "Permission denied", "Overføringen fortsetter"):
+            self.assertIn(word, said.getvalue())
+
+    def test_a_log_that_stops_taking_lines_hides_neither_a_stored_file_nor_a_delivered_one(self):
+        """With the line after the file was stored refused, the receiver said nothing of the file it had, and the sender
+        never got the word; with the line after the sender got the word refused, send ended with an error for a file
+        that was delivered (the release check of 11 December 2026)."""
+        log = TransferLog(self.root / "mottak.jsonl", "receive", "Kari", "K" * 43)
+        log.event("start")
+        link = Mock(partner="Kari", key="peer")
+        link.settle.return_value = []
+        link.wait.side_effect = [self.offer, self.packet]
+        addon = Mock()
+        addon.call.side_effect = [self.offer, {"path": str(self.dest / self.offer["name"]), "receipt": files.control("saved", self.offer)}]
+        # In receive the lines are offer_received, approved, saved_local and receipt_sent: the third is refused.
+        with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as said, self.refusing({3}):
+            self.assertIs(receive_file(link, addon, self.dest, 5, rules=accept_rules.parse_rules(["name=måling.csv"]), log=log), True)
+        self.assertIn("Lagret og kontrollert", out.getvalue())
+        self.assertEqual([c.args[0]["kind"] for c in link.send.call_args_list], ["accept", "saved"])
+        self.assertIn("saved_local", said.getvalue())
+        log = TransferLog(self.root / "sending.jsonl", "send", "Kari", "K" * 43)
+        log.event("start")
+        link = Mock(partner="Kari")
+        link.wait.side_effect = [files.control("accept", self.offer), files.control("saved", self.offer)]
+        addon = Mock()
+        addon.call.side_effect = [self.offer, self.packet]
+        # In send they are offer_sent, accepted, data_sent and saved_receipt: the fourth is refused.
+        with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as said, self.refusing({4}):
+            self.assertIs(send_file(link, addon, self.source, 5, log=log), True)
+        self.assertIn("Mottatt av Kari", out.getvalue())
+        self.assertIn("saved_receipt", said.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
