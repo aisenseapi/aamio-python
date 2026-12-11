@@ -51,7 +51,14 @@ aamio 0.7.10 as 0.4.0 does.
   since only `aamio read` bound that address to the partner, and receive never
   ran one. Now a verified frame from the partner binds the address it names to
   the partner's key and writes it down, as a read does. An address another key
-  holds is not rebound.
+  holds is not rebound. A home that cannot be written to still takes the file:
+  the address is then bound for that command only, and a line says so, with
+  `aamio read` as what binds it.
+- **A frame passed over for its reply address is said.** A verified frame of
+  the partner's that names a reply address this home has bound to another key
+  is not answered, as before, and now a line says so, once for the address. The
+  receiver waited on without a word, and with reply addresses kept from one
+  command to the next that is no longer rare.
 - **A frame the partner's aamio did not take is sent once more, and said.** A
   session over a transport lives 600 seconds unless the profile says otherwise,
   and an aamio that has started again takes nothing in a session from before.

@@ -154,6 +154,7 @@ class Link:
         self.address = address
         self.timeout = timeout
         self.pending = deque()
+        self.held_by_others = set()
         # The inbox is the runtime's, and the runtime renews it before it expires: a new address,
         # while the old one is read on until it ends, since a partner may have written there already.
         self.follows_inbox = channel.label == "inbox"
@@ -278,8 +279,17 @@ class Link:
                 passed_over(frame)
                 continue
             reply = entry["body"].get("reply_to")
-            if (not isinstance(reply, str) or not re.fullmatch(r"[a-z2-7]{20}", reply)
-                    or self.runtime.peers.get(reply, self.key) != self.key):
+            if not isinstance(reply, str) or not re.fullmatch(r"[a-z2-7]{20}", reply):
+                continue
+            if self.runtime.peers.get(reply, self.key) != self.key:
+                # The signature proves who names the address, not who holds it: an address another key is bound to
+                # is not answered and not rebound, as in a read. Said once for the address, since the receiver
+                # otherwise waits on without a word.
+                if reply not in self.held_by_others:
+                    self.held_by_others.add(reply)
+                    print(f"Hoppet over en melding fra {self.partner}: den oppgir svaradressen {reply}, som dette "
+                          "hjemmet har bundet til en annen nøkkel. Ingenting er sendt dit. Partneren kan sende fra en "
+                          "annen kanal.", file=sys.stderr, flush=True)
                 continue
             self.address = reply
             if self.runtime.peers.get(reply) is None:
@@ -287,7 +297,15 @@ class Link:
                 # read binds it, so a send --reply-to to it after this receive is taken (finding 19 of the field round
                 # of 10 December 2026). An address another key holds is passed over above and never rebound.
                 self.runtime._bind_settled(reply, self.key)
-                self.runtime.save_state()
+                try:
+                    self.runtime.save_state()
+                except OSError as error:
+                    # Writing it down serves the next command, not this transfer: a home that cannot be written to
+                    # took the file before the binding was kept, and takes it still (the release check of
+                    # 11 December 2026). Said once, since the address is bound in this process from here on.
+                    print(f"Svaradressen fra {self.partner} er ikke skrevet ned i dette hjemmet ({error}). Overføringen "
+                          "fortsetter. Før en send --reply-to til den adressen binder aamio read den.",
+                          file=sys.stderr, flush=True)
             if frame["kind"] == "offer":
                 self.runtime.save_json(self.checkpoint, {"w": reader.channel.w, "instance": reader.instance, "seq": entry["seq"]})
             return frame

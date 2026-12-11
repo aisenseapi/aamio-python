@@ -172,11 +172,59 @@ class FileTests(unittest.TestCase):
             rt.peers["d" * 20] = "someone-else"
             link = Link(rt, "Kari", channel, 10)
             link.pending.append(dict(offer, seq=3, body=dict(offer["body"], reply_to="d" * 20)))
-            link.pending.append(dict(offer, seq=4))
-            self.assertEqual(link.wait(("offer",), 10), self.offer)
+            link.pending.append(dict(offer, seq=4, body=dict(offer["body"], reply_to="d" * 20)))
+            link.pending.append(dict(offer, seq=5))
+            said = io.StringIO()
+            with redirect_stderr(said):
+                self.assertEqual(link.wait(("offer",), 10), self.offer)
             self.assertEqual((rt.peers["d" * 20], link.address), ("someone-else", "b" * 20))
+            # And it is said, once for the address: bindings are kept from one command to the next now, so a frame
+            # passed over for one is no longer rare, and the receiver waited on without a word (the release check of
+            # 11 December 2026).
+            self.assertEqual(len(said.getvalue().splitlines()), 1)
+            self.assertIn("Hoppet over en melding fra Kari", said.getvalue())
+            self.assertIn("d" * 20, said.getvalue())
+            self.assertIn("bundet til en annen nøkkel", said.getvalue())
         finally:
             rt.close()
+
+    def test_a_home_that_cannot_write_the_reply_address_down_still_takes_the_offer(self):
+        """The release check of 11 December 2026, point 2 of the list: the save that writes the binding down was let
+        fail, and the offer went with it, where the same home took the file before the binding was kept. Writing the
+        address down serves the next command, not this transfer: a save that fails is said, with what binds the address
+        instead, and the frame is taken. The binding stays in this process, and nothing says it was written."""
+        class FakeRuntime:
+            def partner_by_key(self, key):
+                return None
+            def partner_by_name(self, name):
+                return {"key": "peer", "name": name}
+            def _bound_partner(self, key):
+                return None
+            def home_file(self_, filename):
+                return self.root / filename
+            def _bind_settled(self_, address, key):
+                self_.peers[address] = key
+            def save_state(self_):
+                self_.tried += 1
+                raise PermissionError(13, "Access is denied", "state.json")
+        runtime = FakeRuntime()
+        runtime.peers, runtime.tried = {}, 0
+        link = Link(runtime, "PC", SimpleNamespace(label="inbox", w="a" * 20, after=0, instance="test"), 10)
+        ok = files.control("accept", self.offer)
+        frame = dict(verified=True, encrypted=True, signed=True, replay=False, from_key="peer",
+                     body={"reply_to": "b" * 20, "data": {"files": ok}})
+        link.pending.append(frame)
+        link.pending.append(dict(frame))
+        said = io.StringIO()
+        with redirect_stderr(said):
+            self.assertIs(link.wait(("accept",), 10, self.offer), ok)
+            # The same address again, in the next frame: bound here already, so no second try and no second line.
+            self.assertIs(link.wait(("accept",), 10, self.offer), ok)
+        self.assertEqual((link.address, runtime.peers, runtime.tried), ("b" * 20, {"b" * 20: "peer"}, 1))
+        self.assertEqual(len(said.getvalue().splitlines()), 1)
+        self.assertIn("Svaradressen fra PC er ikke skrevet ned i dette hjemmet", said.getvalue())
+        self.assertIn("Access is denied", said.getvalue())
+        self.assertIn("aamio read", said.getvalue())
 
     def test_unconfirmed_storage(self):
         link = Mock(partner="Kari")
