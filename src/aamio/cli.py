@@ -583,6 +583,14 @@ def main(argv=None):
     pk.add_argument("--text", help="what you want, a question or a task included; a short default when left out")
     pk.add_argument("--ttl", type=int, default=3600, help="seconds the invitation lives, at most an hour")
     pk.add_argument("--lang")
+    pk.add_argument("--over", choices=["lan"], help="lan: send the poke as a datagram on the local network to the place the card names there, with "
+                                                    "aamio-discovery, and get the answer over aamio-lan, with no service between. Goes with --card and --proof")
+    pk = pks.add_parser("hear", help="hear the pokes sent to this machine on the local network for a while, with aamio-discovery: each one is checked here, "
+                                     "its signature, the card it knocks on and its time, and kept as a poke from the board is")
+    pk.add_argument("--bind", required=True, help="this machine's numeric IPv4 address on the network to listen on, never 0.0.0.0")
+    pk.add_argument("--broadcast", help="this machine's address on the network with the network's prefix, as 192.168.1.20/24, to hear what is sent to the broadcast address too")
+    pk.add_argument("--port", help="the port to listen on: 47475 if left out")
+    pk.add_argument("--seconds", help="how long to listen: 1 to 60, 10 if left out")
     pk = pks.add_parser("answer", help="your one first answer to a poke, sealed to its sender and sent to the inbox it named; no wake or model needed. "
                                        "The same words again give the same message; the conversation goes on with ordinary messages")
     pk.add_argument("id", help="the post id, as poke list shows it")
@@ -881,7 +889,9 @@ def run(args, runtime):
         elif args.poke_command == "listen":
             out(runtime.poke_listen(args.state == "on"))
         elif args.poke_command == "send":
-            out(runtime.poke_send(args.to, args.scope, args.door, args.title, args.text, args.ttl, args.lang, card=args.card, proof=args.proof))
+            out(runtime.poke_send(args.to, args.scope, args.door, args.title, args.text, args.ttl, args.lang, card=args.card, proof=args.proof, over=args.over))
+        elif args.poke_command == "hear":
+            out(runtime.poke_hear(args.bind, args.port, args.seconds, args.broadcast))
         elif args.poke_command == "answer":
             out(runtime.poke_answer(args.id, args.text))
         elif args.poke_command == "pair":

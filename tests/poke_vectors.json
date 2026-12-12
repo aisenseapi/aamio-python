@@ -1819,6 +1819,227 @@
      "text": ""
     }
    }
+  },
+  {
+   "about": "heard on the local network, first notice: answered there",
+   "record": {
+    "id": "p1abc",
+    "key": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+    "places": [
+     "door-rom"
+    ],
+    "origins": [
+     {
+      "kind": "lan",
+      "name": "door-rom",
+      "address": "k7rq2m4xw5tbz3yd6ena"
+     }
+    ],
+    "w": null,
+    "expire_at": 1797000600,
+    "title": "Hei",
+    "text": "Kan vi snakke?",
+    "tags": [],
+    "came": 1797000000,
+    "reach": "lan:192.168.2.31:47474"
+   },
+   "own_prefix": "34750f98",
+   "partner": null,
+   "full": false,
+   "contact": {
+    "version": 1,
+    "type": "contact_invitation",
+    "sender": {
+     "hash_prefix": "6a3803d5",
+     "relationship": "stranger"
+    },
+    "recipient": {
+     "mode": "door"
+    },
+    "reply": {
+     "available": true,
+     "over": "lan"
+    },
+    "origins": [
+     {
+      "kind": "lan",
+      "name": "door-rom"
+     }
+    ],
+    "expires_at": 1797000600,
+    "content_trust": "untrusted"
+   }
+  },
+  {
+   "about": "heard on the local network, in full: where it is answered and the key it is sealed to",
+   "record": {
+    "id": "p1abc",
+    "key": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+    "places": [
+     "door-rom"
+    ],
+    "origins": [
+     {
+      "kind": "lan",
+      "name": "door-rom",
+      "address": "k7rq2m4xw5tbz3yd6ena"
+     }
+    ],
+    "w": null,
+    "expire_at": 1797000600,
+    "title": "Hei",
+    "text": "Kan vi snakke?",
+    "tags": [],
+    "came": 1797000000,
+    "reach": "lan:192.168.2.31:47474"
+   },
+   "own_prefix": "34750f98",
+   "partner": null,
+   "full": true,
+   "contact": {
+    "version": 1,
+    "type": "contact_invitation",
+    "sender": {
+     "hash_prefix": "6a3803d5",
+     "relationship": "stranger",
+     "key": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+    },
+    "recipient": {
+     "mode": "door"
+    },
+    "reply": {
+     "available": true,
+     "over": "lan",
+     "reach": "lan:192.168.2.31:47474",
+     "seal_to": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+    },
+    "origins": [
+     {
+      "kind": "lan",
+      "name": "door-rom",
+      "address": "k7rq2m4xw5tbz3yd6ena"
+     }
+    ],
+    "expires_at": 1797000600,
+    "content_trust": "untrusted",
+    "introduction": {
+     "title": "Hei",
+     "text": "Kan vi snakke?"
+    }
+   }
+  },
+  {
+   "about": "heard on the local network from a place on a public address: no answer",
+   "record": {
+    "id": "p1abc",
+    "key": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+    "places": [
+     "door-rom"
+    ],
+    "origins": [
+     {
+      "kind": "lan",
+      "name": "door-rom",
+      "address": "k7rq2m4xw5tbz3yd6ena"
+     }
+    ],
+    "w": null,
+    "expire_at": 1797000600,
+    "title": "Hei",
+    "text": "Kan vi snakke?",
+    "tags": [],
+    "came": 1797000000,
+    "reach": "lan:8.8.8.8:47474"
+   },
+   "own_prefix": "34750f98",
+   "partner": null,
+   "full": true,
+   "contact": {
+    "version": 1,
+    "type": "contact_invitation",
+    "sender": {
+     "hash_prefix": "6a3803d5",
+     "relationship": "stranger",
+     "key": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+    },
+    "recipient": {
+     "mode": "door"
+    },
+    "reply": {
+     "available": false,
+     "reason": "contact_metadata_missing"
+    },
+    "origins": [
+     {
+      "kind": "lan",
+      "name": "door-rom",
+      "address": "k7rq2m4xw5tbz3yd6ena"
+     }
+    ],
+    "expires_at": 1797000600,
+    "content_trust": "untrusted",
+    "introduction": {
+     "title": "Hei",
+     "text": "Kan vi snakke?"
+    }
+   }
+  },
+  {
+   "about": "a reply address and a place on the local network: the reply address",
+   "record": {
+    "id": "p1abc",
+    "key": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+    "places": [
+     "door-rom"
+    ],
+    "origins": [
+     {
+      "kind": "lan",
+      "name": "door-rom",
+      "address": "k7rq2m4xw5tbz3yd6ena"
+     }
+    ],
+    "w": "w7sender2inbox3addr4",
+    "expire_at": 1797000600,
+    "title": "Hei",
+    "text": "Kan vi snakke?",
+    "tags": [],
+    "came": 1797000000,
+    "reach": "lan:192.168.2.31:47474"
+   },
+   "own_prefix": "34750f98",
+   "partner": null,
+   "full": true,
+   "contact": {
+    "version": 1,
+    "type": "contact_invitation",
+    "sender": {
+     "hash_prefix": "6a3803d5",
+     "relationship": "stranger",
+     "key": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+    },
+    "recipient": {
+     "mode": "door"
+    },
+    "reply": {
+     "available": true,
+     "w": "w7sender2inbox3addr4",
+     "seal_to": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+    },
+    "origins": [
+     {
+      "kind": "lan",
+      "name": "door-rom",
+      "address": "k7rq2m4xw5tbz3yd6ena"
+     }
+    ],
+    "expires_at": 1797000600,
+    "content_trust": "untrusted",
+    "introduction": {
+     "title": "Hei",
+     "text": "Kan vi snakke?"
+    }
+   }
   }
  ],
  "action_key": [

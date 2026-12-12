@@ -53,6 +53,11 @@ def record_cases():
                                                       "via": [], "name": None, "card": False, "ttl": 600}),
         ("a start of the machine with no name is none", {"post_id": POST, "role": "answerer", "wall": WALL, "steady": 7, "boot": "", "key": OTHER.public, "expect": None, "w": W,
                                                          "via": [], "name": None, "card": False, "ttl": 600}),
+        ("an answer on the local network", {"post_id": POST, "role": "answerer", "wall": WALL, "steady": STEADY, "boot": BOOT, "key": OTHER.public, "expect": None, "w": None,
+                                            "lan": "lan:192.168.2.31:47474", "via": [], "name": None, "card": False, "ttl": 3600}),
+        ("a knock on the local network", {"post_id": POST, "role": "knocker", "wall": WALL, "steady": STEADY, "boot": BOOT, "key": OWNER, "expect": {"key": OWNER}, "w": None,
+                                          "pending_lan": "lan:192.168.2.22:47474", "via": ["lan:192.168.2.22:47474", "internet"], "name": "field", "card": True,
+                                          "ttl": 3600}),
     ]
     made = []
     for about, args in cases:
@@ -153,6 +158,12 @@ def summary_cases():
         ("a key that is empty is no key", held(key=""), 100),
         ("what is no text in via is left out", held(via=["lan", 7, None, "bt:00:00:5E:00:53:01"]), 100),
         ("a key that is no key has no prefix", held(key="a-key-that-is-no-key"), 100),
+        ("a knock with a card, answered on the local network", knocked(key=OWNER, expect={"key": OWNER}, card=True, via=["lan:192.168.2.22:47474"], lan="lan:192.168.2.22:47474"), 900),
+        ("the one who answered on the local network", held(w=None, lan="lan:192.168.2.31:47474"), 3000),
+        ("a place on the local network that is a public address is none", held(w=None, lan="lan:8.8.8.8:47474"), 100),
+        ("a place on the local network that is no place is none", held(w=None, lan="192.168.2.31:47474"), 100),
+        ("a knock on the local network waits for its answer, where it went not shown", knocked(key=OWNER, expect={"key": OWNER}, card=True, via=["lan:192.168.2.22:47474"],
+                                                                                                 pending_lan="lan:192.168.2.22:47474"), 3590),
     ]
     return [{"about": about, "record": one, "left": left, "summary": contact.contact_summary(one, left)} for about, one, left in cases]
 

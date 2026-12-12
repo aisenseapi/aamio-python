@@ -5,7 +5,7 @@
   "process": {"python": "aamio_discovery.process", "php": "process.php", "node": "process.js"},
   "deadline_seconds": 90,
   "environment": [],
-  "description": "The commands under aamio addon discovery.\n\n    aamio addon discovery announce CARD PROOF (--to IP [--source IP] | --broadcast IP/PREFIX) [--port PORT] [--repeat N] [--interval SECONDS]\n    aamio addon discovery listen --bind IP [--broadcast IP/PREFIX] [--port PORT] [--seconds N]\n\nA signed card over the local network: announce sends a card and its proof, as\naamio scope card made them, in one UDP datagram to one machine, or to the\nbroadcast address of the network, and listen hears the cards others send for\n10 seconds, or 1 to 60, on this machine's address. Port 47475 unless --port\nsays otherwise. Only numeric private, loopback and link-local IPv4 addresses:\nnever a name, 0.0.0.0 or a public address. --broadcast is this machine's\naddress on the network with the network's prefix, as 192.168.1.20/24: the\nbroadcast address is that network's, never one guessed from the last number\nof an address. A listening is bound to one address and never shared with\nanother program. A datagram goes without a receipt, so --repeat sends it up\nto 10 times, --interval seconds apart. A card heard is untrusted input and\nsays whether its proof fits it: verified says that whoever holds the key on\nthe card made it, not whose key it is. Nothing here holds a key or writes to\nthe home. Exit codes: 0 sent or heard, 3 nothing heard, 5 the network could\nnot be used, 2 invalid.",
+  "description": "The commands under aamio addon discovery.\n\n    aamio addon discovery announce CARD PROOF (--to IP [--source IP] | --broadcast IP/PREFIX) [--port PORT] [--repeat N] [--interval SECONDS]\n    aamio addon discovery listen --bind IP [--broadcast IP/PREFIX] [--port PORT] [--seconds N]\n    aamio addon discovery knock KNOCK --to IP [--port PORT] [--repeat N] [--interval SECONDS]\n\nA signed card over the local network: announce sends a card and its proof, as\naamio scope card made them, in one UDP datagram to one machine, or to the\nbroadcast address of the network, and listen hears the cards others send for\n10 seconds, or 1 to 60, on this machine's address. Port 47475 unless --port\nsays otherwise. Only numeric private, loopback and link-local IPv4 addresses:\nnever a name, 0.0.0.0 or a public address. --broadcast is this machine's\naddress on the network with the network's prefix, as 192.168.1.20/24: the\nbroadcast address is that network's, never one guessed from the last number\nof an address. A listening is bound to one address and never shared with\nanother program. A datagram goes without a receipt, so --repeat sends it up\nto 10 times, --interval seconds apart. A card heard is untrusted input and\nsays whether its proof fits it: verified says that whoever holds the key on\nthe card made it, not whose key it is. A poke for the local network, which\naamio poke send --over lan makes and signs, goes to one machine with knock,\nand listen gives the pokes it hears as text, for aamio poke hear to take in.\nNothing here holds a key or writes to the home. Exit codes: 0 sent or heard, 3 nothing heard, 5 the network could\nnot be used, 2 invalid.",
   "commands": {
     "announce": {
       "help": "send a signed card and its proof in one datagram, to one machine or to the broadcast address of the network",
@@ -29,6 +29,17 @@
         {"name": "--broadcast", "help": "this machine's address on the network with the network's prefix, as 192.168.1.20/24: hears what is sent to the network's broadcast address as well"},
         {"name": "--port", "help": "the port to listen on: 47475 if left out"},
         {"name": "--seconds", "help": "how long to listen: 1 to 60, 10 if left out"}
+      ]
+    },
+    "knock": {
+      "help": "send a poke for the local network, as aamio poke send --over lan makes it, to one machine. aamio poke send does it for you",
+      "runtime": false,
+      "arguments": [
+        {"name": "knock", "help": "the poke, the text that starts AK1, as aamio poke send --over lan made it"},
+        {"name": "--to", "help": "the numeric IPv4 address of the machine to send it to", "required": true},
+        {"name": "--port", "help": "the port to send to: 47475 if left out"},
+        {"name": "--repeat", "help": "how many times to send it: 1 to 10, 1 if left out"},
+        {"name": "--interval", "help": "seconds between the times: 1 to 30, 1 if left out"}
       ]
     }
   },

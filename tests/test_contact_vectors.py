@@ -64,7 +64,7 @@ def test_fits(case):
 @cases("summary")
 def test_summary(case):
     shown = contact.contact_summary(case["record"], case["left"])
-    assert shown == case["summary"] and list(shown) == ["id", "role", "state", "hash_prefix", "key", "w", "via", "card", "ends_in"]
+    assert shown == case["summary"] and list(shown) == ["id", "role", "state", "hash_prefix", "key", "w", "lan", "via", "card", "ends_in"]
     assert type(shown["ends_in"]) is int and shown["ends_in"] >= 1
 
 

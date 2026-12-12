@@ -205,6 +205,37 @@ def test_a_port_that_cannot_be_listened_on_is_said_as_unreachable():
     assert said["exit_code"] == 5 and said["result"]["reason"] == "cannot_listen" and "another program holds the port" in said["result"]["fix"]
 
 
+# ----------------------------------------------------------------- a poke for the local network
+
+KNOCK = 'AK1\n{"v":1}\n' + "s" * 86
+
+
+def test_a_knock_the_core_made_goes_as_it_is_to_one_machine_and_only_on_the_command_line():
+    network = Network()
+    said = run(request("command", "knock", knock=KNOCK, to="192.168.1.31", repeat="3"), network)
+    assert said["exit_code"] == 0 and said["result"]["status"] == "sent" and said["result"]["to"] == "192.168.1.31:47475" and said["result"]["datagrams"] == 3
+    assert "aamio poke hear" in said["result"]["note"]
+    assert network.sent == [{"data": KNOCK.encode(), "host": "192.168.1.31", "port": 47475, "source": None, "broadcast": False, "repeat": 3, "interval": 1}]
+    for arguments, reason in (({"knock": "AC1\nnot a knock", "to": "192.168.1.31"}, "invalid_knock"), ({"knock": KNOCK + "x" * 2048, "to": "192.168.1.31"}, "invalid_knock"),
+                              ({"knock": KNOCK}, "invalid_to"), ({"knock": KNOCK, "to": "8.8.8.8"}, "invalid_to"), ({"knock": KNOCK, "to": "192.168.1.31", "port": "0"}, "invalid_port")):
+        network = Network()
+        said = run(request("command", "knock", **arguments), network)
+        assert said["exit_code"] == 2 and said["result"]["reason"] == reason and network.sent == [], arguments
+    assert run(request("tool", "aamio_addon_discovery_knock", knock=KNOCK, to="192.168.1.31"))["result"]["reason"] == "unknown_call", "no model sends a knock"
+
+
+def test_knocks_heard_come_back_as_text_for_the_core_and_count_as_heard():
+    heard = [("192.168.1.31:51000", KNOCK.encode()), ("192.168.1.31:51000", KNOCK.encode()), ("192.168.1.40:52000", KNOCK.encode()),
+             ("192.168.1.41:53000", b"AK1\n" + b"\xff" * 10), ("192.168.1.42:54000", b"AK1\n" + b"x" * 2048)]
+    said = run(request("command", "listen", bind="192.168.1.20"), Network(heard))
+    result = said["result"]
+    assert said["exit_code"] == 0 and result["status"] == "heard" and result["cards"] == []
+    assert result["knocks"] == [{"knock": KNOCK, "heard_from": ["192.168.1.31:51000", "192.168.1.40:52000"]}] and "aamio poke hear" in result["knocks_note"]
+    assert result["ignored_reasons"] == {"not_a_card": 2}, "a knock that is no text or too large is passed over"
+    plain = run(request("command", "listen", bind="192.168.1.20"), Network([("192.168.1.31:51000", card_datagram())]))["result"]
+    assert "knocks" not in plain and "knocks_note" not in plain
+
+
 # ----------------------------------------------------------------- real sockets on the loopback
 
 def listening_on(port, seconds, **arguments):
@@ -253,6 +284,49 @@ def test_a_datagram_larger_than_the_most_is_counted_and_passed_over():
     assert got["received"] == 2 and got["reasons"] == {"too_large": 1} and got["heard"] == [(sender, card_datagram())]
 
 
+def test_a_card_heard_after_its_end_is_shown_without_a_way_to_knock_on_it():
+    """Heard within the two minutes a clock may be behind, a card that has ended is shown, and the poke the core would
+    turn down is not offered (a review of 12 December 2026)."""
+    network = Network([("192.168.1.31:51000", card_datagram())])
+    expires = card.read(SIGNED["card"])["expires_at"]
+    before = run(request("command", "listen", core=KNOCKS, bind="192.168.1.20"), network, now=expires - 1)["result"]["cards"][0]
+    assert "knock" in before and "It is good until" in before["note"] and "ended" not in before["note"]
+    for now in (expires, expires + 1, expires + 120):
+        heard = run(request("command", "listen", core=KNOCKS, bind="192.168.1.20"), network, now=now)["result"]["cards"][0]
+        assert heard["signature"] == "verified" and "knock" not in heard and "It has ended" in heard["note"] and "good until" not in heard["note"], now
+
+
+SENDS = [("announce", {"card": SIGNED["card"], "proof": SIGNED["proof"], "to": "192.168.1.31"}), ("knock", {"knock": KNOCK, "to": "192.168.1.31"})]
+
+
+@pytest.mark.parametrize("call, arguments", SENDS)
+def test_a_send_that_stopped_says_whether_anything_went(call, arguments):
+    for went, reason in ((0, "not_sent"), (2, "partial_send")):
+        said = run(request("command", call, repeat="3", **arguments), Network(error=datagrams.NotAllSent(OSError(101, "Network is unreachable"), went)))
+        assert said["exit_code"] == 5 and (said["result"]["reason"], said["result"]["datagrams"]) == (reason, went)
+        assert ("may have been heard" in said["result"]["fix"]) is (went > 0)
+
+
+@pytest.mark.parametrize("call, arguments", SENDS)
+def test_datagrams_that_would_outlast_the_call_are_not_begun(call, arguments):
+    network = Network()
+    assert run(request("command", call, repeat="10", interval="9", **arguments), network)["exit_code"] == 0 and len(network.sent) == 1, "81 seconds fit in 85"
+    network = Network()
+    said = run(request("command", call, repeat="10", interval="10", **arguments), network)
+    assert said["exit_code"] == 2 and said["result"]["reason"] == "too_long" and network.sent == []
+    asked = request("command", call, repeat="4", interval="10", **arguments)
+    asked["deadline_seconds"] = 30
+    network = Network()
+    said = run(asked, network)
+    assert said["result"]["reason"] == "too_long" and network.sent == [], "the call's own time, when the request gives it"
+
+
+def test_the_system_turning_a_datagram_down_is_said_with_how_many_went():
+    with pytest.raises(datagrams.NotAllSent) as stopped:
+        datagrams.send(b"x" * 70000, "127.0.0.1", 9, repeat=2, interval=0, sleep=lambda seconds: None)
+    assert stopped.value.sent == 0 and isinstance(stopped.value, OSError)
+
+
 # ----------------------------------------------------------------- through the core
 
 @pytest.fixture
@@ -278,7 +352,7 @@ def test_the_core_lists_discovery_from_its_manifest_and_offers_its_two_tools(rea
     code, out, _ = command(capsys, str(tmp_path / "home"), "addon", "list")
     row = json.loads(out)["addons"][0]
     assert code == 0 and row["name"] == "discovery" and row["contract"] == 2 and row["version"] == ADDON_VERSION
-    assert row["commands"] == ["announce", "listen"] and row["mcp_tools"] == ["aamio_addon_discovery_announce", "aamio_addon_discovery_listen"]
+    assert sorted(row["commands"]) == ["announce", "knock", "listen"] and row["mcp_tools"] == ["aamio_addon_discovery_announce", "aamio_addon_discovery_listen"]
     assert row.get("environment", []) == [], "it asks for no variable of the user's"
     tools = {tool["name"]: tool for tool in mcp_server.tools()}
     assert tools["aamio_addon_discovery_listen"]["annotations"]["readOnlyHint"] is True and tools["aamio_addon_discovery_announce"]["annotations"]["readOnlyHint"] is False

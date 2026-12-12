@@ -369,6 +369,32 @@ class Pokes:
             self._save(state, now)
         return [self.view(one) for one in sorted(new, key=lambda one: (one.get("came", 0), one["id"]))]
 
+    def take_knock(self, read, door, address, now, on_poke=None):
+        """A poke heard on the local network, its signature, card and time checked by the caller (aamio poke hear): kept
+        as one from the board is, through the door its card is for, with where its sender is reached there and no reply
+        inbox, and told of once. True when it is one not kept before."""
+        with self.rt.lock:
+            state = self._state()
+            if read["id"] in state["pokes"] or read["expire_at"] <= now:
+                return False
+            state["pokes"][read["id"]] = {
+                "id": read["id"],
+                "key": read["key"],
+                "places": [door],
+                "origins": [{"kind": "lan", "name": door, "address": address}],
+                "w": None,
+                "reach": read["reach"],
+                "expire_at": read["expire_at"],
+                "title": read["title"],
+                "text": read["text"],
+                "tags": [],
+                "came": now,
+            }
+            self._save(state, now)
+            record = state["pokes"][read["id"]]
+        self._told(record, on_poke)
+        return True
+
     def _keep(self, post, at, where, cursor, on_poke):
         """Keep one post if it is a poke, with the cursor past it, in one write; tell of it once it is kept."""
         now = int(time.time())

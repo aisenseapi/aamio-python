@@ -133,6 +133,8 @@ def origins_cases():
 
 
 DOOR_ORIGIN = {"kind": "door", "name": "door-rom", "address": SCOPE_A}
+LAN_ORIGIN = {"kind": "lan", "name": "door-rom", "address": SCOPE_A}
+REACH = "lan:192.168.2.31:47474"
 SCOPE_ORIGIN = {"kind": "scope", "name": "team", "address": SCOPE_B}
 OPEN_ORIGIN = {"kind": "open", "name": "open", "address": None}
 
@@ -156,6 +158,12 @@ def contact_cases():
         ("no tags kept", record(tags=...), None, False),
         ("words that libraries write differently", record(title=HARD, text=HARD), "Ola", True),
         ("no words kept", record(title=..., text=...), "Ola", False),
+        ("heard on the local network, first notice: answered there", record(w=None, reach=REACH, origins=[LAN_ORIGIN], places=["door-rom"], tags=[]), None, False),
+        ("heard on the local network, in full: where it is answered and the key it is sealed to", record(w=None, reach=REACH, origins=[LAN_ORIGIN], places=["door-rom"], tags=[]),
+         None, True),
+        ("heard on the local network from a place on a public address: no answer", record(w=None, reach="lan:8.8.8.8:47474", origins=[LAN_ORIGIN], places=["door-rom"], tags=[]),
+         None, True),
+        ("a reply address and a place on the local network: the reply address", record(reach=REACH, origins=[LAN_ORIGIN], places=["door-rom"], tags=[]), None, True),
     ]
     return [{"about": about, "record": one, "own_prefix": OWN_PREFIX, "partner": partner, "full": full,
              "contact": contact.contact_view(one, own_prefix=OWN_PREFIX, partner=partner, full=full)} for about, one, partner, full in records]

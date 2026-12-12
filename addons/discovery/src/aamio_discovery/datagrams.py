@@ -90,6 +90,22 @@ def card_datagram(card, proof):
     return CARD_MAGIC + card.encode("ascii") + b"\n" + proof.encode("ascii")
 
 
+KNOCK_MAGIC = b"AK1\n"
+# A knock is a poke on the local network, made and signed by the core (aamio poke send --over lan): this add-on carries
+# it as it is and checks nothing in it but its start, its size and that it is text.
+KNOCK_MOST = 2048
+
+
+def knock_of(data):
+    """A datagram that carries a knock, as text, or None for one that does not."""
+    if not data.startswith(KNOCK_MAGIC) or len(data) > KNOCK_MOST:
+        return None
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
 def card_of(data):
     """(card, proof) from a datagram that carries a card, or None for one that does not."""
     if not data.startswith(CARD_MAGIC):
@@ -107,21 +123,35 @@ def _exclusive(sock):
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
 
 
+class NotAllSent(OSError):
+    """A send that stopped: sent is how many datagrams the system took before it, 0 when none did."""
+
+    def __init__(self, cause, sent):
+        super().__init__(getattr(cause, "errno", None), str(cause))
+        self.sent = sent
+
+
 def send(data, host, port, source=None, broadcast=False, repeat=1, interval=1.0, sleep=time.sleep):
     """data to host:port, repeat times with interval seconds between: how many went. From source when it is given, an
-    address of this machine. Sent without a receipt: OSError when the system would not send one whole."""
+    address of this machine. Sent without a receipt: NotAllSent when the system would not send one whole, with how
+    many went before it, since one that went may be heard."""
     sent = 0
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-        if source is not None:
-            sock.bind((source, 0))
-        if broadcast:
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-        for index in range(repeat):
-            if index:
-                sleep(interval)
-            if sock.sendto(data, (host, port)) != len(data):
-                raise OSError(errno.EMSGSIZE, "the whole datagram was not sent")
-            sent += 1
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            if source is not None:
+                sock.bind((source, 0))
+            if broadcast:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            for index in range(repeat):
+                if index:
+                    sleep(interval)
+                if sock.sendto(data, (host, port)) != len(data):
+                    raise OSError(errno.EMSGSIZE, "the whole datagram was not sent")
+                sent += 1
+    except NotAllSent:
+        raise
+    except OSError as error:
+        raise NotAllSent(error, sent) from error
     return sent
 
 

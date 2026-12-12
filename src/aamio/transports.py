@@ -426,8 +426,19 @@ class Service:
         return self.state
 
     def bound(self):
-        """Whether some partner in the address book is bound to a transport; transport_config_unreadable when that cannot be known."""
-        return any(self.runtime.partner_by_key(key) is not None for key in self.config.bindings())
+        """Whether some partner in the address book is bound to a transport, or a live contact is reached on the local
+        network; transport_config_unreadable when that cannot be known."""
+        return any(self.runtime.partner_by_key(key) is not None for key in self.config.bindings()) or self.lan_transport() is not None and bool(self.contact_routes())
+
+    def contact_routes(self):
+        """b64url key -> lan:IP:PORT for each live contact reached on the local network, as the runtime last held its
+        contacts: never a binding, and each only while its contact lives (step 4 of first contact)."""
+        routes = getattr(self.runtime, "lan_routes_now", None)
+        return routes() if routes is not None else {}
+
+    def lan_transport(self):
+        """The enabled transport whose medium is lan, the one a contact on the local network is reached over, or None."""
+        return next((name for name, manifest in sorted(self.manifests().items()) if manifest.medium == "lan"), None)
 
     def has_pending(self):
         """Whether something came over a transport and waits for a read, whatever is bound now: an unbind leaves it to be read."""
@@ -445,19 +456,36 @@ class Service:
             for route in routes:
                 if route["transport"] not in names:
                     names.append(route["transport"])
+        lan = self.lan_transport() if self.contact_routes() else None
+        if lan is not None and lan not in names:
+            names.append(lan)
         return names
 
     def known_for(self, transport):
-        """The keys a transport takes messages from: partners in the address book bound to it, and no one who has left the book."""
-        return [unb64url(key) for key, routes in self.config.bindings().items()
+        """The keys a transport takes messages from: partners in the address book bound to it, and no one who has left the
+        book; and for the one that carries lan, the live contacts reached on the local network, while they live."""
+        keys = [key for key, routes in self.config.bindings().items()
                 if self.runtime.partner_by_key(key) is not None and any(route["transport"] == transport for route in routes)]
+        if transport == self.lan_transport():
+            keys += [key for key in self.contact_routes() if key not in keys]
+        return [unb64url(key) for key in keys]
 
     def route_of(self, pk):
         routes = self.config.routes(b64url(pk))
-        return routes[0] if routes else None
+        if routes:
+            return routes[0]
+        if b64url(pk) in self.contact_routes():
+            lan = self.lan_transport()
+            if lan is not None:
+                return {"transport": lan, "profile": DEFAULT_PROFILE, "contact": True}
+        return None
 
     def profile_for(self, pk):
         route = self.route_of(pk)
+        if route is not None and route.get("contact") is True:
+            # A contact's messages go sealed to its key, as the built-in profile seals them, whatever a profile kept here
+            # under that name says: a first answer is sealed to the key that knocked, never readable on the way.
+            return checked(profile_record(DEFAULT_PROFILE))
         return checked(self.config.profile(route["profile"] if route else DEFAULT_PROFILE))
 
     # ------------------------------------------------------------ running
@@ -597,11 +625,23 @@ class Service:
         """partner pk -> where it is reached on the transport, as the home keeps it, for the partners bound to it: a hint
         left behind for one no longer bound, or no longer in the address book, is never used."""
         addresses = self.config.addresses() if addresses is None else addresses
-        bound = {b64url(pk) for pk in self.known_for(name)}
-        return {unb64url(key): by[name]["address"] for key, by in addresses.items() if name in by and key in bound}
+        # A hint the home keeps is a partner's, bound to this transport: one left behind for a key that is now only a
+        # contact took the place of where the contact is reached (a review of 12 December 2026).
+        bound = {key for key, routes in self.config.bindings().items()
+                 if self.runtime.partner_by_key(key) is not None and any(route["transport"] == name for route in routes)}
+        found = {unb64url(key): by[name]["address"] for key, by in addresses.items() if name in by and key in bound}
+        if name == self.lan_transport():
+            # Where a live contact is reached, from the poke it came over or the answer to it: the place of this
+            # conversation, also for a partner, whose older hint it goes before while the contact lives.
+            for key, address in self.contact_routes().items():
+                found[unb64url(key)] = address
+        return found
 
     def _heard(self, name, pk, address):
-        """A fresh envelope from the partner came from address: kept, so the next owner of the home asks there first."""
+        """A fresh envelope from the partner came from address: kept, so the next owner of the home asks there first. Never
+        for a contact that is no partner: when it is over, nothing is left of it, its address neither."""
+        if self.runtime.partner_by_key(b64url(pk)) is None:
+            return
         try:
             self.config.set_address(b64url(pk), name, address, "heard", int(time.time()))
         except (CodedRuntimeError, OSError) as error:

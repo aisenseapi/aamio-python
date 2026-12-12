@@ -76,7 +76,7 @@ def test_whoever_knocks_holds_a_contact_and_whoever_answers_holds_one_from_the_a
     clock = Clock(pair.sender, pair.receiver)
     post_id, sent = pair.invited()
     prefix = None if place == "door" else pair.receiver.keys.hash[:8]
-    assert sent["contact"] == {"id": post_id, "role": "knocker", "state": "waiting", "hash_prefix": prefix, "key": None, "w": None, "via": [], "card": False, "ends_in": 3600}
+    assert sent["contact"] == {"id": post_id, "role": "knocker", "state": "waiting", "hash_prefix": prefix, "key": None, "w": None, "lan": None, "via": [], "card": False, "ends_in": 3600}
     assert "contact_note" not in sent and pair.sender.contact_list() == [sent["contact"]] == pair.sender.poke_list()["contacts"]
     assert pair.receiver.contact_list() == [] and pair.receiver.poke_list()["contacts"] == [], "receiving a poke, and listing it, holds nothing"
     assert not os.path.exists(os.path.join(pair.receiver.home, "contacts.json"))
@@ -84,7 +84,7 @@ def test_whoever_knocks_holds_a_contact_and_whoever_answers_holds_one_from_the_a
     clock.pass_(60)
     answer = pair.receiver.poke_answer(post_id, "Hei.")
     assert answer["outcome"] == "delivered" and "contact_note" not in answer and "contact" not in answer
-    theirs = {"id": post_id, "role": "answerer", "state": "open", "hash_prefix": pair.sender.keys.hash[:8], "key": pair.sender.keys.public, "w": sent["inbox"], "via": [],
+    theirs = {"id": post_id, "role": "answerer", "state": "open", "hash_prefix": pair.sender.keys.hash[:8], "key": pair.sender.keys.public, "w": sent["inbox"], "lan": None, "via": [],
               "card": False, "ends_in": 3540}
     assert pair.receiver.contact_list() == [theirs] == pair.receiver.poke_list()["contacts"], "as long as the poke's inbox takes writes"
     assert pair.sender.contact_list() == [dict(sent["contact"], ends_in=3540)], "and the knocker's from the poke, with no answer read yet: the two end together"
@@ -95,7 +95,7 @@ def test_whoever_knocks_holds_a_contact_and_whoever_answers_holds_one_from_the_a
 
     clock.pass_(40)
     assert [entry["body"]["text"] for entry in read_all(pair.sender)] == ["Hei."]
-    ours = {"id": post_id, "role": "knocker", "state": "open", "hash_prefix": pair.receiver.keys.hash[:8], "key": pair.receiver.keys.public, "w": answer["reply_to"], "via": [],
+    ours = {"id": post_id, "role": "knocker", "state": "open", "hash_prefix": pair.receiver.keys.hash[:8], "key": pair.receiver.keys.public, "w": answer["reply_to"], "lan": None, "via": [],
             "card": False, "ends_in": 3500}
     assert pair.sender.contact_list() == [ours]
     (said,) = notes(pair.sender, "contact_open")
@@ -231,7 +231,7 @@ def test_a_poke_sent_with_a_card_goes_through_its_door_and_only_the_key_on_it_is
     prefix = receiver.keys.hash[:8]
     assert sent["poke"] == {"card": {"address": made["address"], "key": receiver.keys.public, "hash_prefix": prefix, "name": "stue-tv", "via": []},
                             "note": "A contact invitation. An answer comes to your board inbox, which read shows, and the conversation goes on from the reply address it gives."}
-    assert sent["contact"] == {"id": post_id, "role": "knocker", "state": "waiting", "hash_prefix": prefix, "key": receiver.keys.public, "w": None, "via": [], "card": True, "ends_in": 3600}
+    assert sent["contact"] == {"id": post_id, "role": "knocker", "state": "waiting", "hash_prefix": prefix, "key": receiver.keys.public, "w": None, "lan": None, "via": [], "card": True, "ends_in": 3600}
     (post,) = [one["record"] for one in pair.service.posts]
     assert (post["scope"], post["tags"], post["kind"], post["text"]) == (made["address"], ["poke." + prefix], "need", "Fra kortet.")
     assert [one["name"] for one in sender.scope_list()] == [], "the scope on a card is posted to and never held"

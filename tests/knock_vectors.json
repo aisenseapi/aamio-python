@@ -1,0 +1,1007 @@
+{
+ "about": "A poke on the local network, format 1, the same in aamio-python, aamio-php and aamio-js: what make writes from its arguments, and what read makes of a datagram, or why it is no knock. Made from the reference in aamio-python; every edition is tested against this file. Datagrams are hex. The knocker's key is made from seed_hex, the 32 bytes Ed25519 is made from.",
+ "magic": "AK1\n",
+ "signing_prefix_hex": "61616d696f2d6b6e6f636b2d763100",
+ "max_bytes": 2048,
+ "fields": [
+  "v",
+  "card",
+  "key",
+  "reach",
+  "title",
+  "text",
+  "made_at",
+  "ttl"
+ ],
+ "ttl_min": 60,
+ "ttl_max": 3600,
+ "ttl_default": 1800,
+ "title_most": 120,
+ "text_most": 1000,
+ "made_most": 9999999999,
+ "skew": 120,
+ "seed_hex": "0707070707070707070707070707070707070707070707070707070707070707",
+ "public_key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+ "make": [
+  {
+   "about": "a knock",
+   "args": {
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 1800
+   },
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a3679796c334f564b42695645363150653657704942737261367631515349386d6556774f75503079686a584b7364333564634e416f4353344a30744b6e63666874665134513875517275724c3430536d694e73464367",
+   "read": {
+    "id": "6fc6bfec7c56b36eb954995daedb5c46",
+    "key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 1800,
+    "expire_at": 1797001800
+   }
+  },
+  {
+   "about": "words outside ASCII, a slash, a tab, a control character, DEL and a line separator, written as they are where JSON lets them be",
+   "args": {
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei p\u00e5 deg \ud83d\ude00",
+    "text": "Kaffe / te?\t\"ja\" \\ nei\u0001\u007f\u2028slutt",
+    "made_at": 1797000000,
+    "ttl": 1800
+   },
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a224865692070c3a52064656720f09f9880222c2274657874223a224b61666665202f2074653f5c745c226a615c22205c5c206e65695c75303030317fe280a8736c757474222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a47684d5f755f77364f306e6c436e59724f6e7245677032417a6d766f51465f7664754f4846573971666e6d6747704e7338725a654e43505341627a3067702d4149634a73786a5631706f3268535545434f5054614351",
+   "read": {
+    "id": "f47c5415267f62f2f5ea82141dda1fb3",
+    "key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei p\u00e5 deg \ud83d\ude00",
+    "text": "Kaffe / te?\t\"ja\" \\ nei\u0001\u007f\u2028slutt",
+    "made_at": 1797000000,
+    "ttl": 1800,
+    "expire_at": 1797001800
+   }
+  },
+  {
+   "about": "the shortest time",
+   "args": {
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 60
+   },
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a36307d0a6f673874433745444c463446554e4a6c45415f6e5058694c504a3179753153647653754c6c394439703159496b77427043784f335859586d61435946425a41416b564b735a587a4d74742d363276624558345f4a4277",
+   "read": {
+    "id": "5fbd5c22c042ef6b21266d924658c1fb",
+    "key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 60,
+    "expire_at": 1797000060
+   }
+  },
+  {
+   "about": "the longest time",
+   "args": {
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 3600
+   },
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a333630307d0a61305a787271584d326672785a5a575a746444745a6e394f4635456a585530664353434432486757456c562d6f514b754e554a59506c31634e5274734d66624f72745368536f6d5f54776c4549345376616343634477",
+   "read": {
+    "id": "e750ad5dec318f3c0c910092c02f15ae",
+    "key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 3600,
+    "expire_at": 1797003600
+   }
+  },
+  {
+   "about": "the first second",
+   "args": {
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": 0,
+    "ttl": 1800
+   },
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a302c2274746c223a313830307d0a723439454c654b4e325069786d4a5545666a5a43746b5644625f7454634744575276554a3251615848434c575f72786a3936782d4441442d4a6e4c59513831737141476971376c6f5f68436136306e79353871514467",
+   "read": {
+    "id": "8499b8fa129fb854c5e5c37912187c3a",
+    "key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": 0,
+    "ttl": 1800,
+    "expire_at": 1800
+   }
+  },
+  {
+   "about": "the last second there is",
+   "args": {
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": 9999999999,
+    "ttl": 1800
+   },
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a393939393939393939392c2274746c223a313830307d0a4830306a7a5072694a366e4d362d6d55566a3773416d394d2d313737346f6766786658673658434b4e31443376664245396f73526a2d732d44726564457743742d356a327253557548653653714a69303531436d4177",
+   "read": {
+    "id": "08379e1b0974febe3d4f687ecb2f8a3a",
+    "key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": 9999999999,
+    "ttl": 1800,
+    "expire_at": 10000001799
+   }
+  },
+  {
+   "about": "a title as long as it may be, counted in characters",
+   "args": {
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ud83d\ude00",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 1800
+   },
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a226161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161f09f9880222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a5667394552615631677844572d575f485853354f5452386c36656a74346c73476f6b4747666d75595156535639566d783149797851767067696d476f434f4347712d6b464a7273365f4c3461626d504b746d387a4151",
+   "read": {
+    "id": "db7b7146eca982137e9502d84657c39a",
+    "key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ud83d\ude00",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 1800,
+    "expire_at": 1797001800
+   }
+  },
+  {
+   "about": "a text as long as it may be",
+   "args": {
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "made_at": 1797000000,
+    "ttl": 1800
+   },
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a2262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a6f414a72797058486169554f53745638534a4250504c6b5744574c39345868727277797949654465546d6b484c61545275797142716a537962613343595a58456d38714d434e685f4c634b7341447566584a46554151",
+   "read": {
+    "id": "c9ede41738c0463b6df84b9db8410c6f",
+    "key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "made_at": 1797000000,
+    "ttl": 1800,
+    "expire_at": 1797001800
+   }
+  },
+  {
+   "about": "a title of nothing but a no-break space is not blank",
+   "args": {
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "\u00a0",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 1800
+   },
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22c2a0222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a5f725a434e357539775147734f47447178366467672d6f703065336a316430796f5f4c7a504b54494e63754254387a6b47544f4c775567686a49586f4c6a414d4e58795f37525a6b5073474e39524339755250504477",
+   "read": {
+    "id": "a1e05a8c107652a38775e324df4d485c",
+    "key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "\u00a0",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 1800,
+    "expire_at": 1797001800
+   }
+  },
+  {
+   "about": "a title that is blank",
+   "args": {
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": " \t\r\n",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 1800
+   },
+   "refused": "invalid_title"
+  },
+  {
+   "about": "a title that is empty",
+   "args": {
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 1800
+   },
+   "refused": "invalid_title"
+  },
+  {
+   "about": "a title a character too long",
+   "args": {
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ud83d\ude00",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 1800
+   },
+   "refused": "invalid_title"
+  },
+  {
+   "about": "a text that is blank",
+   "args": {
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "   ",
+    "made_at": 1797000000,
+    "ttl": 1800
+   },
+   "refused": "invalid_text"
+  },
+  {
+   "about": "a text a character too long",
+   "args": {
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "made_at": 1797000000,
+    "ttl": 1800
+   },
+   "refused": "invalid_text"
+  },
+  {
+   "about": "a text that is no text",
+   "args": {
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": 7,
+    "made_at": 1797000000,
+    "ttl": 1800
+   },
+   "refused": "invalid_text"
+  },
+  {
+   "about": "a place that is a public address",
+   "args": {
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:8.8.8.8:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 1800
+   },
+   "refused": "invalid_reach"
+  },
+  {
+   "about": "a place with no medium",
+   "args": {
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 1800
+   },
+   "refused": "invalid_reach"
+  },
+  {
+   "about": "a time before the first second",
+   "args": {
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": -1,
+    "ttl": 1800
+   },
+   "refused": "invalid_time"
+  },
+  {
+   "about": "a time past the last second there is",
+   "args": {
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": 10000000000,
+    "ttl": 1800
+   },
+   "refused": "invalid_time"
+  },
+  {
+   "about": "a time with a fraction",
+   "args": {
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": 1797000000.5,
+    "ttl": 1800
+   },
+   "refused": "invalid_time"
+  },
+  {
+   "about": "a time that is true",
+   "args": {
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": true,
+    "ttl": 1800
+   },
+   "refused": "invalid_time"
+  },
+  {
+   "about": "a life too short",
+   "args": {
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 59
+   },
+   "refused": "invalid_time"
+  },
+  {
+   "about": "a life too long",
+   "args": {
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 3601
+   },
+   "refused": "invalid_time"
+  },
+  {
+   "about": "a card that is no text",
+   "args": {
+    "card": 5,
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 1800
+   },
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "a datagram too large",
+   "args": {
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00",
+    "made_at": 1797000000,
+    "ttl": 1800
+   },
+   "refused": "too_large"
+  }
+ ],
+ "read": [
+  {
+   "about": "as make writes it",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a3679796c334f564b42695645363150653657704942737261367631515349386d6556774f75503079686a584b7364333564634e416f4353344a30744b6e63666874665134513875517275724c3430536d694e73464367",
+   "read": {
+    "id": "6fc6bfec7c56b36eb954995daedb5c46",
+    "key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 1800,
+    "expire_at": 1797001800
+   }
+  },
+  {
+   "about": "spaces, tabs and carriage returns around the members are JSON's own, and a line feed is not, since it ends the body",
+   "datagram_hex": "414b310a20097b227622203a0d2031202c09226361726422203a0d202261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f22202c09226b657922203a0d2022366b7073592d4b635567712d39564237457937462d5a56486471362d766e7553516837716152524730697722202c0922726561636822203a0d20226c616e3a3139322e3136382e322e33313a343734373422202c09227469746c6522203a0d202248656922202c09227465787422203a0d20224572206475206465723f22202c09226d6164655f617422203a0d2031373937303030303030202c092274746c22203a0d20313830307d0d200a423657526a4d37344366684177596876374e783956326c653351503671333165786677376c734b317749495f54513971764f4f554a7133756b306f68617171484a756f70773669766736693450645a4759754c334341",
+   "read": {
+    "id": "381c56ef90686bb97795e5bfcbd9096f",
+    "key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 1800,
+    "expire_at": 1797001800
+   }
+  },
+  {
+   "about": "a time written with a fraction of nothing is whole",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302e302c2274746c223a313830307d0a4237357444746b494a5058766e435a4959687a454652586464563953473443324c73747a32436c6f446866395f39364d717a355151693942707930566b467272656f3878366b6f465241616b55512d394756464a4177",
+   "read": {
+    "id": "8c27e7278733dedf6c51e29807a4d0e1",
+    "key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 1800,
+    "expire_at": 1797001800
+   }
+  },
+  {
+   "about": "a time written with an exponent is whole",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a312e37393765392c2274746c223a313830307d0a47414e587a5279302d484d3562446b43467266303179487445653648437570656f534946576e447038784d3078766432666a416b5430774a4946477273667631503368534333676350644d582d436c6f4d336d654441",
+   "read": {
+    "id": "8afbcee4494f18d1b4c55185bd068411",
+    "key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 1800,
+    "expire_at": 1797001800
+   }
+  },
+  {
+   "about": "a life written with an exponent is whole",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a312e38452b337d0a636a39366771484a4e4147684341545f48374b334b356d444e33716b7a74634c5736516733327133612d367a365149746e686d5372772d66494758773377614b2d6a6e4667306d634c4c6b386851744e786671744451",
+   "read": {
+    "id": "b336f5595d13776721327a1924f0b96f",
+    "key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 1800,
+    "expire_at": 1797001800
+   }
+  },
+  {
+   "about": "a version written as 1.0 is 1",
+   "datagram_hex": "414b310a7b2276223a312e302c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a737a566e413453646f764c4b426a7141526e5a71717179327a62476d466d45347143464b304d6b5f66754e6c666d3542736f44384239705f396b48764a30774d666f35706a5068565930794466776678596a54544141",
+   "read": {
+    "id": "644e0e8e0dfbdcca740d4d0842c57c73",
+    "key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 1800,
+    "expire_at": 1797001800
+   }
+  },
+  {
+   "about": "a time written as minus nothing is the first second",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a2d302c2274746c223a313830307d0a376c727967307135416833537736726b37723642436559634c36656a34556f734b64484f4c6f4a5433554d3876444c6b51456f717863763574754c30746779526b456e58576d775f4342325f46526f517243734c4277",
+   "read": {
+    "id": "92c52c8e4ce7917c32c73ad42448f37d",
+    "key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": 0,
+    "ttl": 1800,
+    "expire_at": 1800
+   }
+  },
+  {
+   "about": "a time with a fraction",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302e352c2274746c223a313830307d0a6e4336474c39737a59426b4748473159494a66357756676872316a4d6e77566c5069534452486d456e416e6b5f41655f6c39664d3834365662536a6b537478316267675832505068594d473345385f626b3331324267",
+   "refused": "invalid_time"
+  },
+  {
+   "about": "a time past the last second there is",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a31303030303030303030302c2274746c223a313830307d0a467771494670497a413542344431486b57564d4b7033355775626e5a5f5964577976637054786a4b6c6179366449564d65417a554e474f5552575a624e43596246485f64457430684663337841645277554930754451",
+   "refused": "invalid_time"
+  },
+  {
+   "about": "a time far past what a whole number holds",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a3132333435363738393031323334353637383930313233343536373839302c2274746c223a313830307d0a4631787759646a742d6f7031725679367266304f6674782d444a434d547372386d63735564622d7561335272336137436669473747785857776b37737079476965796774713177357a536f7756486c57734a574a4467",
+   "refused": "invalid_time"
+  },
+  {
+   "about": "a time too large to be a number",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a31653939392c2274746c223a313830307d0a67306346586d2d76414f5f6b4779486b344b424e596177486371654b62724c32463053397143644947624b4c4e4f564a4e7872776c5459597059434f675f62377363506d4a4b354b75794a355979776a65624d5a4367",
+   "refused": "invalid_time"
+  },
+  {
+   "about": "a time before the first second",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a2d312c2274746c223a313830307d0a6778477144635132596d4546464332426d3274305a484b4c7267485a59527142744d7a7572724671376e76436c6151452d2d676a4b59485a64514c347947346a78462d444b556d79386f32476b584e6a38616f584467",
+   "refused": "invalid_time"
+  },
+  {
+   "about": "a time that is text",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a2231373937303030303030222c2274746c223a313830307d0a5069594770556f3169322d43557743665071364b2d4e5f4d6b386332613764544b50596a77476734534c6962307a7259306f4a31334f7771556d4b5957767157676155653368346c3362534d5a58443931377a5a4241",
+   "refused": "invalid_time"
+  },
+  {
+   "about": "a time that is true",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a747275652c2274746c223a313830307d0a456d67344a75337a47562d5932536367544a355a314e46385a6939626942524756744f316f69675f4e4e304c356f4e53774c6a6771556167416976516d386b4157366f62584d636e4269384277594b704434354c4151",
+   "refused": "invalid_time"
+  },
+  {
+   "about": "a life too short",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a35397d0a4f6a43444a37536a6d635242473069556839613365363550364b674332594d7078496f71645a6e7a6c64474f38525468567a574b42426145575871615739366676795075713763523263416a53626e4f47304d4a4167",
+   "refused": "invalid_time"
+  },
+  {
+   "about": "a life too long",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a333630317d0a586c4f6f6276686156457976426875705267736444325535544a513664374f6a684d335a616e7437426a304c4c4a636e4e4d6b71417a5131363248516a785a615943644b49476c717532796653737735626563544151",
+   "refused": "invalid_time"
+  },
+  {
+   "about": "a life that is none",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a6e756c6c7d0a55586555455f63355968627249574f626973476a6a514c2d5744466a4c6b49724b6f4c43775542466569744c657668356d6e537361764543757244746b4654353048674276636537303263315050764564626a484241",
+   "refused": "invalid_time"
+  },
+  {
+   "about": "a version of 2",
+   "datagram_hex": "414b310a7b2276223a322c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a4b73652d56744b4964303358476d67487a46783973617a4132365f6a485132594d7144395472503677317a66656f664f2d766c4d716f6879487545425a475a755879596748674433626b5a3772425f6f437153554377",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "a version that is true",
+   "datagram_hex": "414b310a7b2276223a747275652c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a6d3174466544314d366e6e4e67426c426a6a3445585852307949413365737373506545476e5977674b5130587a553957326665317277443335436749346758703069586f4d6c556135784e55347654416f584c364367",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "a version that is text",
+   "datagram_hex": "414b310a7b2276223a2231222c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a4f336c3077336b7268635744356e563256774273546467747a663835334e47762d776f3642714a5a437a524a4654747262727438304b6737382d2d5067304a6b4f747876424d43685630337276386e67787539774267",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "of two members with one name the last is read",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a2248616c6c6f222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a714c3638676d50526f454b6735646c45573775306a7776522d574c2d3768772d656c2d4f63656d56745a6f6a624a397644327a534d3747697a3975554556613158776b54776437716c6f4756353350704a6c41734151",
+   "read": {
+    "id": "b42e19bbd2673aab498b6ecb613be4ac",
+    "key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 1800,
+    "expire_at": 1797001800
+   }
+  },
+  {
+   "about": "a member more",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830302c226578747261223a317d0a727031436231356634316d5651447770576f30445871706a46596d5866433644514c3871476551314f4674645a5a4f394c466a6336545969773966562d33716556655372496670474851633547763779334656564467",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "a member more, named __proto__",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830302c225f5f70726f746f5f5f223a7b7d7d0a734e50726b50696b346a694c45425732536277427249574c514c43716c4a394a44394b314a386f676669632d504e674170316d34376e777441467966597437366d374d566e736a304c36536d304f3161795530704477",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "a member more that differs from one only by case",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830302c225469746c65223a2278227d0a4a413151575a7167423069736d514f4e78534344613566416d676a53514e725359484f7832324f346c6f546c6870664536344c2d6a724f646e364c375972502d5a73754f6d743149636435587431596f6c5550534277",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "a member less",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030307d0a44505267634a71726e78346f2d666e4a453273524a376268553737524b4d4977494a67526e536c35786e49577858396a42424c4e385a754357746b4a7331597a53484256777879375a69336161565a2d516944794267",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "a body that is a list",
+   "datagram_hex": "414b310a5b312c20325d0a4f6376496f4e52456b552d336b4a4d4a61786b6d347535375a545f5534716b6538714164577a4e625a595756756553374648385263574d4a7477325345745657544e43316d3237354d506b316b63704e4e464b4d4167",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "a body that is a string",
+   "datagram_hex": "414b310a226b6e6f636b220a75384c7865545956512d67444c6769524d52716e585536366a74785a523257316f766e4d47416f693148484d6c75645247684f4132475670624f355a4233626f442d6a30656a544d3943446954335a746673645f4451",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "a body that is not JSON",
+   "datagram_hex": "414b310a7b6e6f74206a736f6e7d0a4b7766514d417663316a4d45444f68417a357237495977316163676f6c312d793056444357786969386a61573168565a55462d5a796a686d472d626d70756272364e6350426448424b437967386e52576a4241564477",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "a number that is not a number",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a4e614e7d0a674f454d67764c2d4437792d705244516f7064664573356837516a4c33516b63734b6e6c77317964505858387263615a6f6d4957645a72774b78433473345438464d5635315a5477315233366730324b4e78745a4467",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "a body with a byte order mark",
+   "datagram_hex": "414b310aefbbbf7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a303755476a7377426d5753687a6263596d52574977686b614e4f5f4b4a5136786368687350774c726b7a63716a4f5f414c76754e6971503937464863754263327876766d6a53377a6776396941594d686d6975494167",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "a title that is blank",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22205c745c725c6e222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a645873644a42637a47387557434e3068635f654358785154536f35545f5267424b6533393355446c52673559596254397055455539734f3835594c50475f6964672d356661755546486947574f58484a713365324367",
+   "refused": "invalid_title"
+  },
+  {
+   "about": "a title of nothing but a no-break space is not blank",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22c2a0222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a5f725a434e357539775147734f47447178366467672d6f703065336a316430796f5f4c7a504b54494e63754254387a6b47544f4c775567686a49586f4c6a414d4e58795f37525a6b5073474e39524339755250504477",
+   "read": {
+    "id": "a1e05a8c107652a38775e324df4d485c",
+    "key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "\u00a0",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 1800,
+    "expire_at": 1797001800
+   }
+  },
+  {
+   "about": "a title of nothing but an ideographic space is not blank",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22e38080222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a416a46456778754b3857734672795836304d6e574f425543796e794c766a56314b4930544a517a4b48553636486945614d395069647a776a45485033304e5147647370632d516938347356746472514474586f784277",
+   "read": {
+    "id": "ab4d9b5163b6c5f5178993e969b57e8d",
+    "key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "\u3000",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 1800,
+    "expire_at": 1797001800
+   }
+  },
+  {
+   "about": "a title as long as it may be, counted in characters",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a226161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161f09f9880222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a5667394552615631677844572d575f485853354f5452386c36656a74346c73476f6b4747666d75595156535639566d783149797851767067696d476f434f4347712d6b464a7273365f4c3461626d504b746d387a4151",
+   "read": {
+    "id": "db7b7146eca982137e9502d84657c39a",
+    "key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ud83d\ude00",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 1800,
+    "expire_at": 1797001800
+   }
+  },
+  {
+   "about": "a title a character too long",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161f09f9880222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a744d55557a377543574c45706c6b414a325f6c6f47555242692d7775485f6e66755a4b5a6f767a4a436d5a6e316f72617051316458366e45584a6476734f6d383349777779684e3536326e2d354837785a3054324277",
+   "refused": "invalid_title"
+  },
+  {
+   "about": "a text a character too long",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a226262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a74556d316535574f6c464c754c56433738594133576d664f456b7a65686e6a304e5f696562436f74484831445f576f497a4d713839364f723052644d4c3832623253363943413269374745365f3062725f6d67684341",
+   "refused": "invalid_text"
+  },
+  {
+   "about": "a title that is no text",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a352c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a6f484a4a474d507854446f476f43622d347835426f454d71336838685547756448556656677139574d6777364d6374316542774a695768595a73783864344b784c4f6d4969794c6e6c6771455777344d344c4c624477",
+   "refused": "invalid_title"
+  },
+  {
+   "about": "half of a pair in the text, as an escape",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f5c7564383030222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a5a6c7635773934625a4c52453035485942313349576870547374486c4e664136643436346c426566473039344c6865773055623467436b4d4a2d723571764a674f3953586a386a5f595834546c6154593276386f4151",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "half of a pair in the card, as an escape",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a225c756463303061616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a364b75624654414150623267465878317435376a3771447669676758576d2d7879445738654e73716d5f636d4e6c4b315a6765643477674f4246357442464938664f6330636e2d4545753771373843697048306b4351",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "a whole pair as two escapes is the character",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f205c75643833645c7564653030222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a783576415262466668664f68534e327a635375655468353657375972366a50624d3156506931417446416c6a45344b4566326774474a494f6e35304d7a316f723948434454684b5a494d4173345a586a456f7a4f4267",
+   "read": {
+    "id": "ddf0ffbacda31acb9d8c2b42aea83e70",
+    "key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der? \ud83d\ude00",
+    "made_at": 1797000000,
+    "ttl": 1800,
+    "expire_at": 1797001800
+   }
+  },
+  {
+   "about": "escapes JSON has are read as what they stand for",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22485c753030653969205c2f205c2264755c22222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a586f4646796979354f5f54784f77646e49316e4c764a57326b666253463130464b5266685a364c34784b77556c4b454736497037537271354e3038686e33374c64664e587052395671767a676235637348797a454341",
+   "read": {
+    "id": "ce3ae3ae154807da1b33fb44e2cbd329",
+    "key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "H\u00e9i / \"du\"",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 1800,
+    "expire_at": 1797001800
+   }
+  },
+  {
+   "about": "a key that is no key",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a226e6f2d6b6579222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a723636466b766c4d346f6a32373579592d6a6663334c6738616733314a4376536e5545775f4a7669532d764f487a634f4a6b77654b517a303446727269656f4c67656f31755259537446774758686a48457769514167",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "a key with padding",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e755351683771615252473069773d222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a45496f696456447833487a44376e3438794d42366c47706c3942663954694474792d782d74615a79634930484874336a4c565436557551356164506e534963725257774a6e383949544d69715f51445f4e6d69494341",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "a key written in the standard alphabet, with the same bytes and a signature that fits them, is no key",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592b4b635567712b39564237457937462b5a56486471362b766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a43687068345246656479693272706f494f474d636464686741324b466c77716c434c31755541344d37664f71544a595744506c68474e674f4f7a6644374d7250334334314168364b744e616e73443241426e6a5f4477",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "a tab inside a string as it is, not as an escape, is no JSON",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a2248096569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a345063345433716950725855316f5843436d466133514f597a306a6b5367475a53676f59536b6f45696d5f4e46724152446d333356755a52734c6a69647a7748796b4242616c383730784f6142434672527472474341",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "a control character inside a string as it is is no JSON",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f01222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a4849445570433962535563346277323859514e5f436469646b364a4d726971785f496344676e4f4a63763467553035514337544859724569613939335972454454445a486f70737235664d634d534c3743364d494167",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "a place on a public address",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a382e382e382e383a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a31536677366e565561326447644e6e6c4f6254494f373658596a394247635a43572d4e6e3863476357444a6c4f5a48324b5875443132565a65315a5f4b2d6a4c684f7357537362446c38424b704e34712d646a504351",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "a place with port 0",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a30222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a5f5a307a446e6a334465557953767a30757270314257616b446a2d74464a636b3264736e2d396b4f4846666f6d4465317869756d4b774e38784e3362654b474f6f4f77666932744d4179446e76427769655071354177",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "a place with a port past 65535",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3635353336222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a35344a4d75714f49545876673036615f6a394e39666f47747943496267447533493967554c595965416b4d505870696a565377724839685a546d533171724f554667435066635751794931346d6e51644d5455334251",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "a place with a number written with a leading zero",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e30322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a30332d38742d68425341737a5576462d70303235556a394249314148636a586c446a716b6262446d65585344484a7934414843306d384a635931626a64515f4d6b3875374277386c2d4e77596b38767431466a654367",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "a place that is a name",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a7072696e7465722e6c6f63616c3a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a354f6a7072754c7639504f73753469496d4c456e4352544761484a465f3052594a526d6236474975645450476a7a6d38306d675a4466597441486b5176486b47657a46706c39307559455941535930775a6469644467",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "a card that is no text",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a352c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a5261666f736e4476613830396f4377336c7a5046535a4279736831396e657055415f4c426a56745472484c622d504c5a44464249557365522d6d59337247426248457753675a686a73724b50586e6c6d716d4b714441",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "the body changed after it was signed",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a4c6b635770477241444b72567a6d554a744e30653073784c732d793673734a434f75384b4a392d764a7856654342517a2d6e615a6c4f50326730554238465a6341356c3773384230473768423466497547644a374151",
+   "refused": "bad_signature"
+  },
+  {
+   "about": "signed by another key than the one in it",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a30716455755f5263677a4361633143735977706d6e4841575837796c496a6f616f77776147516f533975376e712d7a395870374362476a6a65736850663365316f5969363432595a4e417a6a426c2d4e7552765a4441",
+   "refused": "bad_signature"
+  },
+  {
+   "about": "signed without the prefix",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a515872647035617967746f6e6f5357684f6549766a49686e6d7034306e55476e465631636d48334a67544b78546858424251794f59564c533449524a4e36776f34515f716a73386e3666536333354d4a6b41464f4477",
+   "refused": "bad_signature"
+  },
+  {
+   "about": "a signature a character short",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a3679796c334f564b42695645363150653657704942737261367631515349386d6556774f75503079686a584b7364333564634e416f4353344a30744b6e63666874665134513875517275724c3430536d694e734643",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "a signature with a character that is not base64url",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a3679796c334f564b42695645363150653657704942737261367631515349386d6556774f75503079686a584b7364333564634e416f4353344a30744b6e63666874665134513875517275724c3430536d694e7346432b",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "a line end after the signature",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a3679796c334f564b42695645363150653657704942737261367631515349386d6556774f75503079686a584b7364333564634e416f4353344a30744b6e63666874665134513875517275724c3430536d694e734643670a",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "a line end inside the body",
+   "datagram_hex": "414b310a7b2276223a312c0a2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a567130456842526867754941547a5a6c31356d2d464335766a707644344f52693158616648566e6f645363685732796f5168484346414650774a7357563170663556724852513577547950526177754f675466554367",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "no magic",
+   "datagram_hex": "7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a3679796c334f564b42695645363150653657704942737261367631515349386d6556774f75503079686a584b7364333564634e416f4353344a30744b6e63666874665134513875517275724c3430536d694e73464367",
+   "refused": "not_a_knock"
+  },
+  {
+   "about": "another magic",
+   "datagram_hex": "414b320a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a3679796c334f564b42695645363150653657704942737261367631515349386d6556774f75503079686a584b7364333564634e416f4353344a30744b6e63666874665134513875517275724c3430536d694e73464367",
+   "refused": "not_a_knock"
+  },
+  {
+   "about": "bytes that are no UTF-8",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a2248ff69222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a3679796c334f564b42695645363150653657704942737261367631515349386d6556774f75503079686a584b7364333564634e416f4353344a30744b6e63666874665134513875517275724c3430536d694e73464367",
+   "refused": "invalid_knock"
+  },
+  {
+   "about": "a datagram too large",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a22f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880f09f9880222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a7872596854516277795f47666e456f5a6551686f557a6d304b623774537833313759516a486d7779544e5743646268386b51495648472d6a2d6c715a62427a76716933382d67474f395f63705879534e725f4a514141",
+   "refused": "too_large"
+  },
+  {
+   "about": "a datagram as large as it may be",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f78787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a5136336464476368566c43725349754b7078636d6a4c384364706a774a7755546c423777766f477647787534482d31755f477272706f304e396f6d71777537514765616a7775527759694471336666593839696e4251",
+   "read": {
+    "id": "ecb88ae26d46981264a064ba22dbae68",
+    "key": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+    "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURoxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "reach": "lan:192.168.2.31:47474",
+    "title": "Hei",
+    "text": "Er du der?",
+    "made_at": 1797000000,
+    "ttl": 1800,
+    "expire_at": 1797001800
+   }
+  },
+  {
+   "about": "a datagram a byte too large",
+   "datagram_hex": "414b310a7b2276223a312c2263617264223a2261616d696f3a73636f70652f6b377271326d3478773574627a33796436656e613f6e3d6669656c6426743d3230303030303030303026763d6c616e266b3d3131715941594b7843726656535f3754795751484f6737686376506170694d6c727749616150634855526f7878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878222c226b6579223a22366b7073592d4b635567712d39564237457937462d5a56486471362d766e75535168377161525247306977222c227265616368223a226c616e3a3139322e3136382e322e33313a3437343734222c227469746c65223a22486569222c2274657874223a224572206475206465723f222c226d6164655f6174223a313739373030303030302c2274746c223a313830307d0a677030787743695a4a556f4a6c446a756f446751707a4e2d6e57537276333843724f764e665a4644785670466e566f346471386272364946653544757743375745742d5f47765f6236624141385479772d6c456a4377",
+   "refused": "too_large"
+  }
+ ],
+ "reach": [
+  {
+   "text": "lan:192.168.1.31:47474",
+   "reach": "lan:192.168.1.31:47474"
+  },
+  {
+   "text": "lan:10.0.0.1:1",
+   "reach": "lan:10.0.0.1:1"
+  },
+  {
+   "text": "lan:10.255.255.255:65535",
+   "reach": "lan:10.255.255.255:65535"
+  },
+  {
+   "text": "lan:172.16.0.1:47474",
+   "reach": "lan:172.16.0.1:47474"
+  },
+  {
+   "text": "lan:172.31.255.254:47474",
+   "reach": "lan:172.31.255.254:47474"
+  },
+  {
+   "text": "lan:172.32.0.1:47474",
+   "reach": null
+  },
+  {
+   "text": "lan:172.15.255.255:47474",
+   "reach": null
+  },
+  {
+   "text": "lan:127.0.0.1:47474",
+   "reach": "lan:127.0.0.1:47474"
+  },
+  {
+   "text": "lan:169.254.1.1:47474",
+   "reach": "lan:169.254.1.1:47474"
+  },
+  {
+   "text": "lan:8.8.8.8:47474",
+   "reach": null
+  },
+  {
+   "text": "lan:0.0.0.0:47474",
+   "reach": null
+  },
+  {
+   "text": "lan:255.255.255.255:47474",
+   "reach": null
+  },
+  {
+   "text": "lan:192.168.1.31:0",
+   "reach": null
+  },
+  {
+   "text": "lan:192.168.1.31:65536",
+   "reach": null
+  },
+  {
+   "text": "lan:192.168.1.31:99999",
+   "reach": null
+  },
+  {
+   "text": "lan:192.168.1.31:047474",
+   "reach": null
+  },
+  {
+   "text": "lan:192.168.01.31:47474",
+   "reach": null
+  },
+  {
+   "text": "lan:192.168.1.256:47474",
+   "reach": null
+  },
+  {
+   "text": "lan:192.168.1:47474",
+   "reach": null
+  },
+  {
+   "text": "lan:192.168.1.31",
+   "reach": null
+  },
+  {
+   "text": "LAN:192.168.1.31:47474",
+   "reach": null
+  },
+  {
+   "text": " lan:192.168.1.31:47474",
+   "reach": null
+  },
+  {
+   "text": "lan:192.168.1.31:47474 ",
+   "reach": null
+  },
+  {
+   "text": "lan:[::1]:47474",
+   "reach": null
+  },
+  {
+   "text": "lan:printer.local:47474",
+   "reach": null
+  },
+  {
+   "text": "lan:192.168.1.31:4747\u0664",
+   "reach": null
+  },
+  {
+   "text": "lan:\u066192.168.1.31:47474",
+   "reach": null
+  },
+  {
+   "text": "",
+   "reach": null
+  }
+ ]
+}

@@ -26,6 +26,7 @@ import queue
 import re
 import threading
 import time
+from types import SimpleNamespace
 
 from . import cards, storage
 from .client import AamioClient, DEFAULT_HOST, is_scope_address, is_scope_key, make_scope_key, normalize_allow, scope_address
@@ -36,6 +37,8 @@ from .pokes import Pokes, poke_tag
 from .contact import ContactAuthority, DEFAULT_TEXT as CONTACT_TEXT, DEFAULT_TITLE as CONTACT_TITLE, PREFIX as CONTACT_PREFIX
 from .contact import action_key as contact_action_key, fingerprint as contact_fingerprint, reply_address as contact_reply_address, text_digest as contact_text_digest
 from .contact import CONTACT_TTL, CONTACTS_MOST, card_knock, contact_fits, contact_left, contact_record, contact_summary
+from . import knock as lan_knock
+from .knock import reach_of as lan_reach
 from .pair import CODE as PAIR_CODE, NUMBER_BYTES as PAIR_NUMBER_BYTES, PAIR_NOTED, PAIR_TEXT, PAIR_TOLD, PAIR_TOLD_WAITING
 from .pair import is_pair_id, pair_chosen, pair_confirm, pair_digest, pair_join, pair_message, pair_next, pair_of, pair_offer, pair_read, pair_refuse, pair_reveal, pair_said
 from .pair import PAIR_OVER, pair_start, pair_take
@@ -5826,7 +5829,7 @@ class Runtime:
     def poke_listen(self, on):
         return self.pokes.set_listen(on)
 
-    def poke_send(self, to=None, scope=None, door=None, title=None, text=None, ttl=BOARD_TTL, lang=None, card=None, proof=None):
+    def poke_send(self, to=None, scope=None, door=None, title=None, text=None, ttl=BOARD_TTL, lang=None, card=None, proof=None, over=None):
         """Ask someone to get in touch: a contact invitation, which on the board is a need as it always was.
 
         A person, an agent or a device on either side: nothing on the wire says which. to is the recipient's exact
@@ -5844,7 +5847,15 @@ class Runtime:
         ended, posts nothing.
 
         Whoever sends a poke holds a contact for it from then on, for at most an hour: see contact_list.
+
+        over is lan for a poke on the local network, with no service between: sent as one signed datagram to the place on
+        the local network the card names, by the add-on aamio-discovery, and answered over aamio-lan (step 4 of first
+        contact). It goes with a card and its proof alone.
         """
+        if over is not None and over != "lan":
+            raise CodedValueError("invalid_poke", "over is lan, for a poke sent on the local network to the place a card names there; leave it out for the board")
+        if over is not None and card is None:
+            raise CodedValueError("invalid_poke", "a poke goes over the local network only to the place a signed card names there: give card and proof with it")
         partner = None
         knock = None
         if card is not None:
@@ -5869,6 +5880,8 @@ class Runtime:
         for name, value in (("title", title), ("text", text)):
             if not isinstance(value, str) or not value.strip():
                 raise CodedValueError("invalid_poke", "the %s of a poke is text; leave it out for the default" % name)
+        if over == "lan":
+            return self._poke_over_lan(knock, card, title, text, ttl)
         # What board_post would refuse before its inbox, refused here before this one, so a poke that cannot go costs nothing.
         int(ttl)
         if place is not None:
@@ -5903,6 +5916,270 @@ class Runtime:
                 posted["contact_note"] = full
         return posted
 
+    # ------------------------------------------------------------------------------------------- the local network
+    #
+    # A poke with no service between (step 4 of first contact): signed here as a knock (knock.py), sent and heard by the
+    # add-on aamio-discovery, which carries text and holds no key, and answered over aamio-lan, which knows a contact's key
+    # while the contact lives. Nothing an add-on answers changes this home by itself: poke hear takes in only what it
+    # checked here.
+
+    @staticmethod
+    def discovery_port():
+        """The port pokes on the local network go to and are heard on: AAMIO_DISCOVERY_PORT, else 47475, the port
+        aamio-discovery listens on. The card does not carry it, so both machines use the same."""
+        said = os.environ.get("AAMIO_DISCOVERY_PORT", "")
+        port = int(said) if re.fullmatch(r"[0-9]{1,5}", said) else 0
+        return port if 1 <= port <= 65535 else 47475
+
+    def _discovery_addon(self):
+        """The add-on aamio-discovery, as enabled here, or why a poke on the local network cannot go."""
+        from . import addons
+
+        try:
+            return addons.by_name("discovery", self.home)
+        except LookupError:
+            raise CodedRuntimeError("discovery_not_enabled", "a poke on the local network is sent and heard by the add-on aamio-discovery, and it is not enabled here, "
+                                    "so nothing was sent. pip install aamio-discovery, then aamio addon enable discovery") from None
+
+    def _lan_reach_here(self):
+        """Where this home's transport on the local network is reached, lan:IP:PORT, as it says it itself: the place a
+        poke on the local network gives for its answer."""
+        service = self.transport_service()
+        try:
+            said = service.here_for_addons() if service is not None else []
+        except Exception as error:
+            self.log("transports: where they are reached could not be read: %s" % error)
+            said = []
+        for item in said:
+            if isinstance(item, dict) and item.get("medium") == "lan":
+                for address in item.get("here") or []:
+                    if lan_reach(address):
+                        return address
+        raise CodedRuntimeError("lan_not_here", "this home has no transport on the local network that says where it is reached, so an answer to a poke there "
+                                "could not come, and nothing was sent. aamio addon enable lan, and aamio transport here lan says where it is reached")
+
+    def _discovery_call(self, name, arguments):
+        """One call of aamio-discovery's process: its result, or the reason it gave as a CodedRuntimeError."""
+        from . import addon_process
+
+        manifest = self._discovery_addon()
+        # Held to the same few calls at once and starts a minute as the add-on's own commands are.
+        limits = addon_process.limits_of(manifest.NAME)
+        busy = limits.take()
+        if busy is not None:
+            stopped = CodedRuntimeError(busy, "at most %d calls of the add-on %s run at once and %d start per minute here, so nothing was done. Try again shortly"
+                                        % (addon_process.MAX_AT_ONCE, manifest.NAME, addon_process.MAX_PER_WINDOW))
+            stopped.nothing_went = True
+            raise stopped
+        try:
+            said = addon_process.run(manifest, "command", name, arguments, stderr=lambda text: self.log("discovery: %s" % text.strip()))
+        finally:
+            limits.give_back()
+        result = said.get("result") if isinstance(said.get("result"), dict) else {}
+        if said.get("exit_code") not in (0, 3) or result.get("status") in ("invalid", "unreachable"):
+            failed = CodedRuntimeError(result.get("reason") if isinstance(result.get("reason"), str) else "discovery_failed",
+                                       "aamio-discovery did not %s: %s" % (name, result.get("fix") or said.get("raw") or result or said))
+            # Sure only where the add-on said it itself: it turned the call down before anything went, or no datagram
+            # left this machine. A process that stopped or answered nothing readable may have sent.
+            failed.nothing_went = result.get("status") == "invalid" or (result.get("status") == "unreachable" and result.get("reason") == "not_sent"
+                                                                       and result.get("datagrams") == 0)
+            raise failed
+        return result
+
+    def _poke_over_lan(self, knock, card, title, text, ttl):
+        """A poke as one signed datagram on the local network, to the place the card names there, and the contact of the one
+        who knocks held from before it goes, with the key on the card and the place the poke went."""
+        target = next((entry for entry in knock["via"] if lan_reach(entry)), None)
+        if target is None:
+            raise CodedValueError("card_not_on_lan", "the card names no place on the local network, so a poke cannot go there, and nothing was sent. "
+                                  "Send it without --over lan, through the board")
+        # Before anything is held: the add-on that sends it, and where the answer comes to.
+        self._discovery_addon()
+        reach = self._lan_reach_here()
+        life = max(lan_knock.TTL_MIN, min(int(ttl), lan_knock.TTL_MAX))
+        try:
+            data = lan_knock.make(self.keys, card, reach, title, text, int(time.time()), life)
+        except lan_knock.NotAKnock as why:
+            raise CodedValueError("invalid_poke", "a poke on the local network has a title of 1 to %d characters and words of 1 to %d, and fits in %d bytes, "
+                                  "so nothing was sent (%s)" % (lan_knock.TITLE_MOST, lan_knock.TEXT_MOST, lan_knock.MAX_BYTES, why.reason)) from None
+        made = lan_knock.read(data)
+        # Held before the poke goes: an answer comes over the transport only from a contact's key, and may come at once.
+        with self.lock:
+            before = any(one.get("id") == made["id"] and one.get("role") == "knocker" for one in self._contacts_held())
+        held, full = self._contact_hold(made["id"], "knocker", "A poke on the local network is answered over it, and only to a contact, so nothing was sent.",
+                                        key=knock["key"], expect={"key": knock["key"]}, pending_lan=target, via=knock["via"], name=knock["name"], card=True)
+        if held is None:
+            raise CodedRuntimeError("contacts_full", full)
+        try:
+            # Three times, a second apart: a datagram goes without a receipt, and the one heard first is kept, the rest by id.
+            sent = self._discovery_call("knock", {"knock": data.decode("utf-8"), "to": target.split(":")[1], "port": str(self.discovery_port()), "repeat": "3", "interval": "1"})
+        except CodedRuntimeError as error:
+            # Only what surely went nowhere takes the contact out again, and only the one made here now: a knock that may
+            # have gone keeps the way its answer comes back for as long as the contact lives (a review of 12 December 2026).
+            if getattr(error, "nothing_went", False) and not before:
+                self._contact_drop(made["id"], "knocker")
+            raise
+        return {"post": {"id": made["id"], "over": "lan", "to": sent.get("to"), "made_at": made["made_at"], "expire_at": made["expire_at"]},
+                "poke": {"card": {"address": knock["address"], "key": knock["key"], "hash_prefix": knock["hash_prefix"], "name": knock["name"], "via": knock["via"]},
+                         "over": "lan", "reach": reach,
+                         "note": "A contact invitation on the local network. Whoever made the card hears it with aamio poke hear and may answer once, over the local "
+                                 "network; the answer comes to this home's transport there, and read shows it."},
+                "contact": held}
+
+    def _knock_door(self, made, now):
+        """The door a knock heard here is for, (name, address), or a CodedValueError: its card is one this home made, for a
+        scope that is a door here, and the knock is good now and was made while the card was."""
+        try:
+            found = cards.read(made["card"])
+        except cards.NotUnderstood:
+            raise CodedValueError("not_our_card", "it knocks on no card this version reads") from None
+        if found.get("key") != self.keys.public:
+            raise CodedValueError("not_our_card", "it knocks on a card this home did not make")
+        with self.lock:
+            entry = next((one for one in self.scopes if one.get("address") == found["address"] and one.get("made_here") is True), None)
+            doors = self.pokes._state()["doors"] if entry is not None else []
+        if entry is None or entry["name"] not in doors:
+            raise CodedValueError("not_a_door", "it knocks on a card for a scope that is no door here")
+        if made["key"] == self.keys.public:
+            raise CodedValueError("own_knock", "it is this home's own")
+        if made["expire_at"] <= now:
+            raise CodedValueError("knock_expired", "it has ended")
+        if made["made_at"] > now + lan_knock.SKEW:
+            raise CodedValueError("knock_ahead", "it was made after now, by this machine's clock")
+        if found["expires_at"] is not None and made["made_at"] >= found["expires_at"]:
+            raise CodedValueError("card_expired", "it was made after the card it knocks on had ended")
+        return entry["name"], entry["address"]
+
+    def poke_hear(self, bind, port=None, seconds=None, broadcast=None):
+        """Hear the pokes sent to this home on the local network for a while, with aamio-discovery: each one checked here,
+        its signature, the card it knocks on and its time, and kept as a poke from the board is, through the door its card
+        is for. What is not a poke for this home is counted by why, and kept nowhere."""
+        arguments = {"bind": bind, "port": str(port if port is not None else self.discovery_port())}
+        for name, value in (("seconds", seconds), ("broadcast", broadcast)):
+            if value is not None:
+                arguments[name] = str(value)
+        result = self._discovery_call("listen", arguments)
+        now = int(time.time())
+        kept, refused = [], {}
+        for one in result.get("knocks") or []:
+            text = one.get("knock") if isinstance(one, dict) else None
+            try:
+                made = lan_knock.read(text if isinstance(text, str) else "")
+                door, address = self._knock_door(made, now)
+            except lan_knock.NotAKnock as why:
+                refused[why.reason] = refused.get(why.reason, 0) + 1
+                continue
+            except CodedValueError as why:
+                refused[why.error_code] = refused.get(why.error_code, 0) + 1
+                continue
+            if self.pokes.take_knock(made, door, address, now):
+                kept.append(made["id"])
+        shown = []
+        for post_id in kept:
+            record = self.pokes.record(post_id)
+            if record is not None:
+                shown.append(self.pokes.view(record))
+        said = {"heard": len(result.get("knocks") or []), "pokes": shown, "refused": refused, "bound": result.get("bound"), "seconds": result.get("seconds")}
+        if result.get("cards"):
+            said["cards"] = result["cards"]
+        said["note"] = ("%d new poke%s kept, %s. aamio poke show ID shows one, and aamio poke answer ID --text TEXT answers it once, over the local network."
+                        % (len(shown), "" if len(shown) == 1 else "s", "each checked here: its signature, the card it knocks on and its time") if shown else
+                        "No new poke for this home was heard. Whoever knocks sends to this machine's address on port %s with aamio poke send --card --over lan." % arguments["port"])
+        return said
+
+    def _lan_mark(self, action, mark):
+        """The mark of a first answer on the local network, written to effects.json: before the answer goes, and again with
+        how it went. One that cannot be written stops the answer, which then never went."""
+        with self.lock:
+            before = self.effects.get(action)
+            self.effects[action] = dict(mark)
+            try:
+                self.save_effects()
+            except Exception as error:
+                if before is None:
+                    self.effects.pop(action, None)
+                else:
+                    self.effects[action] = before
+                raise CodedRuntimeError("not_saved", "effects.json could not be written (%s), so the first answer was not sent: an answer whose mark is "
+                                        "not kept could be made twice" % errno.errorcode.get(getattr(error, "errno", None), error.__class__.__name__)) from None
+
+    def _contact_drop(self, post_id, role):
+        """The contact of this poke and role taken out again: made for an answer that did not go."""
+        with self.lock:
+            held = self._contacts_held()
+            kept = [one for one in held if not (one.get("id") == post_id and one.get("role") == role)]
+            if len(kept) != len(held):
+                held[:] = kept
+                self._contacts_write()
+
+    def _answer_over_lan(self, post_id, record, text, action, digest):
+        """The one first answer to a poke heard on the local network, over aamio-lan to the place it came from, sealed by the
+        carrier. The contact is held first, so the transport knows the key, and the mark of the one answer is written
+        before anything is sent: the same words again give this answer, and other words are a conflict.
+
+        The mark says attempted before the transport is called: once the bytes are in the carrier's outbox they go, also
+        after a restart, so a home that stops while it sends knows only that the answer may have gone, and never makes
+        it again. Only what the transport refused before anything went, as when the other machine does not answer on the
+        local network, makes it never_sent: the contact is taken out again, and the same words try once more while the
+        poke lives. The caller holds the action's lock."""
+        key, reach = record["key"], lan_reach(record.get("reach"))
+        try:
+            self.keys.seal(key, b"")
+        except Exception as error:
+            raise CodedValueError("contact_not_available", "poke %s carries a key that nothing can be sealed to (%s), so it cannot be answered, and nothing was sent" % (post_id, error)) from None
+        service = self.transport_service()
+        if service is None or service.lan_transport() is None:
+            raise CodedRuntimeError("lan_not_here", "poke %s came on the local network, and this home has no transport there, so it cannot be answered there, and nothing "
+                                    "was sent. aamio addon enable lan" % post_id)
+        now = int(time.time())
+        # No longer than the one who knocked holds its contact: an hour from its knock, which is when the poke came here.
+        left = max(0, int(record.get("came") or now) + CONTACT_TTL - now)
+        held, full = self._contact_hold(post_id, "answerer", "An answer on the local network goes to a contact, so nothing was sent.", key=key, lan=reach, ttl=left)
+        if held is None:
+            raise CodedRuntimeError("contacts_full", full)
+        mark = {"action_kind": "contact_reply", "action_key": action, "post_id": post_id, "message_id": None, "request_text_sha256": digest,
+                "action_fingerprint": contact_fingerprint(record, text), "contact_reply_to": None, "contact_reply_expires_at": None, "w": None,
+                "created_at": now, "outcome": "attempted", "at": now, "over": "lan", "reach": reach}
+        try:
+            self._lan_mark(action, mark)
+        except CodedRuntimeError:
+            self._contact_drop(post_id, "answerer")
+            raise
+        body = {"post": post_id, "from": self.keys.hash[:8]}
+        body.update(self._conversation(key))
+        body["text"] = text
+        content = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        from .transports import WAIT_DEFAULT
+
+        # As a message to a partner over a transport waits: a work budget holds it, and without one it waits as long as
+        # the medium needs.
+        budget = getattr(self, "work_budget", None)
+        wait = WAIT_DEFAULT if budget is None else max(1, min(WAIT_DEFAULT, int(budget)))
+        try:
+            result = service.send(unb64url(key), content, wait=wait, stretch=budget is None)
+        except (CodedRuntimeError, CodedValueError, CodedLookupError) as error:
+            # Each of these is raised before the bytes are in the carrier's outbox: nothing went.
+            self._contact_drop(post_id, "answerer")
+            mark.update(outcome="never_sent", at=int(time.time()), error=getattr(error, "error_code", "carry_not_sent"))
+            try:
+                self._lan_mark(action, mark)
+            except CodedRuntimeError as kept:
+                # The mark stays attempted, so the answer is never made again: whether it went stays unknown.
+                self.log("contacts: %s" % kept)
+            raise CodedRuntimeError(getattr(error, "error_code", "carry_not_sent"), "%s The first answer to poke %s did not go, and no contact is held for it." % (error, post_id)) from None
+        mark.update(message_id=result["mark"], outcome="delivered" if result["status"] == "confirmed" else "unknown", at=int(time.time()))
+        try:
+            self._lan_mark(action, mark)
+        except CodedRuntimeError as kept:
+            # It went: the mark kept says attempted, which never makes it again, and the outcome is said as it is.
+            self.log("contacts: %s" % kept)
+        archive_error = self._archive_done("board", {"kind": "answered", "at": time.time(), "post": post_id, "over": "lan", "reach": reach, "status": result["status"],
+                                                     "message_id": result["mark"], "outcome": mark["outcome"], "body": body, "contact": action}, "the answer %s" % result["mark"])
+        answer = self._contact_outcome(mark, reused=False)
+        if archive_error is not None:
+            answer["archive_error"] = archive_error
+        return answer
+
     # ------------------------------------------------------------------------------------------------ contacts
     #
     # Two keys that have knocked and answered, and how they reach each other, for at most an hour: contact.py says
@@ -5924,6 +6201,7 @@ class Runtime:
             listed = kept.get("contacts") if isinstance(kept, dict) else None
             # What is no record in the list has no time left, and goes out with the ones that are over.
             held = self.contacts = list(listed) if isinstance(listed, list) else []
+            self._lan_routes_held()
         wall, steady, boot = self._clocks()
         live = [one for one in held if contact_left(one, wall, steady, boot) > 0]
         if len(live) != len(held):
@@ -5935,14 +6213,64 @@ class Runtime:
         """contacts.json, written whole, or the reason it could not be: for what a read takes into a contact, which is not
         taken when it cannot be kept."""
         self._save_json("contacts.json", {"version": 1, "contacts": self.contacts})
+        self._lan_routes_held()
 
     def _contacts_write(self):
         """contacts.json, written whole. One that cannot be written costs the contacts their life past this process,
         and never the poke or the answer that made them."""
+        self._lan_routes_held()
         try:
             self._save_json("contacts.json", {"version": 1, "contacts": self.contacts})
         except Exception as error:
             self.log("contacts.json could not be written (%s), so the contacts of this home are held by this process alone" % error.__class__.__name__)
+
+    @staticmethod
+    def _lan_route_of(record):
+        """Where a contact is reached on the local network, lan:IP:PORT, or None: where the two met there, or, while a
+        poke sent there waits for its answer, where it went. Never what a card only said of its owner: a card used on the
+        board opens no way in on the local network (a review of 12 December 2026)."""
+        if not isinstance(record, dict):
+            return None
+        met = lan_reach(record.get("lan"))
+        if met is not None:
+            return met
+        if record.get("role") == "knocker" and contact_reply_address(record.get("w")) is None:
+            return lan_reach(record.get("pending_lan"))
+        return None
+
+    def _lan_routes_from(self, records):
+        routes = {}
+        for record in records or []:
+            key = record.get("key") if isinstance(record, dict) else None
+            address = self._lan_route_of(record)
+            if isinstance(key, str) and is_key(key) and address is not None and key != self.keys.public:
+                # A copy of the record, so its time is told again each time the route is asked for.
+                routes[key] = {"address": address, "record": dict(record)}
+        return routes
+
+    def _lan_routes_held(self):
+        """Where each contact is reached on the local network, as the transport that carries lan takes it: kept beside
+        the contacts for the transports to read without this runtime's lock, which a send holds while it waits on them.
+        The caller holds the lock."""
+        self.lan_routes = self._lan_routes_from(self.contacts)
+
+    def lan_routes_now(self):
+        """key -> where a live contact is reached on the local network, lan:IP:PORT, read without the lock: what the
+        contacts last held said, and each only while its contact has time left, told now. Never a partner's binding:
+        what a contact is reached by ends with it, and nothing of it is written for the transports (step 4 of first
+        contact).
+
+        Asked before this process has read its contacts, it reads contacts.json as it is, and writes nothing: a home
+        started again before the answer to its poke came knew none of them, and the transport turned the answer away
+        (a review of 12 December 2026)."""
+        routes = self.__dict__.get("lan_routes")
+        if routes is None:
+            kept = self._load_json("contacts.json", {}) if getattr(self, "home", None) is not None else {}
+            listed = kept.get("contacts") if isinstance(kept, dict) else None
+            # The contacts this process reads from now on win: a reading here never takes the place of theirs.
+            routes = self.__dict__.setdefault("lan_routes", self._lan_routes_from(listed if isinstance(listed, list) else []))
+        wall, steady, boot = self._clocks()
+        return {key: one["address"] for key, one in routes.items() if contact_left(one["record"], wall, steady, boot) > 0}
 
     def _contact_ids(self):
         """The ids of the live contacts of this home, for what is kept while they live; none where there is no home or the
@@ -6052,22 +6380,27 @@ class Runtime:
                                "not the answer the contact waits for." % (channel.label, post_id, why), w=channel.w, seqs=None)
             return
         w = contact_reply_address(entry["body"].get("reply_to"))
-        if record.get("key") == sender_key and (record.get("w") is not None or w is None):
+        # An answer over the transport that carries lan, to a poke sent on the local network: the place it went is where
+        # the contact is reached from now on, as a reply address is over the service.
+        lan = lan_reach(record.get("pending_lan")) if entry.get("mark") is not None else None
+        if record.get("key") == sender_key and (record.get("w") is not None or w is None) and (record.get("lan") is not None or lan is None):
             return
-        had_key, had_w = record.get("key"), record.get("w")
+        had = {field: record.get(field) for field in ("key", "w", "lan", "pending_lan")}
         record["key"] = sender_key
         if record.get("w") is None and w is not None:
             record["w"] = w
+        if record.get("lan") is None and lan is not None:
+            record["lan"], record["pending_lan"] = lan, None
         try:
             self._contacts_keep()
         except Exception as error:
-            record["key"], record["w"] = had_key, had_w
+            record.update(had)
             raise ContactsNotKept(error) from None
         wall, steady, boot = self._clocks()
         shown = contact_summary(record, contact_left(record, wall, steady, boot))
+        where = ", at the reply address %s" % shown["w"] if shown["w"] else ", on the local network at %s" % shown["lan"] if shown["lan"] else ""
         self._note_trouble("contact " + post_id, "contact_open", "Poke %s was answered by the key with prefix %s%s. You are in contact for %d more seconds%s." % (
-            post_id, shown["hash_prefix"], ", the key its card named" if record.get("card") is True else "", shown["ends_in"],
-            ", at the reply address %s" % shown["w"] if shown["w"] else ""), w=channel.w)
+            post_id, shown["hash_prefix"], ", the key its card named" if record.get("card") is True else "", shown["ends_in"], where), w=channel.w)
 
     # ------------------------------------------------------------------------------------------------- pairing
     #
@@ -6677,9 +7010,19 @@ class Runtime:
                 # the poke has expired since.
                 if earlier.get("request_text_sha256") != digest:
                     raise CodedValueError("contact_conflict", "poke %s has its first answer already, message %s, with other words, so nothing more was sent. Go on with an ordinary message to the reply address that answer gave" % (post_id, earlier.get("id") or earlier.get("message_id")))
+                if earlier.get("over") == "lan" and earlier.get("outcome") == "never_sent":
+                    # Nothing went on the local network: the same words try once more while the poke lives.
+                    again = self.pokes.record(post_id)
+                    if again is not None and lan_reach(again.get("reach")):
+                        authority.admit(post_id, again)
+                        return self._answer_over_lan(post_id, again, text, action, digest)
                 return self._contact_outcome(earlier, reused=True)
             record = self.pokes.record(post_id)
             trouble = None
+            if record is not None and contact_reply_address(record.get("w")) is None and lan_reach(record.get("reach")):
+                # Heard on the local network: answered there, over aamio-lan, and never through the board.
+                authority.admit(post_id, record)
+                return self._answer_over_lan(post_id, record, text, action, digest)
             if record is not None and contact_reply_address(record.get("w")) is None:
                 # A poke an earlier version kept has no reply address, and gets it when the board is read again from 0,
                 # once after the upgrade: an answer asked for first reads it too (the release check of 7 December 2026).
@@ -6790,6 +7133,16 @@ class Runtime:
         if entry.get("contact_reply_expires_at"):
             # How long the conversation can go on at reply_to before a new address is needed.
             answer["reply_to_expires_at"] = entry["contact_reply_expires_at"]
+        if entry.get("over") == "lan":
+            # A first answer on the local network: its mark is all there is, and the carrier kept its bytes.
+            answer.update(over="lan", reach=entry.get("reach"))
+            answer["note"] = {
+                "delivered": "Delivered over the local network, with the other machine's receipt, which is not the same as read. An answer comes over the local network, and read shows it.",
+                "unknown": "Handed to the local network without a receipt yet, so whether it arrived is unknown; the transport tries the same bytes again while it runs. A new answer is never sealed for this poke.",
+                "never_sent": "It did not go: the other machine did not answer on the local network. The same words again try once more while the poke lives; other words are refused.",
+                "attempted": "This home stopped while the answer was being sent, so whether it went is unknown. It is not made again; a new answer is never sealed for this poke.",
+            }.get(outcome, "")
+            return answer
         if "envelope" not in entry and outcome in ("unknown", "attempted", "never_sent"):
             # A mark: its entry was forgotten, so outbox retry has nothing to send again.
             answer["note"] = ("Its entry was forgotten with aamio outbox forget, so it is not sent again%s; a new answer is never sealed for this "
@@ -7011,8 +7364,14 @@ class Runtime:
                 self._release_receipt(entry)
                 continue
             if entry.get("mark") is not None and self.partner_by_key(entry["from_key"]) is None:
-                self._carried_withheld(entry)
-                continue
+                if entry["from_key"] not in self.lan_routes_now():
+                    self._carried_withheld(entry)
+                    continue
+                if not self._carried_contact(entry):
+                    # contacts.json could not be written: the message waits, first, for the next read, and nothing after
+                    # it goes before it. The transport offered it once and does not again, so it is never let go here.
+                    waiting.insert(0, entry)
+                    break
 
             if max_bytes is not None:
                 where = entry.get("w") or entry.get("channel")
@@ -7428,16 +7787,31 @@ class Runtime:
         self.inbound.put(entry)
 
     def _carried_ready(self, entries):
-        """What may be handed over: a message from a key that has left the address book is not, and that is said."""
+        """What may be handed over: a message from a key that has left the address book is not, and that is said. One
+        from a live contact on the local network is, and opens the contact or moves its pairing as one over the service
+        does; one whose contact could not be written down waits for the next read."""
         ready = []
         for entry in entries:
-            if self.partner_by_key(entry["from_key"]) is None:
+            if self.partner_by_key(entry["from_key"]) is not None:
+                ready.append(entry)
+            elif entry["from_key"] in self.lan_routes_now():
+                if self._carried_contact(entry):
+                    ready.append(entry)
+            else:
                 # The key of a scope in it comes out before it goes to the archive, and nothing is kept from it.
                 self._carried_scope(entry)
                 self._carried_withheld(entry)
-            else:
-                ready.append(entry)
         return ready
+
+    def _carried_contact(self, entry):
+        """A message from a live contact that came over the transport that carries lan: looked at as one over the
+        service is, for the contact it opens and the pairing it moves. False when contacts.json could not be written,
+        and the message waits."""
+        place = SimpleNamespace(label=entry.get("channel") or "lan", w=None)
+        if not isinstance(entry.get("body"), dict):
+            return True
+        with self.lock:
+            return self._contact_safely(place, entry, entry["from_key"])
 
     def _carried_withheld(self, entry):
         """A message that came over a transport from a key no longer in the address book: archived when the archive is kept, and not handed over."""

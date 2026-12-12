@@ -19,6 +19,7 @@ import json
 import math
 import re
 
+from .knock import reach_of as lan_reach
 from .pair import pair_of, pair_view
 
 CONTACT_VERSION = 1
@@ -28,8 +29,11 @@ CONTACT_VERSION = 1
 WORKER_ANSWER_MAX = 500
 W = re.compile(r"[A-Za-z0-9_-]{8,128}\Z")
 PREFIX = re.compile(r"[a-f0-9]{8}\Z")
-# The kinds of place a poke comes from, told by the place's address and never by its local name.
+# The kinds of place a poke comes from, told by the place's address and never by its local name. These are the places a
+# wake may handle; a poke heard on the local network came through lan as well, which no wake handles (step 4 of first
+# contact), and is said as such.
 KINDS = ("open", "scope", "door")
+ORIGIN_KINDS = KINDS + ("lan",)
 # Said when the client posts a poke without words: the board asks for a title and a text.
 DEFAULT_TITLE = "Contact request"
 DEFAULT_TEXT = "I would like to get in touch."
@@ -129,7 +133,7 @@ def origin_kinds(record):
     origins = record.get("origins")
     if not isinstance(origins, list) or not origins:
         return None
-    kinds = {one.get("kind") for one in origins if isinstance(one, dict) and one.get("kind") in KINDS}
+    kinds = {one.get("kind") for one in origins if isinstance(one, dict) and one.get("kind") in ORIGIN_KINDS}
     return kinds or None
 
 
@@ -162,8 +166,10 @@ def contact_view(record, *, own_prefix, partner, full):
         prefix = None
     origins = [one for one in record.get("origins") or [] if isinstance(one, dict)]
     tags = record.get("tags") or []
-    door_only = bool(origins) and all(one.get("kind") == "door" for one in origins) and ("poke." + own_prefix) not in tags
+    # A poke heard on the local network came through a door as well: the card it knocked on was made for one.
+    door_only = bool(origins) and all(one.get("kind") in ("door", "lan") for one in origins) and ("poke." + own_prefix) not in tags
     w = reply_address(record.get("w"))
+    reach = lan_reach(record.get("reach")) if w is None else None
     sender = {"hash_prefix": prefix, "relationship": "partner" if partner else "stranger"}
     if partner:
         # From the receiver's own address book, which the receiver trusts; never a name the sender gave itself.
@@ -173,7 +179,7 @@ def contact_view(record, *, own_prefix, partner, full):
         "type": "contact_invitation",
         "sender": sender,
         "recipient": {"mode": "door"} if door_only else {"mode": "tag", "prefix": own_prefix},
-        "reply": {"available": True} if w else {"available": False, "reason": "contact_metadata_missing"},
+        "reply": {"available": True} if w else {"available": True, "over": "lan"} if reach else {"available": False, "reason": "contact_metadata_missing"},
         "origins": [{"kind": one.get("kind"), "name": one.get("name")} for one in origins],
         "expires_at": record.get("expire_at"),
         "content_trust": "untrusted",
@@ -182,6 +188,8 @@ def contact_view(record, *, own_prefix, partner, full):
         contact["sender"]["key"] = record.get("key")
         if w:
             contact["reply"].update(w=w, seal_to=record.get("key"))
+        elif reach:
+            contact["reply"].update(reach=reach, seal_to=record.get("key"))
         contact["origins"] = [{"kind": one.get("kind"), "name": one.get("name"), "address": one.get("address")} for one in origins]
     if partner or full:
         contact["introduction"] = {"title": record.get("title", ""), "text": record.get("text", "")}
@@ -225,26 +233,29 @@ CONTACTS_MOST = 8
 # the record is taken to be from another start of the machine or from before the clock was set.
 CONTACT_SLACK = 60
 CONTACT_ROLES = ("knocker", "answerer")
-CONTACT_FIELDS = ("id", "role", "key", "expect", "w", "via", "name", "card", "made_at", "steady", "boot", "ttl")
+CONTACT_FIELDS = ("id", "role", "key", "expect", "w", "lan", "pending_lan", "via", "name", "card", "made_at", "steady", "boot", "ttl")
 
 
 def _number(value):
     return type(value) in (int, float) and value == value and value not in (float("inf"), float("-inf"))
 
 
-def contact_record(post_id, role, *, wall, steady, boot, key=None, expect=None, w=None, via=None, name=None, card=False, ttl=CONTACT_TTL):
+def contact_record(post_id, role, *, wall, steady, boot, key=None, expect=None, w=None, lan=None, pending_lan=None, via=None, name=None, card=False, ttl=CONTACT_TTL):
     """The record of a contact as it is written down, its fields in the order every runtime writes them.
 
     post_id is the poke the two met over, and the contact's name in both homes. key is the other one's public key,
     or None while the one who knocked does not know it yet; expect is who may answer then: {"key": K} when a card or
     the address book named the key, {"prefix": P} when the poke was for a prefix, None through a door without a card.
-    w is the other one's reply address at the service. via is what a card said of how its owner is reached.
+    w is the other one's reply address at the service, and lan where the other one is reached on the local network,
+    lan:IP:PORT, when the two met there (step 4 of first contact). pending_lan is where a poke sent on the local network
+    went, the place its answer comes from, while the one who knocked waits for it: it becomes lan when the answer
+    comes. via is what a card said of how its owner is reached, and is never a route by itself.
 
     The steady clock is kept as it was read, to its last digit. Rounded to a thousandth it was rounded up half of the
     time, which put the record half a millisecond ahead of the clock that made it: asked in that instant the contact
     had no time left, and poke send said so of the contact it had just made (found by the exchange between the three
     command lines on 12 December 2026, which runs on the machine's own clocks)."""
-    return {"id": post_id, "role": role, "key": key, "expect": expect, "w": w, "via": list(via or []), "name": name, "card": bool(card),
+    return {"id": post_id, "role": role, "key": key, "expect": expect, "w": w, "lan": lan, "pending_lan": pending_lan, "via": list(via or []), "name": name, "card": bool(card),
             "made_at": int(wall), "steady": float(steady), "boot": boot if isinstance(boot, str) and boot else None,
             "ttl": max(1, min(int(ttl), CONTACT_TTL))}
 
@@ -304,8 +315,10 @@ def contact_summary(record, left):
     if prefix is None and isinstance(expect.get("prefix"), str):
         prefix = expect["prefix"]
     w = reply_address(record.get("w"))
-    shown = {"id": record.get("id"), "role": record.get("role"), "state": "open" if key is not None and w is not None else "waiting",
-             "hash_prefix": prefix, "key": key, "w": w, "via": [one for one in record.get("via") or [] if isinstance(one, str)],
+    # Reached on the local network, where the two met there: a contact with a key is open with either.
+    lan = lan_reach(record.get("lan"))
+    shown = {"id": record.get("id"), "role": record.get("role"), "state": "open" if key is not None and (w is not None or lan is not None) else "waiting",
+             "hash_prefix": prefix, "key": key, "w": w, "lan": lan, "via": [one for one in record.get("via") or [] if isinstance(one, str)],
              "card": record.get("card") is True, "ends_in": int(math.ceil(left))}
     # A pairing begun with the contact, as pair.py shows one: there only when one was begun.
     pairing = pair_view(pair_of(record))

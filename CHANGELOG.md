@@ -6,6 +6,17 @@ not what moved in the source.
 
 ## Unreleased
 
+- A poke on the local network, with no service between: `poke send --card CARD --proof PROOF --over lan` sends it as one
+  signed datagram to the place on the local network the card names, with the add-on aamio-discovery, and `poke hear
+  --bind IP` hears the pokes sent to this machine for a while, checks each one's signature, the card it knocks on and its
+  time here, and keeps it as a poke from the board is, through the door its card is for. `poke answer` answers it once
+  over aamio-lan, sealed to the key that knocked. Its mark is written before the answer goes, so a home that stops while
+  it sends never makes a second one (`attempted`), and an answer the other machine did not take (`never_sent`) holds no
+  contact and tries once more with the same words. The contact holds where the other one is reached there (`lan`), and
+  the transport that carries lan takes that key's messages while the contact lives, with no binding written, also in a
+  home started again before the answer came. A card used on the board opens no way in on the local network. Every
+  message to a contact goes sealed, whatever a profile kept here says. The format is held to `tests/knock_vectors.json`,
+  the same in the Node runtime and aamio-php.
 - Pairing: `poke pair ID` (`aamio_poke_pair` over MCP) makes a contact a partner when both owners want it. Called alone
   it does the step that is due and says where the pairing stands, and a read brings the other side's steps in. Both
   sides then show the same six digits, each owner gets the other side's by a way of their own, and `poke pair ID --code

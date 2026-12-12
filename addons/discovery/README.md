@@ -39,7 +39,8 @@ aamio addon discovery listen --bind 192.168.1.31 --broadcast 192.168.1.31/24 --s
 ```
 
 A card heard with a proof that fits it says in `knock` how whoever made it is knocked on, with `aamio poke send --card`
-and `--proof`, to a core that knocks on a signed card.
+and `--proof`, to a core that knocks on a signed card. A card heard after its end, within the two minutes a clock may be
+behind, is shown without it, since a poke sent with it is turned down.
 
 ## Addresses
 
@@ -53,14 +54,19 @@ always the one the prefix gives, never one guessed from the last number of an ad
 broadcast address of a /25 and an ordinary machine on a /24. Where a broadcast does not reach, as on many guest
 networks, `--to` sends to one machine's address instead, or the card goes as sound, as a QR code or as text.
 
-A datagram goes without a receipt and can be lost. `--repeat` sends it up to 10 times, `--interval` seconds apart.
+A datagram goes without a receipt and can be lost. `--repeat` sends it up to 10 times, `--interval` seconds apart. The
+last one has to go within the time a call is given, 85 of its 90 seconds, or none goes (`too_long`). When the system
+stops sending partway, the answer says how many went (`partial_send`), since one that went may be heard; `not_sent`
+says that none did.
 
 ## Commands
 
     aamio addon discovery announce CARD PROOF (--to IP [--source IP] | --broadcast IP/PREFIX) [--port PORT] [--repeat N] [--interval SECONDS]
     aamio addon discovery listen --bind IP [--broadcast IP/PREFIX] [--port PORT] [--seconds N]
+    aamio addon discovery knock KNOCK --to IP [--port PORT] [--repeat N] [--interval SECONDS]
 
-Over MCP: `aamio_addon_discovery_announce` and `aamio_addon_discovery_listen`.
+Over MCP: `aamio_addon_discovery_announce` and `aamio_addon_discovery_listen`. `knock` is on the command line only, and
+`aamio poke send --card CARD --proof PROOF --over lan` calls it for you.
 
 Exit codes: 0 sent or heard, 3 nothing heard, 5 the network could not be used, 2 invalid.
 
@@ -69,3 +75,8 @@ Exit codes: 0 sent or heard, 3 nothing heard, 5 the network could not be used, 2
 `AC1`, a newline, the card, a newline and its proof, all of it ASCII: at most 238 bytes. A listener passes over and
 counts anything else, a datagram larger than 4096 bytes, one from an address that is not private, loopback or
 link-local, and a card that ended more than two minutes ago, and keeps at most 64 datagrams per listening.
+
+A poke on the local network is `AK1`, a newline, its body, a newline and its signature, made and signed by the core with
+`aamio poke send --over lan`: at most 2048 bytes of UTF-8. This add-on sends it as it is and checks nothing in it but
+its start, its size and that it is text, and `listen` gives the ones it hears under `knocks`, as text and once each, for
+`aamio poke hear` to check and take in. It holds no key and writes nothing to the home.
