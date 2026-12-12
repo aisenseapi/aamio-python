@@ -1244,6 +1244,29 @@ def test_forgetting_a_step_delivered_before_its_id_was_written_back_keeps_that_i
     assert taken(a) == ["agreed"] and [p["name"] for p in a.partner_list()] == ["kari"] and [p["name"] for p in b.partner_list()] == ["ola"]
 
 
+def test_a_door_for_one_invitation_goes_when_a_forgotten_yes_had_reached_them():
+    pair, clock, post_id, card, made = carded(once=True)
+    code = to_code_of(pair, post_id)
+    a, b = pair.sender, pair.receiver
+    a.poke_pair(post_id, code=code, name="kari")
+    assert taken(b) == ["heard_yes"]
+    real = b._send
+
+    def sent_then_stopped(*args, **kwargs):
+        real(*args, **kwargs)
+        raise KeyboardInterrupt()
+
+    b._send = sent_then_stopped
+    with pytest.raises(KeyboardInterrupt):
+        b.poke_pair(post_id, code=code, name="ola")
+    pair.receiver = b = clock.hold(restarted(pair.service, b))
+    (sent,) = yes_of(b)
+    assert kept(b, post_id)["out"] == {"step": "yes", "id": None} and b.outbox_forget(sent)["forgotten"] is True
+    pair.receiver = b = clock.hold(restarted(pair.service, b))
+    assert b.poke_pair(post_id)["contact"]["pair"]["state"] == "done" and yes_of(b) == [] and taken(a) == ["agreed"]
+    assert b.scope_list() == [] and b.poke_list()["doors"] == [] and [p["name"] for p in b.partner_list()] == ["ola"]
+
+
 def test_forgetting_a_step_its_inbox_refused_for_good_ends_the_pairing_and_sends_nothing_new():
     pair, clock, post_id, code = to_the_code()
     a, b = pair.sender, pair.receiver
