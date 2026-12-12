@@ -15,6 +15,7 @@ import contextlib
 import errno
 import ipaddress
 import os
+import re
 import select
 import socket
 import time
@@ -68,8 +69,9 @@ def network_of(cidr, what):
     """The network the owner names as this machine's address on it with the network's prefix, as 192.168.1.20/24:
     (the machine's address, the network), or Refused. The broadcast address is that network's, never one guessed from
     the last number of an address: 192.168.1.127 is the broadcast of a /25 and an ordinary host on a /24."""
+    # The prefix as its length alone, as the other editions read it: never a netmask written out.
     try:
-        interface = ipaddress.IPv4Interface(cidr) if isinstance(cidr, str) and cidr.count("/") == 1 else None
+        interface = ipaddress.IPv4Interface(cidr) if isinstance(cidr, str) and re.fullmatch(r"[0-9.]{7,15}/[0-9]{1,2}", cidr) else None
     except (ipaddress.AddressValueError, ipaddress.NetmaskValueError, ValueError):
         interface = None
     fix = "%s is this machine's address on the network with the network's prefix, as 192.168.1.20/24" % what
