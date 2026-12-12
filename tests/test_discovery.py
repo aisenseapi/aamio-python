@@ -1,0 +1,292 @@
+"""The discovery add-on: a signed card over the local network, sent in one datagram and heard for a while.
+
+The process is called as the core calls it, with the network and the clock in the test's hands, and once with real
+sockets on this machine's loopback. Nothing here leaves the machine.
+"""
+
+import json
+import os
+import socket
+import sys
+import threading
+
+import pytest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "src"))
+sys.path.insert(0, os.path.join(HERE, "..", "addons", "discovery", "src"))
+
+from aamio import addon_process, addons, cli, mcp_server  # noqa: E402
+from aamio_discovery import __version__ as ADDON_VERSION, card, datagrams, process  # noqa: E402
+from loopback_ports import free_udp_port  # noqa: E402
+
+SOURCE = os.pathsep.join([os.path.join(HERE, "..", "src"), os.path.join(HERE, "..", "addons", "discovery", "src")])
+with open(os.path.join(HERE, "card_vectors.json"), encoding="utf-8") as handle:
+    PROOFS = json.load(handle)["proof"]
+SIGNED = next(case for case in PROOFS["cases"] if case["id"] == "valid")
+WRONG = next(case for case in PROOFS["cases"] if case["id"] == "wrong_signer")["proof"]
+NOW = SIGNED["now"]
+KNOCKS = {"version": "0.7.10", "runtime": "python", "contact": 1}
+
+
+def request(kind, call, core=None, **arguments):
+    return {"aamio_addon": 2, "kind": kind, "name": call, "arguments": arguments, "subject": None, "own_key": None, "state_dir": None,
+            "deadline_seconds": 90, "aamio": core or {"version": "0.7.10", "runtime": "python"}}
+
+
+class Network:
+    """The network as the process sees it: what was sent, and what a listening hears."""
+
+    def __init__(self, heard=(), error=None):
+        self.sent = []
+        self.listened = []
+        self.heard = list(heard)
+        self.error = error
+
+    def send(self, data, host, port, source=None, broadcast=False, repeat=1, interval=1.0):
+        if self.error:
+            raise self.error
+        self.sent.append({"data": data, "host": host, "port": port, "source": source, "broadcast": broadcast, "repeat": repeat, "interval": interval})
+        return repeat
+
+    def listen(self, bind, port, seconds, network=None):
+        if self.error:
+            raise self.error
+        self.listened.append((bind, port, seconds, str(network) if network is not None else None))
+        return {"bound": ["%s:%d" % (bind, port)], "heard": list(self.heard), "received": len(self.heard), "ignored": 0, "reasons": {}}
+
+
+def run(asked, network=None, now=NOW):
+    network = network or Network()
+    return process.handle(asked, send=network.send, receive=network.listen, clock=lambda: now)
+
+
+def card_datagram(text=SIGNED["card"], proof=SIGNED["proof"]):
+    return datagrams.card_datagram(text, proof)
+
+
+# ----------------------------------------------------------------- the process
+
+def test_a_probe_names_the_add_on_and_a_request_on_another_contract_is_refused():
+    said = run({"aamio_addon": 2, "kind": "probe"})
+    assert said == {"result": {"ok": True, "name": "discovery", "version": ADDON_VERSION, "aamio_addon": 2}, "exit_code": 0, "is_error": False}
+    said = run({"aamio_addon": 1, "kind": "command", "name": "listen"})
+    assert said["exit_code"] == 2 and said["result"]["reason"] == "not_contract_2"
+    said = run(request("command", "scan"))
+    assert said["exit_code"] == 2 and said["result"]["reason"] == "unknown_call"
+
+
+@pytest.mark.parametrize("kind, call", [("command", "announce"), ("tool", "aamio_addon_discovery_announce")])
+def test_a_signed_card_goes_in_one_datagram_to_one_machine(kind, call):
+    network = Network()
+    said = run(request(kind, call, card=SIGNED["card"], proof=SIGNED["proof"], to="192.168.1.31", source="192.168.1.20", port="47500", repeat=3, interval="2"), network)
+    assert said["exit_code"] == 0 and said["is_error"] is False
+    result = said["result"]
+    assert (result["status"], result["to"], result["datagrams"], result["bytes"]) == ("sent", "192.168.1.31:47500", 3, len(card_datagram()))
+    assert result["card"] == card.read(SIGNED["card"]) and "without a receipt" in result["note"]
+    assert network.sent == [{"data": b"AC1\n" + SIGNED["card"].encode() + b"\n" + SIGNED["proof"].encode(), "host": "192.168.1.31", "port": 47500,
+                             "source": "192.168.1.20", "broadcast": False, "repeat": 3, "interval": 2}]
+
+
+@pytest.mark.parametrize("cidr, broadcast", [("192.168.1.20/24", "192.168.1.255"), ("192.168.1.20/25", "192.168.1.127"), ("192.168.0.200/23", "192.168.1.255"),
+                                              ("10.1.2.3/8", "10.255.255.255"), ("172.16.5.9/30", "172.16.5.11")])
+def test_a_broadcast_goes_to_the_broadcast_address_the_prefix_gives_and_never_one_guessed(cidr, broadcast):
+    network = Network()
+    said = run(request("command", "announce", card=SIGNED["card"], proof=SIGNED["proof"], broadcast=cidr), network)
+    assert said["exit_code"] == 0 and said["result"]["to"] == broadcast + ":47475"
+    assert (network.sent[0]["host"], network.sent[0]["source"], network.sent[0]["broadcast"]) == (broadcast, cidr.split("/")[0], True)
+
+
+@pytest.mark.parametrize("arguments, reason", [
+    ({}, "invalid_target"),
+    ({"to": "192.168.1.31", "broadcast": "192.168.1.20/24"}, "invalid_target"),
+    ({"broadcast": "192.168.1.20/24", "source": "192.168.1.20"}, "invalid_source"),
+    ({"to": "8.8.8.8"}, "invalid_to"),
+    ({"to": "0.0.0.0"}, "invalid_to"),
+    ({"to": "224.0.0.1"}, "invalid_to"),
+    ({"to": "printer.local"}, "invalid_to"),
+    ({"to": "100.64.0.1"}, "invalid_to"),
+    ({"to": "192.168.1.31", "source": "8.8.4.4"}, "invalid_source"),
+    ({"broadcast": "192.168.1.20"}, "invalid_broadcast"),
+    ({"broadcast": "192.168.1.20/31"}, "invalid_broadcast"),
+    ({"broadcast": "192.168.1.255/24"}, "invalid_broadcast"),
+    ({"broadcast": "192.168.1.0/24"}, "invalid_broadcast"),
+    ({"broadcast": "127.0.0.1/8"}, "invalid_broadcast"),
+    ({"broadcast": "8.8.8.8/24"}, "invalid_broadcast"),
+    ({"to": "192.168.1.31", "port": "0"}, "invalid_port"),
+    ({"to": "192.168.1.31", "port": 65536}, "invalid_port"),
+    ({"to": "192.168.1.31", "repeat": 11}, "invalid_repeat"),
+    ({"to": "192.168.1.31", "interval": "31"}, "invalid_interval"),
+])
+def test_an_address_a_port_or_a_count_that_cannot_be_used_sends_nothing(arguments, reason):
+    network = Network()
+    said = run(request("command", "announce", card=SIGNED["card"], proof=SIGNED["proof"], **arguments), network)
+    assert said["exit_code"] == 2 and said["is_error"] is True and said["result"]["reason"] == reason, said
+    assert said["result"]["fix"].endswith("Nothing was sent.") and network.sent == []
+
+
+@pytest.mark.parametrize("arguments, now, reason", [
+    ({"card": "aamio:scope/k7rq2m4xw5tbz3yd6ena", "proof": SIGNED["proof"]}, NOW, "card_invalid_proof"),
+    ({"card": SIGNED["card"]}, NOW, "card_unverified"),
+    ({"card": SIGNED["card"], "proof": WRONG}, NOW, "card_invalid_proof"),
+    ({"card": SIGNED["card"], "proof": SIGNED["proof"]}, 2000000000, "card_expired"),
+    ({"card": "not a card", "proof": SIGNED["proof"]}, NOW, "invalid_card"),
+    ({"card": 7, "proof": SIGNED["proof"]}, NOW, "invalid_card"),
+])
+def test_only_a_signed_card_that_is_good_is_announced(arguments, now, reason):
+    network = Network()
+    said = run(request("command", "announce", to="192.168.1.31", **arguments), network, now=now)
+    assert said["exit_code"] == 2 and said["result"]["reason"] == reason and network.sent == []
+
+
+def test_a_datagram_the_system_would_not_send_is_said_as_unreachable():
+    said = run(request("command", "announce", card=SIGNED["card"], proof=SIGNED["proof"], to="192.168.1.31"), Network(error=OSError(101, "Network is unreachable")))
+    assert said["exit_code"] == 5 and said["result"]["reason"] == "not_sent" and "Network is unreachable" in said["result"]["fix"]
+
+
+def test_cards_heard_come_back_once_each_with_what_their_proof_says():
+    other = "aamio:scope/m2n3p4q5r6s7t2u3v4w5?t=1900000000"
+    heard = [("192.168.1.31:51000", card_datagram()), ("192.168.1.31:51000", card_datagram()), ("192.168.1.40:52000", card_datagram()),
+             ("192.168.1.41:53000", card_datagram(proof=WRONG)), ("192.168.1.42:54000", b"AC1\n" + other.encode() + b"\n" + SIGNED["proof"].encode()),
+             ("192.168.1.43:55000", b"hello"), ("192.168.1.44:56000", b"AC1\nnot a card\n" + SIGNED["proof"].encode()),
+             ("192.168.1.45:57000", b"AC1\n" + SIGNED["card"].encode()), ("192.168.1.46:58000", b"AC1\n\xff\xfe\n")]
+    network = Network(heard)
+    said = run(request("command", "listen", core=KNOCKS, bind="192.168.1.20", broadcast="192.168.1.20/24", seconds="20"), network)
+    assert network.listened == [("192.168.1.20", 47475, 20, "192.168.1.0/24")]
+    result = said["result"]
+    assert said["exit_code"] == 0 and result["status"] == "heard" and result["bound"] == ["192.168.1.20:47475"] and result["seconds"] == 20
+    verified, wrong, unsigned = result["cards"]
+    assert (verified["signature"], verified["heard_from"], verified["signed_by"], verified["signed"]) == (
+        "verified", ["192.168.1.31:51000", "192.168.1.40:52000"], card.read(SIGNED["card"])["key"], {"card": SIGNED["card"], "proof": SIGNED["proof"]})
+    assert verified["card"] == card.read(SIGNED["card"]) and "untrusted input" in verified["note"] and "says nothing of whose key it is" in verified["note"]
+    assert verified["knock"] == 'aamio poke send --card "%s" --proof %s knocks on whoever made the card: they see your poke and may answer once, sealed to your key.' % (SIGNED["card"], SIGNED["proof"])
+    assert (wrong["signature"], wrong["heard_from"], "signed" in wrong, "knock" in wrong) == ("invalid_proof", ["192.168.1.41:53000"], False, False)
+    assert (unsigned["signature"], unsigned["card"]["address"], "knock" in unsigned) == ("invalid_proof", "m2n3p4q5r6s7t2u3v4w5", False)
+    assert result["received_datagrams"] == 9 and result["ignored_datagrams"] == 4 and result["ignored_reasons"] == {"not_a_card": 3, "not_understood": 1}
+
+
+def test_a_card_is_told_how_to_knock_only_to_a_core_that_knocks_and_in_its_own_words_over_mcp():
+    network = Network([("192.168.1.31:51000", card_datagram())])
+    said = run(request("command", "listen", bind="192.168.1.20"), network)
+    assert "knock" not in said["result"]["cards"][0]
+    said = run(request("tool", "aamio_addon_discovery_listen", core=KNOCKS, bind="192.168.1.20"), network)
+    assert said["result"]["cards"][0]["knock"].startswith("aamio_poke_send with the card and the proof in signed")
+
+
+def test_a_card_that_ended_is_passed_over_two_minutes_after_its_time():
+    network = Network([("192.168.1.31:51000", card_datagram())])
+    expires = card.read(SIGNED["card"])["expires_at"]
+    assert run(request("command", "listen", bind="192.168.1.20"), network, now=expires + 120)["result"]["status"] == "heard"
+    said = run(request("command", "listen", bind="192.168.1.20"), network, now=expires + 121)
+    assert said["exit_code"] == 3 and said["result"]["status"] == "nothing_heard" and said["result"]["ignored_reasons"] == {"card_expired": 1}
+    assert "No card was heard in 10 seconds" in said["result"]["note"]
+
+
+@pytest.mark.parametrize("arguments, reason", [
+    ({}, "invalid_bind"),
+    ({"bind": "0.0.0.0"}, "invalid_bind"),
+    ({"bind": "8.8.8.8"}, "invalid_bind"),
+    ({"bind": "192.168.1.20", "broadcast": "192.168.1.21/24"}, "invalid_broadcast"),
+    ({"bind": "192.168.1.20", "seconds": 61}, "invalid_seconds"),
+    ({"bind": "192.168.1.20", "seconds": "0"}, "invalid_seconds"),
+    ({"bind": "192.168.1.20", "port": "x"}, "invalid_port"),
+])
+def test_a_listening_on_an_address_that_cannot_be_used_hears_nothing(arguments, reason):
+    network = Network()
+    said = run(request("command", "listen", **arguments), network)
+    assert said["exit_code"] == 2 and said["result"]["reason"] == reason and network.listened == []
+
+
+def test_a_port_that_cannot_be_listened_on_is_said_as_unreachable():
+    said = run(request("command", "listen", bind="192.168.1.20"), Network(error=OSError(98, "Address already in use")))
+    assert said["exit_code"] == 5 and said["result"]["reason"] == "cannot_listen" and "another program holds the port" in said["result"]["fix"]
+
+
+# ----------------------------------------------------------------- real sockets on the loopback
+
+def listening_on(port, seconds, **arguments):
+    """A listening through the process in a thread of its own: (the thread, the answer when it is done, bound), where
+    bound is set once its socket is bound."""
+    bound, said = threading.Event(), {}
+
+    def receive(bind, number, length, network=None):
+        return datagrams.listen(bind, number, length, network, ready=bound.set)
+
+    asked = request("command", "listen", bind="127.0.0.1", port=str(port), seconds=str(seconds), **arguments)
+    thread = threading.Thread(target=lambda: said.update(process.handle(asked, receive=receive, clock=lambda: NOW)))
+    thread.start()
+    assert bound.wait(10), "the listening bound its socket"
+    return thread, said
+
+
+def test_a_card_announced_on_the_loopback_is_heard_and_a_second_listener_cannot_share_the_port():
+    port = free_udp_port()
+    thread, heard = listening_on(port, 2, core=KNOCKS)
+    try:
+        second = process.handle(request("command", "listen", bind="127.0.0.1", port=str(port), seconds="1"), clock=lambda: NOW)
+        sent = process.handle(request("command", "announce", card=SIGNED["card"], proof=SIGNED["proof"], to="127.0.0.1", port=str(port), repeat=2), clock=lambda: NOW)
+    finally:
+        thread.join(10)
+    assert second["exit_code"] == 5 and second["result"]["reason"] == "cannot_listen", "the port is held by one listener alone"
+    assert sent["exit_code"] == 0 and sent["result"]["datagrams"] == 2
+    result = heard["result"]
+    assert heard["exit_code"] == 0 and result["bound"] == ["127.0.0.1:%d" % port] and len(result["cards"]) == 1 and result["received_datagrams"] == 2
+    assert result["cards"][0]["signature"] == "verified" and result["cards"][0]["heard_from"][0].startswith("127.0.0.1:") and "knock" in result["cards"][0]
+
+
+def test_a_datagram_larger_than_the_most_is_counted_and_passed_over():
+    port = free_udp_port()
+    bound, got = threading.Event(), {}
+    thread = threading.Thread(target=lambda: got.update(datagrams.listen("127.0.0.1", port, 1, ready=bound.set)))
+    thread.start()
+    try:
+        assert bound.wait(10)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.sendto(b"x" * (datagrams.MAX_DATAGRAM + 1), ("127.0.0.1", port))
+            sock.sendto(card_datagram(), ("127.0.0.1", port))
+            sender = "127.0.0.1:%d" % sock.getsockname()[1]
+    finally:
+        thread.join(10)
+    assert got["received"] == 2 and got["reasons"] == {"too_large": 1} and got["heard"] == [(sender, card_datagram())]
+
+
+# ----------------------------------------------------------------- through the core
+
+@pytest.fixture
+def real_addon(monkeypatch):
+    """discovery as this tree has it, named by AAMIO_ADDONS, on the path of the processes the core starts."""
+    monkeypatch.setenv("AAMIO_ADDONS", "aamio_discovery")
+    monkeypatch.setenv("PYTHONPATH", SOURCE + os.pathsep + os.environ.get("PYTHONPATH", ""))
+    monkeypatch.setattr(addons, "_cache", {})
+    monkeypatch.setattr(addons, "_home", None)
+    monkeypatch.setattr(addon_process, "_limits", {})
+
+
+def command(capsys, home, *words):
+    try:
+        code = cli.main(["--home", home, "--host", "https://fake.test", "--no-archive"] + list(words))
+    except SystemExit as stop:
+        code = stop.code
+    captured = capsys.readouterr()
+    return code, captured.out, captured.err
+
+
+def test_the_core_lists_discovery_from_its_manifest_and_offers_its_two_tools(real_addon, tmp_path, capsys):
+    code, out, _ = command(capsys, str(tmp_path / "home"), "addon", "list")
+    row = json.loads(out)["addons"][0]
+    assert code == 0 and row["name"] == "discovery" and row["contract"] == 2 and row["version"] == ADDON_VERSION
+    assert row["commands"] == ["announce", "listen"] and row["mcp_tools"] == ["aamio_addon_discovery_announce", "aamio_addon_discovery_listen"]
+    assert row.get("environment", []) == [], "it asks for no variable of the user's"
+    tools = {tool["name"]: tool for tool in mcp_server.tools()}
+    assert tools["aamio_addon_discovery_listen"]["annotations"]["readOnlyHint"] is True and tools["aamio_addon_discovery_announce"]["annotations"]["readOnlyHint"] is False
+    assert tools["aamio_addon_discovery_listen"]["inputSchema"]["required"] == ["bind"]
+
+
+def test_on_the_command_line_a_listening_that_hears_nothing_says_so_with_exit_code_3(real_addon, tmp_path, capsys):
+    home = str(tmp_path / "home")
+    code, out, _ = command(capsys, home, "addon", "discovery", "listen", "--bind", "127.0.0.1", "--port", str(free_udp_port()), "--seconds", "1")
+    said = json.loads(out)
+    assert code == 3 and said["status"] == "nothing_heard" and said["cards"] == []
+    code, out, _ = command(capsys, home, "addon", "discovery", "announce", SIGNED["card"], SIGNED["proof"], "--to", "8.8.8.8")
+    assert code == 2 and json.loads(out)["reason"] == "invalid_to", "a public address is refused before anything is sent"
+    assert not os.path.exists(os.path.join(home, "addons", "discovery")), "no command needs the home, so none made a directory in it"

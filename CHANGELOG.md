@@ -65,6 +65,10 @@ not what moved in the source.
   fit it and one that has ended post nothing. The core reads and checks a card by the rules aamio-earshot and
   aamio-qrcast read one by, held to the same vectors, and the contact is held by `tests/contact_vectors.json`, which
   aamio-js and aamio-php are tested against as well.
+- A new add-on, aamio-discovery 0.4.0, carries a signed card over the local network: `aamio addon discovery announce
+  CARD PROOF` sends a card and its proof in one UDP datagram to a machine or to the broadcast address of the network,
+  and `aamio addon discovery listen` hears the cards others send, held to the same card vectors as aamio-earshot and
+  aamio-qrcast. See `addons/discovery/README.md`.
 - An add-on that sends over a transport can ask what the route to a partner takes before it sends:
   `runtime.transport_service().limits(key, size)` says the transport and profile, whether it goes sealed, the most
   content one message carries there, the transport's largest frame, and how many seconds `size` bytes of content take

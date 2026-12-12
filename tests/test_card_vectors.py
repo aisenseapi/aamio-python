@@ -16,15 +16,18 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 sys.path.insert(0, os.path.join(HERE, "..", "addons", "earshot", "src"))
 sys.path.insert(0, os.path.join(HERE, "..", "addons", "qrcast", "src"))
+sys.path.insert(0, os.path.join(HERE, "..", "addons", "discovery", "src"))
 
 from aamio import cards as core_cards  # noqa: E402
+from aamio_discovery import card as discovery_card  # noqa: E402
 from aamio_earshot import card as earshot_card  # noqa: E402
 from aamio_qrcast import card as qrcast_card  # noqa: E402
 
 with open(os.path.join(HERE, "card_vectors.json"), encoding="utf-8") as handle:
     VECTORS = json.load(handle)
 
-CARDS = {"earshot": earshot_card, "qrcast": qrcast_card}
+# A card heard on the local network is the same card as well (aamio-discovery, from 0.4.0).
+CARDS = {"discovery": discovery_card, "earshot": earshot_card, "qrcast": qrcast_card}
 
 
 @pytest.mark.parametrize("module", sorted(CARDS))
