@@ -5784,10 +5784,8 @@ class Runtime:
         file with it. The caller holds the lock."""
         held = self.__dict__.get("contacts")
         if held is None:
-            try:
-                kept = self._load_json("contacts.json", {})
-            except Exception:
-                kept = {}
+            # No file the home is kept by: one that cannot be read is read as not there, and written over.
+            kept = self._load_json("contacts.json", {})
             listed = kept.get("contacts") if isinstance(kept, dict) else None
             # What is no record in the list has no time left, and goes out with the ones that are over.
             held = self.contacts = list(listed) if isinstance(listed, list) else []

@@ -346,7 +346,9 @@ def test_contacts_json_that_cannot_be_read_is_no_contacts_and_stops_nothing():
     clock = Clock(pair.sender, pair.receiver)
     post_id, sent = pair.invited()
     path = os.path.join(pair.sender.home, "contacts.json")
-    for broken in (b"{not json", b"[1, 2]", b'{"version": 1, "contacts": {"a": 1}}', b'{"version": 1, "contacts": [7, "x", null, {"id": 5}]}', b"\xff\xfe"):
+    # The first is the record that is live, under a name where the list goes: the contacts are a list, or there are none.
+    named = json.dumps({"version": 1, "contacts": {"x": on_disk(pair.sender)["contacts"][0]}}).encode("ascii")
+    for broken in (named, b"{not json", b"[1, 2]", b'{"version": 1, "contacts": {"a": 1}}', b'{"version": 1, "contacts": [7, "x", null, {"id": 5}]}', b"\xff\xfe"):
         pair.sender.close()
         with open(path, "wb") as handle:
             handle.write(broken)
