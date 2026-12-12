@@ -223,7 +223,7 @@
    }
   },
   {
-   "about": "the steady clock is kept to a thousandth",
+   "about": "the steady clock is kept as it was read, to its last digit",
    "args": {
     "post_id": "p0st1d2of3the4poke5x",
     "role": "answerer",
@@ -248,7 +248,7 @@
     "name": null,
     "card": false,
     "made_at": 1797000000,
-    "steady": 123.457,
+    "steady": 123.4567,
     "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
     "ttl": 600
    }
@@ -306,6 +306,48 @@
    "steady": 5000.5,
    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
    "left": 3600
+  },
+  {
+   "about": "asked at the very reading it was made at, which is no whole thousandth of a second",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 439304.19961,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "wall": 1797000000,
+   "steady": 439304.19961,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 3600
+  },
+  {
+   "about": "asked a hundredth of a millisecond before the reading it was made at",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 439304.19961,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "wall": 1797000000,
+   "steady": 439304.1996,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 0
   },
   {
    "about": "ten minutes on",

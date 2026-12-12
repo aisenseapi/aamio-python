@@ -428,3 +428,35 @@ def test_an_answer_stopped_at_a_gate_is_no_contact_until_it_has_left():
     pair.receiver.work_budget = None
     assert [row["status"] for row in pair.receiver.outbox_retry(stopped["message_id"])] == ["delivered"]
     assert [one["id"] for one in pair.receiver.contact_list()] == [post_id]
+
+
+def test_a_contact_just_made_has_its_whole_hour_whatever_the_steady_clock_reads():
+    # A machine's steady clock reads no whole thousandths of a second. Kept rounded, the record was ahead of the clock
+    # half of the time, and the contact that had just been made had no time left.
+    pair = Pair("open")
+    clock = Clock(pair.sender, pair.receiver)
+    clock.steady = 439304.19961
+    post_id, sent = pair.invited()
+    assert sent["contact"]["ends_in"] == 3600 and [one["ends_in"] for one in pair.sender.contact_list()] == [3600]
+    assert on_disk(pair.sender)["contacts"][0]["steady"] == 439304.19961
+    assert "contact_note" not in pair.receiver.poke_answer(post_id, "Hei.")
+    assert [one["ends_in"] for one in pair.receiver.contact_list()] == [3600] and on_disk(pair.receiver)["contacts"][0]["steady"] == 439304.19961
+
+
+def test_a_read_never_fails_because_a_contact_could_not_be_looked_at():
+    # Whatever goes wrong where the contacts are kept costs the contact, never the message.
+    pair = Pair("open")
+    clock = Clock(pair.sender, pair.receiver)
+    post_id, sent = pair.invited()
+    pair.receiver.poke_answer(post_id, "Hei.")
+
+    def broken():
+        raise OSError("the clock could not be read")
+
+    pair.sender.contact_clock = broken
+    assert [entry["body"]["text"] for entry in read_all(pair.sender)] == ["Hei."], "the message is handed over all the same"
+    (said,) = notes(pair.sender, "contact_failed")
+    assert (said["channel"], said["what"]) == ("contacts", "The contacts of this home could not be looked at for message 1 on board (OSError). The message is handed over as it is, "
+                                               "and no contact was opened by it.")
+    clock.hold(pair.sender)
+    assert pair.sender.contact_list() == [sent["contact"]], "and the contact is as it was, still waiting"

@@ -49,7 +49,7 @@ def record_cases():
                                              "name": None, "card": False, "ttl": 7200}),
         ("a time of nothing is a second", {"post_id": POST, "role": "answerer", "wall": WALL, "steady": STEADY, "boot": BOOT, "key": OTHER.public, "expect": None, "w": W, "via": [],
                                            "name": None, "card": False, "ttl": 0}),
-        ("the steady clock is kept to a thousandth", {"post_id": POST, "role": "answerer", "wall": WALL, "steady": 123.4567, "boot": BOOT, "key": OTHER.public, "expect": None, "w": W,
+        ("the steady clock is kept as it was read, to its last digit", {"post_id": POST, "role": "answerer", "wall": WALL, "steady": 123.4567, "boot": BOOT, "key": OTHER.public, "expect": None, "w": W,
                                                       "via": [], "name": None, "card": False, "ttl": 600}),
         ("a start of the machine with no name is none", {"post_id": POST, "role": "answerer", "wall": WALL, "steady": 7, "boot": "", "key": OTHER.public, "expect": None, "w": W,
                                                          "via": [], "name": None, "card": False, "ttl": 600}),
@@ -74,6 +74,8 @@ def held(**changes):
 def left_cases():
     cases = [
         ("just made", held(), WALL, STEADY, BOOT),
+        ("asked at the very reading it was made at, which is no whole thousandth of a second", held(steady=439304.19961), WALL, 439304.19961, BOOT),
+        ("asked a hundredth of a millisecond before the reading it was made at", held(steady=439304.19961), WALL, 439304.1996, BOOT),
         ("ten minutes on", held(), WALL + 600, STEADY + 600, BOOT),
         ("an eighth of a second before its end", held(), WALL + 3600, STEADY + 3599.875, BOOT),
         ("at its end", held(), WALL + 3600, STEADY + 3600, BOOT),

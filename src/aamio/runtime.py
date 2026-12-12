@@ -5072,7 +5072,7 @@ class Runtime:
                 if applying and isinstance(entry["body"], dict) and entry["verified"] and sender_key:
                     for field in ("reply_to", "channel"):
                         self._bind_claimed_address(channel, entry, field, entry["body"].get(field), sender_key)
-                    self._contact_answer_came(channel, entry, sender_key)
+                    self._contact_safely(channel, entry, sender_key)
                 # And the trace: what came from this key, and what it says it
                 # read of ours. Verified only, since an unsigned message can
                 # claim to be from anyone and to have read anything. Whatever
@@ -5846,6 +5846,15 @@ class Runtime:
             return None, None
         return self._contact_hold(entry["post_id"], "answerer", "The answer went as before, and the conversation goes on from the reply address in it.",
                                   key=entry.get("to_key"), w=entry.get("w"))
+
+    def _contact_safely(self, channel, entry, sender_key):
+        """A read never fails because a contact could not be looked at: whatever goes wrong there costs the contact,
+        never the message, which is handed over as it is, and it is said in attention."""
+        try:
+            self._contact_answer_came(channel, entry, sender_key)
+        except Exception as error:
+            self._note_trouble("contacts", "contact_failed", "The contacts of this home could not be looked at for message %s on %s (%s). The message is handed over as it is, "
+                               "and no contact was opened by it." % (entry.get("seq"), channel.label, error.__class__.__name__), w=channel.w)
 
     def _contact_answer_came(self, channel, entry, sender_key):
         """A verified, sealed message that names a poke sent from here. The first one from a key the poke was for

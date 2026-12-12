@@ -236,9 +236,14 @@ def contact_record(post_id, role, *, wall, steady, boot, key=None, expect=None, 
     post_id is the poke the two met over, and the contact's name in both homes. key is the other one's public key,
     or None while the one who knocked does not know it yet; expect is who may answer then: {"key": K} when a card or
     the address book named the key, {"prefix": P} when the poke was for a prefix, None through a door without a card.
-    w is the other one's reply address at the service. via is what a card said of how its owner is reached."""
+    w is the other one's reply address at the service. via is what a card said of how its owner is reached.
+
+    The steady clock is kept as it was read, to its last digit. Rounded to a thousandth it was rounded up half of the
+    time, which put the record half a millisecond ahead of the clock that made it: asked in that instant the contact
+    had no time left, and poke send said so of the contact it had just made (found by the exchange between the three
+    command lines on 12 December 2026, which runs on the machine's own clocks)."""
     return {"id": post_id, "role": role, "key": key, "expect": expect, "w": w, "via": list(via or []), "name": name, "card": bool(card),
-            "made_at": int(wall), "steady": round(float(steady), 3), "boot": boot if isinstance(boot, str) and boot else None,
+            "made_at": int(wall), "steady": float(steady), "boot": boot if isinstance(boot, str) and boot else None,
             "ttl": max(1, min(int(ttl), CONTACT_TTL))}
 
 
