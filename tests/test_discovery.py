@@ -9,6 +9,7 @@ import os
 import socket
 import sys
 import threading
+from types import SimpleNamespace
 
 import pytest
 
@@ -325,6 +326,39 @@ def test_the_system_turning_a_datagram_down_is_said_with_how_many_went():
     with pytest.raises(datagrams.NotAllSent) as stopped:
         datagrams.send(b"x" * 70000, "127.0.0.1", 9, repeat=2, interval=0, sleep=lambda seconds: None)
     assert stopped.value.sent == 0 and isinstance(stopped.value, OSError)
+
+
+def test_a_send_the_system_stops_partway_says_how_many_went_before_it(monkeypatch):
+    class TakesTwo:
+        """A socket the system takes two datagrams from, and then no more."""
+
+        def __init__(self, *given):
+            self.went = 0
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *given):
+            return False
+
+        def setsockopt(self, *given):
+            pass
+
+        def bind(self, *given):
+            pass
+
+        def sendto(self, data, address):
+            if self.went == 2:
+                raise OSError(101, "Network is unreachable")
+            self.went += 1
+            return len(data)
+
+    # The add-on's own view of the socket module, and nothing else in this process.
+    monkeypatch.setattr(datagrams, "socket", SimpleNamespace(socket=TakesTwo, AF_INET=socket.AF_INET, SOCK_DGRAM=socket.SOCK_DGRAM,
+                                                            SOL_SOCKET=socket.SOL_SOCKET, SO_BROADCAST=socket.SO_BROADCAST))
+    with pytest.raises(datagrams.NotAllSent) as stopped:
+        datagrams.send(b"AK1", "127.0.0.1", 9, repeat=3, interval=0, sleep=lambda seconds: None)
+    assert stopped.value.sent == 2, "two went, and may be heard"
 
 
 # ----------------------------------------------------------------- through the core

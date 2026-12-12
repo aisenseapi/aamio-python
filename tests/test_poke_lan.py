@@ -91,6 +91,22 @@ def listening(port, wait=0.5):
     return True
 
 
+_SEES_PORTS = []
+
+
+def sees_ports():
+    """Whether this system says a port nobody holds is closed, tried once on a socket of this process's own: Windows and
+    Linux answer a datagram there with port unreachable, and WSL 1 with nothing, where a wait of a few seconds has to do."""
+    if not _SEES_PORTS:
+        holder = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        holder.bind(("127.0.0.1", 0))
+        port = holder.getsockname()[1]
+        held = listening(port)
+        holder.close()
+        _SEES_PORTS.append(held and not listening(port))
+    return _SEES_PORTS[0]
+
+
 def hear_while(b, act, seconds=12):
     """b hears on the poke port for seconds while act runs in this thread, once b's listening is bound. Under load the
     add-on's process can take seconds to start, and a fixed wait of two seconds with a window of six lost the knocks when
@@ -99,8 +115,8 @@ def hear_while(b, act, seconds=12):
     thread = threading.Thread(target=lambda: heard.update(b.poke_hear("127.0.0.1", seconds=seconds)))
     thread.start()
     try:
-        port, deadline = b.discovery_port(), time.monotonic() + 60
-        while thread.is_alive() and time.monotonic() < deadline and not listening(port):
+        port, deadline = b.discovery_port(), time.monotonic() + (60 if sees_ports() else 3)
+        while thread.is_alive() and time.monotonic() < deadline and not (sees_ports() and listening(port)):
             time.sleep(0.05)
         done = act()
     finally:
@@ -139,10 +155,29 @@ def test_two_homes_meet_on_the_local_network_with_no_service_between(meet):
     with pytest.raises(CodedValueError) as conflict:
         b.poke_answer(post_id, "Noe helt annet.")
     assert conflict.value.error_code == "contact_conflict"
-    # Nobody became anyone's partner, and no binding or address of a contact was written for the transports.
+    # Nobody became anyone's partner, and no binding or address of a contact was written for the transports: not even one
+    # the list of addresses would leave out, so the file is read as it is.
     for runtime in (a, b):
         assert runtime.partner_list() == [] and runtime.transport_service().config.bindings() == {}
         assert runtime.transport_service().config.addresses() == {}
+        kept = os.path.join(runtime.transport_service().config.dir, "addresses.json")
+        if os.path.exists(kept):
+            with open(kept, encoding="utf-8") as handle:
+                assert json.load(handle).get("partners") == {}, "where a contact was heard from is not written down"
+
+
+def test_where_a_contact_was_heard_from_is_not_written_down(meet):
+    """The carrier says where a key was heard from when it comes from somewhere new. A partner's is kept for the next
+    start; a contact is no partner, and nothing of it is kept, so nothing is left of it when it ends."""
+    a, b, ports = meet
+    service = a.transport_service()
+    assert a.partner_by_key(b.keys.public) is None
+    service._heard("lan", unb64url(b.keys.public), "lan:127.0.0.1:%d" % ports[1])
+    kept = os.path.join(service.config.dir, "addresses.json")
+    if os.path.exists(kept):
+        with open(kept, encoding="utf-8") as handle:
+            assert json.load(handle).get("partners") == {}
+    assert service.config.addresses() == {}
 
 
 def test_an_answer_the_other_machine_does_not_take_goes_nowhere_and_holds_no_contact(meet):
