@@ -6461,18 +6461,22 @@ class Runtime:
             raise failed
 
     def _pair_sent(self, record, post_id, pair):
-        """The outbox entry that carries the step this side sent last: by its id, or, when the id was never written back,
-        by what it is, the same contact, the same key, the same step and the same bytes of the step. None when there is
-        none. The caller holds the lock."""
+        """The outbox entry that carries the step this side sent last: a try of it that reached them, or else one whose
+        outcome is open, the same contact, the same key, the same step and the same bytes of the step, the latest of them;
+        else the one its id names, or, when the id was never written back, the first by what it is. None when there is
+        none. The id is written after the send, so a stop between the two left it on an earlier try, and the step went
+        again as new bytes after one that had reached them (a review of 12 December 2026). The caller holds the lock."""
         out = pair["out"]
+        message = pair_message(pair, post_id)
+        digest = pair_digest(message) if message is not None else None
+        same = [one for one in self.outbox.values() if isinstance(one, dict) and one.get("pair_id") == post_id and one.get("to_key") == record.get("key")
+                and one.get("pair_step") == out["step"] and digest is not None and one.get("pair_digest") == digest]
+        for chosen in ([one for one in same if outbox_outcome(one) == "delivered"], [one for one in same if outbox_open(one) or one.get("status") == "working"]):
+            if chosen:
+                return max(chosen, key=lambda one: (one.get("created_at") or 0, one.get("id") == out.get("id")))
         if out.get("id") is not None:
             return self.outbox.get(out["id"]) if isinstance(out["id"], str) else None
-        message = pair_message(pair, post_id)
-        if message is None:
-            return None
-        digest = pair_digest(message)
-        return next((one for one in self.outbox.values() if one.get("pair_id") == post_id and one.get("to_key") == record.get("key")
-                     and one.get("pair_step") == out["step"] and one.get("pair_digest") == digest), None)
+        return same[0] if same else None
 
     def _pair_out(self, record, post_id):
         """How the step this side sent last stands: (state, entry). state is none, delivered, unsent (it never left, or

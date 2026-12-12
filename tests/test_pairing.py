@@ -1362,6 +1362,41 @@ def test_the_send_a_step_was_given_last_is_the_one_looked_at_when_an_earlier_one
     assert taken(a) == ["agreed", "replay"] and [p["name"] for p in a.partner_list()] == ["kari"] and [p["name"] for p in b.partner_list()] == ["ola"]
 
 
+def test_a_yes_that_reached_them_after_one_that_never_left_is_found_when_its_id_was_not_written_back():
+    # Two stops around the yes: the first send never left, and the second reached them and the process ended before its
+    # id was written into the pairing. The pairing still named the first, and the next poke pair sent the yes a third time
+    # as a new message, which the other side took as the same yes again (a review of 12 December 2026).
+    pair, clock, post_id, code = to_the_code()
+    a, b = pair.sender, pair.receiver
+    a.poke_pair(post_id, code=code, name="kari")
+    assert taken(b) == ["heard_yes"]
+
+    def stopped(*given, **more):
+        raise KeyboardInterrupt()
+
+    real, b._deliver = b._deliver, stopped
+    with pytest.raises(KeyboardInterrupt):
+        b.poke_pair(post_id, code=code, name="ola")
+    b._deliver = real
+    (never,) = yes_of(b)
+    send = b._send
+
+    def sent_then_stopped(*given, **more):
+        send(*given, **more)
+        raise KeyboardInterrupt()
+
+    b._send = sent_then_stopped
+    with pytest.raises(KeyboardInterrupt):
+        b.poke_pair(post_id)
+    b._send = send
+    went = yes_of(b)
+    assert len(went) == 2 and went[0] == never and kept(b, post_id)["out"]["id"] == never and outbox_outcome(b.outbox[went[1]]) == "delivered"
+    pair.receiver = b = clock.hold(restarted(pair.service, b))
+    again = b.poke_pair(post_id)
+    assert yes_of(b) == went and kept(b, post_id)["out"]["id"] == went[1] and again["contact"]["pair"]["state"] == "done"
+    assert taken(a) == ["agreed"] and [p["name"] for p in a.partner_list()] == ["kari"] and [p["name"] for p in b.partner_list()] == ["ola"]
+
+
 def test_a_step_before_the_yes_that_their_inbox_refuses_for_good_ends_the_pairing_at_the_next_poke_pair():
     # Only a yes is finished by a read: a number their inbox will not take is found by the next poke pair, which ends
     # the pairing and sends nothing.
