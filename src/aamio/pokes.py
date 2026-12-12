@@ -138,10 +138,13 @@ class Pokes:
         }
 
     def _save(self, state, now):
-        """What has expired goes, and what is left is written whole, in one step."""
+        """What has expired goes, and what is left is written whole, in one step. A poke a contact of this home was
+        made over is kept, past its end, while that contact lives: its door is found from it when a pairing is done, and
+        a contact outlives the poke it came from (a review of 12 December 2026)."""
         if getattr(self.rt, "home_released", False) is True:
             return
-        state["pokes"] = {pid: one for pid, one in state["pokes"].items() if one["expire_at"] > now}
+        held = self.rt._contact_ids() if hasattr(self.rt, "_contact_ids") else set()
+        state["pokes"] = {pid: one for pid, one in state["pokes"].items() if one["expire_at"] > now or pid in held}
         state["told"] = [pid for pid in state["told"] if pid in state["pokes"]]
         wake = self.rt.__dict__.get("_wake_service")
         if wake is not None:
@@ -330,12 +333,13 @@ class Pokes:
         shown["contact"] = contact_view(record, own_prefix=self.rt.keys.hash[:8], partner=partner["name"] if partner else None, full=full)
         return shown
 
-    def record(self, post_id):
-        """The kept poke itself, live, or None: what an answer is built from, never a view of it."""
+    def record(self, post_id, live=True):
+        """The kept poke itself, live, or None: what an answer is built from, never a view of it. With live false, one kept
+        past its end as well, for what it came through."""
         now = int(time.time())
         with self.rt.lock:
             record = self._state()["pokes"].get(post_id)
-        if record is None or record["expire_at"] <= now:
+        if record is None or (live and record["expire_at"] <= now):
             return None
         return dict(record)
 

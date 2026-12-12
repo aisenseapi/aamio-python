@@ -7,7 +7,9 @@ against the fake service and board the poke tests use.
 
 import json
 import os
+import re
 import sys
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -478,9 +480,17 @@ def test_a_pairing_that_cannot_be_written_down_is_not_begun_and_nothing_is_sent(
     assert steps(pair.receiver) == [] and "pair" not in pair.sender.contacts[0], "on the command line the next command would know nothing of the number"
     os.rmdir(blocked)
     assert pair.sender.poke_pair(post_id)["did"] == "asked" and taken(pair.receiver) == ["asked"]
-    # A step of the other side's that cannot be written down is held by this process, and costs no read.
-    os.mkdir(os.path.join(pair.receiver.home, "contacts.json.tmp"))
+    # A step of the other side's that cannot be written down is not taken: the read stops before it and says why, and
+    # the next read takes it, of this process or the next. Taken in memory alone, it was lost to the next process,
+    # since its bytes were a replay from then on (a review of 12 December 2026).
+    blocked = os.path.join(pair.receiver.home, "contacts.json.tmp")
+    os.mkdir(blocked)
     step_from(pair.sender, pair.receiver, id=post_id, step="no")
+    assert taken(pair.receiver) == [] and pair.receiver.contact_list()[0]["pair"]["state"] == "asked"
+    assert [one["state"] for one in pair.receiver.attention_taken()].count("contact_unsaved") == 1
+    assert taken(pair.receiver) == [], "held back as long as it cannot be written"
+    os.rmdir(blocked)
+    pair.receiver = clock.hold(restarted(pair.service, pair.receiver))
     assert taken(pair.receiver) == ["refused"] and pair.receiver.contact_list()[0]["pair"]["state"] == "over"
 
 
@@ -492,13 +502,11 @@ def test_a_step_that_could_not_be_delivered_is_in_the_outbox_and_goes_again_as_t
     pair.sender.client.post = real
     held = kept(pair.sender, post_id)
     assert (held["state"], held["out"]) == ("invited", {"step": "commit", "id": failed.value.message_id}), "the number is locked, and the step is in the outbox"
-    waiting = pair.sender.poke_pair(post_id)
-    assert waiting["did"] == "nothing" and waiting["outbox"] == {
-        "message_id": failed.value.message_id, "outcome": outbox_outcome(pair.sender.outbox[failed.value.message_id]),
-        "note": "The last step from this side has not been delivered. aamio outbox retry --id %s sends the same bytes again." % failed.value.message_id}
-    assert steps(pair.receiver) == [] and kept(pair.sender, post_id)["commit"] == held["commit"], "asked again, no second commitment is made"
-    assert [row["status"] for row in pair.sender.outbox_retry(failed.value.message_id)] == ["delivered"]
-    assert taken(pair.receiver) == ["asked"] and "outbox" not in pair.sender.poke_pair(post_id)
+    assert pair.sender.poke_list()["contacts"][0]["pair"]["state"] == "invited"
+    again = pair.sender.poke_pair(post_id)
+    assert again["did"] == "sent_again" and "outbox" not in again, "the next poke pair sends the same bytes again"
+    assert kept(pair.sender, post_id)["commit"] == held["commit"] and kept(pair.sender, post_id)["out"]["id"] == failed.value.message_id, "no second commitment is made"
+    assert taken(pair.receiver) == ["asked"] and pair.sender.poke_pair(post_id)["did"] == "nothing"
 
 
 def test_a_step_written_down_that_never_left_goes_at_the_next_call():
@@ -690,12 +698,12 @@ class Asked:
         self.answers = list(answers)
         self.questions = []
 
-    def __call__(self, question, about, tool_name=None, key=None, **more):
+    def __call__(self, question, about, tool_name=None, key=None, held=mcp_server.NO_HOLD, again=False, **more):
         self.questions.append((question, about, tool_name, key, more))
         answer = self.answers.pop(0)
         if isinstance(answer, Exception):
             raise answer
-        return answer
+        return answer if held is mcp_server.NO_HOLD else (answer, held)
 
 
 def called(runtime, arguments, ask=None):
@@ -842,6 +850,503 @@ def test_over_mcp_no_door_is_made_for_one_invitation():
     direct = json.loads(mcp_server.dispatch(pair.receiver, "aamio_scope_card", {"scope": "stue", "once": True})["content"][0]["text"])
     assert "once" not in direct and "card" in direct, "nor by a caller that came past the schema"
     assert "once" not in pair.receiver._scope_named("stue") and pair.receiver.poke_list()["doors"] == []
+
+
+# ------------------------------------------------------------------------------- the review of 12 December 2026
+
+def to_code_of(pair, post_id):
+    """The six digits on both sides of a contact: the sender starts."""
+    assert pair.sender.poke_pair(post_id)["did"] == "asked" and taken(pair.receiver) == ["asked"]
+    assert pair.receiver.poke_pair(post_id)["did"] == "joined" and taken(pair.sender) == ["answered"]
+    code = pair.sender.poke_pair(post_id)["contact"]["pair"]["code"]
+    assert taken(pair.receiver) == ["code"]
+    return code
+
+
+@pytest.mark.parametrize("status, stored", [(0, False), (0, True), (429, False), (410, False)])
+def test_the_partner_is_written_only_when_this_sides_yes_has_reached_them(status, stored):
+    # A yes that failed on the network kept its outbox id, and the finish took any id for a yes that had left: the
+    # partner was written on this side only, and the yes was never sent again.
+    pair, clock, post_id, code = to_the_code()
+    a, b = pair.sender, pair.receiver
+    a.poke_pair(post_id, code=code, name="kari")
+    assert taken(b) == ["heard_yes"]
+    real = answer_with(b, status, stored=stored)
+    try:
+        with pytest.raises(SendFailed) as failed:
+            b.poke_pair(post_id, code=code, name="ola")
+    finally:
+        b.client.post = real
+    pair.receiver = b = clock.hold(restarted(pair.service, b))
+    taken(b)
+    held = kept(b, post_id)
+    assert b.partner_list() == [] and held["out"]["id"] == failed.value.message_id
+    if status == 410:
+        # The other side's address refused it, and will refuse it again: the pairing is over, and nobody is added.
+        assert (held["state"], held["why"]) == ("over", "unreachable") and taken(a) == [] and a.partner_list() == []
+        assert b.poke_pair(post_id)["note"].startswith("A step from this side could not be delivered: the other side's reply address refused it")
+        return
+    assert held["state"] == "agreed"
+    assert [one for one in b.attention_taken() if one["state"] == "pair_not_finished" and "yours has not reached them yet" in one["what"]]
+    assert b.poke_list()["contacts"][0]["pair"]["state"] == "agreed" and taken(a) == (["agreed"] if stored else [])
+    again = b.poke_pair(post_id)
+    assert again["did"] == "sent_again" and again["contact"]["pair"]["state"] == "done"
+    assert taken(a) == (["replay"] if stored else ["agreed"])
+    assert [p["name"] for p in b.partner_list()] == ["ola"] and [p["name"] for p in a.partner_list()] == ["kari"]
+
+
+def test_what_is_said_while_this_sides_yes_has_not_reached_them():
+    pair, clock, post_id, code = to_the_code()
+    a, b = pair.sender, pair.receiver
+    real = answer_with(a, 0, stored=False)
+    try:
+        with pytest.raises(SendFailed):
+            a.poke_pair(post_id, code=code, name="kari")
+    finally:
+        a.client.post = real
+    said = a.poke_list()["contacts"][0]["pair"]
+    assert (said["state"], said["you"]) == ("code", "yes")
+    b.poke_pair(post_id, code=code, name="ola")
+    came = steps(a)
+    assert [one["taken"] for one in came] == ["agreed"] and came[0]["note"] == (
+        "Both of you have said yes, and yours has not reached them yet: aamio poke pair %s sends it again, and the partner is written when it has." % post_id)
+    assert a.partner_list() == []
+    wanting = a.poke_pair(post_id)
+    assert wanting["did"] == "sent_again" and wanting["contact"]["pair"]["state"] == "done" and [p["name"] for p in a.partner_list()] == ["kari"]
+
+
+def test_a_door_for_one_invitation_stays_until_this_sides_yes_has_reached_them():
+    pair, clock, post_id, card, made = carded(once=True)
+    code = to_code_of(pair, post_id)
+    a, b = pair.sender, pair.receiver
+    a.poke_pair(post_id, code=code, name="kari")
+    assert taken(b) == ["heard_yes"]
+    real = answer_with(b, 0, stored=False)
+    try:
+        with pytest.raises(SendFailed):
+            b.poke_pair(post_id, code=code, name="ola")
+    finally:
+        b.client.post = real
+    pair.receiver = b = clock.hold(restarted(pair.service, b))
+    taken(b)
+    assert [one["name"] for one in b.scope_list()] == ["stue"] and b.poke_list()["doors"] == ["stue"] and b.partner_list() == []
+    assert b.poke_pair(post_id)["contact"]["pair"]["state"] == "done" and taken(a) == ["agreed"]
+    assert b.scope_list() == [] and b.poke_list()["doors"] == [] and [p["name"] for p in b.partner_list()] == ["ola"]
+
+
+def test_a_door_for_one_invitation_goes_when_the_pairing_is_done_after_its_poke_has_ended():
+    pair, clock, post_id, card, made = carded(once=True)
+    b = pair.receiver
+    # The poke ends before the pairing does: a contact outlives the poke it came from.
+    path = os.path.join(b.home, "pokes.json")
+    with open(path, encoding="utf-8") as handle:
+        state = json.load(handle)
+    state["pokes"][post_id]["expire_at"] = int(time.time()) - 1
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(state, handle)
+    through(pair, post_id)
+    assert b.scope_list() == [] and b.poke_list()["doors"] == [] and [p["name"] for p in b.partner_list()] == ["ola"]
+
+
+def test_a_no_after_this_sides_yes_is_refused():
+    pair, clock, post_id, code = to_the_code()
+    pair.sender.poke_pair(post_id, code=code, name="kari")
+    assert refusal(pair.sender.poke_pair, post_id, refuse=True) == "pair_already_confirmed" and kept(pair.sender, post_id)["said"] == "yes"
+    assert taken(pair.receiver) == ["heard_yes"], "the yes went, and nothing after it"
+    assert pair.receiver.poke_pair(post_id, code=code, name="ola")["contact"]["pair"]["state"] == "done" and taken(pair.sender) == ["agreed"]
+    assert [p["name"] for p in pair.sender.partner_list()] == ["kari"] and [p["name"] for p in pair.receiver.partner_list()] == ["ola"]
+
+
+def test_a_step_of_a_pairing_goes_by_poke_pair_alone():
+    # The other side takes a step from this key as this owner's word: one sent by aamio_send let a model over MCP say
+    # the owner's yes, or no, and choose the medium bound.
+    pair, clock, post_id, code = to_the_code()
+    w = pair.sender.contact_list()[0]["w"]
+    step = {"v": 1, "id": post_id, "step": "yes", "via": []}
+    assert refusal(pair.sender.send, w, "yes", {"aamio_pair": step}) == "reserved_data"
+    assert refusal(pair.sender.board_answer, post_id, "yes", {"aamio_pair": step}) == "reserved_data"
+    reply = mcp_server.dispatch(pair.sender, "aamio_send", {"to": w, "text": "yes", "data": {"aamio_pair": step}})
+    assert reply["isError"] is True and json.loads(reply["content"][0]["text"])["error_code"] == "reserved_data"
+    assert taken(pair.receiver) == [] and kept(pair.receiver, post_id)["heard"] is None
+
+
+def test_over_2026_07_28_the_answer_counts_for_the_name_the_user_was_shown():
+    pair, clock, post_id, code = to_the_code()
+    call = {"name": "aamio_poke_pair", "arguments": {"id": post_id, "name": "kari"}}
+    asked = mcp_server.handle(pair.sender, request(call))["result"]
+    other = {"name": "aamio_poke_pair", "arguments": {"id": post_id, "name": "mallory"}}
+    answered = dict(other, inputResponses={mcp_server.PAIR_QUESTION: {"action": "accept", "content": {"code": code}}}, requestState=asked["requestState"])
+    again = mcp_server.handle(pair.sender, request(answered, rid=2))["result"]
+    assert again["resultType"] == "input_required" and "under the name mallory" in again["inputRequests"][mcp_server.PAIR_QUESTION]["params"]["message"]
+    assert kept(pair.sender, post_id)["said"] is None and taken(pair.receiver) == []
+
+
+def test_the_command_without_a_form_takes_the_name_the_address_book_has():
+    pair, clock, post_id, code = to_the_code()
+    # As an earlier version wrote it: a name of two words, which a shell splits.
+    with open(os.path.join(pair.sender.home, "partners.json"), "w", encoding="utf-8") as handle:
+        json.dump([{"name": "Ola Nordmann", "key": pair.receiver.keys.public}], handle)
+    pair.sender = clock.hold(restarted(pair.service, pair.sender))
+    error, said = called(pair.sender, {"id": post_id}, None)
+    assert error is True and said["error_code"] == "no_dialog" and said["by_hand"]["command"].endswith("poke pair %s --code DIGITS" % post_id)
+    error, said = called(pair.sender, {"id": post_id, "name": "kari"}, None)
+    assert said["by_hand"]["command"].endswith("poke pair %s --code DIGITS --name kari" % post_id)
+
+
+def test_over_mcp_a_partner_with_no_name_yet_is_named_by_the_user_through_the_model():
+    pair, clock, post_id, code = to_the_code()
+    error, said = called(pair.receiver, {"id": post_id}, Asked())
+    assert error is True and said["error_code"] == "pair_name_needed" and "call aamio_poke_pair again with it as name" in said["fix"]
+    assert "--code" not in said["error"] + said["fix"] and kept(pair.receiver, post_id)["said"] is None
+
+
+def test_a_name_that_differs_from_another_partners_only_in_case_is_no_yes():
+    pair, clock, post_id, code = to_the_code()
+    pair.receiver.partner_add("Ola", Keys.generate().public)
+    assert refusal(pair.receiver.poke_pair, post_id, code=code, name="ola") == "pair_name_taken" and kept(pair.receiver, post_id)["said"] is None
+    assert taken(pair.sender) == []
+
+
+def test_a_partner_added_by_hand_under_a_name_another_differs_from_in_case_keeps_its_name():
+    pair, clock, post_id, code = to_the_code()
+    pair.receiver.poke_pair(post_id, code=code, name="ola")
+    pair.sender.poke_pair(post_id, code=code, name="kari")
+    pair.receiver.partner_add("naboen", pair.sender.keys.public)
+    pair.receiver.partner_add("OLA", Keys.generate().public)
+    assert taken(pair.receiver) == ["agreed"] and kept(pair.receiver, post_id)["state"] == "done"
+    assert sorted(p["name"] for p in pair.receiver.partner_list()) == ["OLA", "naboen"]
+
+
+def test_the_finish_takes_the_name_the_yes_was_said_with(monkeypatch):
+    # Said in a runtime that knows more letters, a name is not refused by another runtime's older reading of the rule
+    # when the partner is written: the other side has written its partner by then.
+    pair, clock, post_id, code = to_the_code()
+    pair.receiver.poke_pair(post_id, code=code, name="ola")
+    pair.sender.poke_pair(post_id, code=code, name="kari")
+    # This runtime's reading of the rule from here on takes no name at all.
+    monkeypatch.setattr("aamio.runtime.PARTNER_NAME_NEW", re.compile("(?!)"))
+    assert taken(pair.receiver) == ["agreed"] and [p["name"] for p in pair.receiver.partner_list()] == ["ola"]
+
+
+def test_the_owners_word_on_a_door_for_one_invitation_keeps_it():
+    pair = Pair("open")
+    receiver = pair.receiver
+    receiver.scope_new("stue")
+    receiver.scope_new("hall")
+    first = receiver.scope_card("stue", valid_for=600, once=True)
+    later = receiver.scope_card("stue", valid_for=86400)
+    assert later["once"] is True and later["door_until"] == later["expires_at"] + 3600 and receiver._scope_named("stue")["once"] == later["expires_at"] > first["expires_at"]
+    assert later["note"].endswith("when a pairing has been done through it, or an hour after the card has ended.")
+    receiver.scope_card("hall", once=True)
+    receiver.poke_door("hall")
+    assert "once" not in receiver._scope_named("hall") and "hall" in receiver.poke_list()["doors"]
+    receiver.poke_door("stue", on=False)
+    assert "once" not in receiver._scope_named("stue") and receiver.poke_list()["doors"] == ["hall"]
+
+
+def test_a_card_for_one_invitation_that_cannot_be_marked_leaves_a_door_and_no_mark():
+    pair = Pair("open")
+    receiver = pair.receiver
+    receiver.scope_new("stue")
+    blocked = os.path.join(receiver.home, "scopes.json.tmp")
+    os.mkdir(blocked)
+    with pytest.raises(Exception) as failed:
+        receiver.scope_card("stue", once=True)
+    os.rmdir(blocked)
+    assert "aamio poke door stue --off takes that back" in str(failed.value)
+    assert "once" not in receiver._scope_named("stue") and receiver.poke_list()["doors"] == ["stue"]
+
+
+def test_a_door_taken_out_meanwhile_is_not_said_to_be_left(monkeypatch):
+    pair = Pair("open")
+    receiver = pair.receiver
+    receiver.scope_new("stue")
+    now = [1797000000]
+    monkeypatch.setattr("aamio.runtime.time.time", lambda: now[0])
+    receiver.scope_card("stue", valid_for=60, once=True)
+    now[0] += 3700
+    real = receiver.pokes.set_door
+
+    def another_tidy_first(name, on):
+        # Another tidy took the door out between this one's look and its work.
+        receiver.scope_remove(name)
+        return real(name, on) if receiver._scope(name) is not None else None
+    monkeypatch.setattr(receiver.pokes, "set_door", another_tidy_first)
+    receiver._doors_once_tidy()
+    assert [one for one in receiver.attention_taken() if one["state"] == "door_left"] == [] and receiver.scope_list() == []
+
+
+def test_a_read_hands_over_no_more_than_its_budget_with_steps_of_a_pairing_in_it():
+    pair, clock, post_id = in_contact()
+    junk = {"from": pair.sender.keys.hash[:8], "text": "x", "data": {"aamio_pair": 0}}
+    direct(pair.sender, pair.receiver, junk, channel="board")
+    (first,) = pair.receiver.read()
+    unread = dict(first, body=dict(first["body"], data={"aamio_pair": 0}))
+    weighed_before = len(json.dumps(unread, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+    for _ in range(3):
+        direct(pair.sender, pair.receiver, junk, channel="board")
+    budget = 2 * weighed_before + 10
+    handed = pair.receiver.read(max_bytes=budget)
+    sizes = [len(json.dumps(one, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) for one in handed]
+    assert handed and (len(handed) == 1 or sum(sizes) <= budget), (budget, sizes)
+
+
+def test_a_step_handed_over_as_it_came_is_weighed_as_it_came():
+    # Not verified, a message's data.aamio_pair is handed over as it came, with no view put in its place: weighed at the
+    # view alone, a large one went through the budget.
+    from signing import stored
+    from test_muted_and_generations import Service, build
+    runtime = build(Service(), [], None, listener=False)
+    w = runtime.channels["inbox"].w
+    rows = [stored(w, 1, json.dumps({"text": "first"}), keys=None, type="json"),
+            stored(w, 2, json.dumps({"text": "second", "data": {"aamio_pair": "x" * 4000}}), keys=None, type="json")]
+    runtime.client.read = lambda w_, read_key, after, wait, **limits: (200, {"exists": True, "created_at": 1000, "messages": [one for one in rows if one["seq"] > after], "next": 2})
+    state, entries = runtime.poll(runtime.channels["inbox"], 0, max_bytes=2000)
+    assert [one["seq"] for one in entries] == [1] and entries[0]["verified"] is False
+    state, entries = runtime.poll(runtime.channels["inbox"], 0, max_bytes=2000)
+    assert [one["seq"] for one in entries] == [2] and entries[0]["body"]["data"]["aamio_pair"] == "x" * 4000, "alone it is handed over, as it came"
+
+
+def test_the_one_who_was_knocked_on_pairs_once_its_answer_has_been_delivered():
+    pair = Pair("open")
+    Clock(pair.sender, pair.receiver)
+    post_id, sent = pair.invited()
+    real = answer_with(pair.receiver, 0, stored=False)
+    try:
+        try:
+            pair.receiver.poke_answer(post_id, "Hei.")
+        except SendFailed:
+            pass
+    finally:
+        pair.receiver.client.post = real
+    refused = refusal(pair.receiver.poke_pair, post_id)
+    assert refused == "pair_not_open" and taken(pair.sender) == []
+    (entry,) = [one for one in pair.receiver.outbox.values() if one.get("action_kind") == "contact_reply"]
+    assert [row["status"] for row in pair.receiver.outbox_retry(entry["id"])] == ["delivered"]
+    read_all(pair.sender)
+    assert pair.receiver.poke_pair(post_id)["did"] == "asked" and taken(pair.sender) == ["asked"]
+
+
+def test_a_step_sent_before_its_id_was_written_back_is_found_and_not_sent_twice():
+    # The process ended after the send and before the outbox id was written into the pairing: the next call made a
+    # second envelope for the same step.
+    pair, clock, post_id = in_contact()
+    real = pair.sender._send
+
+    def sent_then_stopped(*args, **kwargs):
+        real(*args, **kwargs)
+        raise KeyboardInterrupt()
+
+    pair.sender._send = sent_then_stopped
+    with pytest.raises(KeyboardInterrupt):
+        pair.sender.poke_pair(post_id)
+    pair.sender._send = real
+    assert kept(pair.sender, post_id)["out"]["id"] is None and taken(pair.receiver) == ["asked"]
+    sends = len([one for one in pair.sender.outbox.values() if one.get("pair_id") == post_id])
+    again = pair.sender.poke_pair(post_id)
+    assert again["did"] == "nothing" and len([one for one in pair.sender.outbox.values() if one.get("pair_id") == post_id]) == sends == 1
+    assert kept(pair.sender, post_id)["out"]["id"] is not None and taken(pair.receiver) == []
+
+
+def test_a_number_that_has_not_left_goes_before_the_yes():
+    pair, clock, post_id = in_contact()
+    a, b = pair.sender, pair.receiver
+    assert a.poke_pair(post_id)["did"] == "asked" and taken(b) == ["asked"]
+    assert b.poke_pair(post_id)["did"] == "joined" and taken(a) == ["answered"]
+
+    def stopped(*args, **kwargs):
+        raise KeyboardInterrupt()
+
+    real = a._send
+    a._send = stopped
+    with pytest.raises(KeyboardInterrupt):
+        a.poke_pair(post_id)
+    a._send = real
+    code = kept(a, post_id)["code"]
+    assert taken(b) == []
+    said = a.poke_pair(post_id, code=code, name="kari")
+    assert said["did"] == "said_yes" and taken(b) == ["code", "heard_yes"]
+
+
+def test_forgetting_a_yes_that_was_delivered_does_not_keep_the_partner_back():
+    # The outbox entry is how the pairing knows its yes reached them: forgotten, it says so in the pairing first.
+    pair, clock, post_id, code = to_the_code()
+    real = answer_with(pair.sender, 0, stored=True)
+    try:
+        with pytest.raises(SendFailed) as failed:
+            pair.sender.poke_pair(post_id, code=code, name="kari")
+    finally:
+        pair.sender.client.post = real
+    assert [row["status"] for row in pair.sender.outbox_retry(failed.value.message_id)] == ["delivered"]
+    assert "delivered" not in kept(pair.sender, post_id)["out"]
+    blocked = os.path.join(pair.sender.home, "contacts.json.tmp")
+    os.mkdir(blocked)
+    assert refusal(pair.sender.outbox_forget, failed.value.message_id) == "not_saved" and failed.value.message_id in pair.sender.outbox
+    assert "delivered" not in kept(pair.sender, post_id)["out"], "as it was, in memory too"
+    os.rmdir(blocked)
+    assert pair.sender.outbox_forget(failed.value.message_id)["forgotten"] is True and kept(pair.sender, post_id)["out"]["delivered"] is True
+    assert taken(pair.receiver) == ["heard_yes", "replay"]
+    pair.receiver.poke_pair(post_id, code=code, name="ola")
+    assert taken(pair.sender) == ["agreed"] and [p["name"] for p in pair.sender.partner_list()] == ["kari"]
+
+
+def yes_of(runtime):
+    """The ids of the outbox entries that carry this side's yes."""
+    return [one["id"] for one in runtime.outbox.values() if one.get("pair_step") == "yes"]
+
+
+@pytest.mark.parametrize("stored", [False, True])
+def test_a_step_whose_outcome_is_open_is_not_forgotten_while_its_pairing_needs_it(stored):
+    # Forgotten, the next poke pair sent the same step again as a new message, which the other side had perhaps taken
+    # already, and nothing could tell (a review of 12 December 2026).
+    pair, clock, post_id, code = to_the_code()
+    a, b = pair.sender, pair.receiver
+    a.poke_pair(post_id, code=code, name="kari")
+    assert taken(b) == ["heard_yes"]
+    real = answer_with(b, 0, stored=stored)
+    try:
+        with pytest.raises(SendFailed) as failed:
+            b.poke_pair(post_id, code=code, name="ola")
+    finally:
+        b.client.post = real
+    pair.receiver = b = clock.hold(restarted(pair.service, b))
+    sent = failed.value.message_id
+    assert refusal(b.outbox_forget, sent) == "pair_step_open" and sent in b.outbox and kept(b, post_id)["out"] == {"step": "yes", "id": sent}
+    pair.receiver = b = clock.hold(restarted(pair.service, b))
+    again = b.poke_pair(post_id)
+    assert again["did"] == "sent_again" and again["contact"]["pair"]["state"] == "done" and yes_of(b) == [sent]
+    assert taken(a) == (["agreed", "replay"] if stored else ["agreed"])
+    assert [p["name"] for p in a.partner_list()] == ["kari"] and [p["name"] for p in b.partner_list()] == ["ola"]
+
+
+def test_forgetting_a_step_delivered_before_its_id_was_written_back_keeps_that_it_reached_them():
+    pair, clock, post_id, code = to_the_code()
+    a, b = pair.sender, pair.receiver
+    a.poke_pair(post_id, code=code, name="kari")
+    assert taken(b) == ["heard_yes"]
+    real = b._send
+
+    def sent_then_stopped(*args, **kwargs):
+        real(*args, **kwargs)
+        raise KeyboardInterrupt()
+
+    b._send = sent_then_stopped
+    with pytest.raises(KeyboardInterrupt):
+        b.poke_pair(post_id, code=code, name="ola")
+    b._send = real
+    pair.receiver = b = clock.hold(restarted(pair.service, b))
+    (sent,) = yes_of(b)
+    assert kept(b, post_id)["out"] == {"step": "yes", "id": None}
+    said = b.outbox_forget(sent)
+    assert said["forgotten"] is True and "pair_note" not in said and kept(b, post_id)["out"] == {"step": "yes", "id": sent, "delivered": True}
+    pair.receiver = b = clock.hold(restarted(pair.service, b))
+    assert b.poke_pair(post_id)["contact"]["pair"]["state"] == "done" and yes_of(b) == []
+    assert taken(a) == ["agreed"] and [p["name"] for p in a.partner_list()] == ["kari"] and [p["name"] for p in b.partner_list()] == ["ola"]
+
+
+def test_forgetting_a_step_its_inbox_refused_for_good_ends_the_pairing_and_sends_nothing_new():
+    pair, clock, post_id, code = to_the_code()
+    a, b = pair.sender, pair.receiver
+    a.poke_pair(post_id, code=code, name="kari")
+    assert taken(b) == ["heard_yes"]
+    real = answer_with(b, 410, stored=False)
+    try:
+        with pytest.raises(SendFailed) as failed:
+            b.poke_pair(post_id, code=code, name="ola")
+    finally:
+        b.client.post = real
+    pair.receiver = b = clock.hold(restarted(pair.service, b))
+    sent = failed.value.message_id
+    blocked = os.path.join(b.home, "contacts.json.tmp")
+    os.mkdir(blocked)
+    assert refusal(b.outbox_forget, sent) == "not_saved" and sent in b.outbox and kept(b, post_id)["out"] == {"step": "yes", "id": sent}
+    assert b._contact_record(post_id)["pair"]["out"] == {"step": "yes", "id": sent}, "as it was, in memory too"
+    os.rmdir(blocked)
+    said = b.outbox_forget(sent)
+    assert said["forgotten"] is True and "pair_note" not in said and kept(b, post_id)["out"] == {"step": "yes", "id": sent, "refused": 410}
+    pair.receiver = b = clock.hold(restarted(pair.service, b))
+    posts = []
+    post = b.client.post
+    b.client.post = lambda *given, **more: posts.append(given[0]) or post(*given, **more)
+    shown = b.poke_pair(post_id)["contact"]["pair"]
+    assert (shown["state"], shown["why"]) == ("over", "unreachable") and posts == []
+    assert [one for one in b.attention_taken() if one["state"] == "pair_over" and ("The send was %s, answered 410." % sent) in one["what"]]
+    assert taken(a) == [] and a.partner_list() == [] and b.partner_list() == []
+
+
+@pytest.mark.parametrize("how", ["try_later", "never_left"])
+def test_forgetting_a_step_of_which_nothing_was_stored_says_the_next_poke_pair_sends_it_again(how):
+    pair, clock, post_id, code = to_the_code()
+    a, b = pair.sender, pair.receiver
+    a.poke_pair(post_id, code=code, name="kari")
+    assert taken(b) == ["heard_yes"]
+    if how == "try_later":
+        real = answer_with(b, 429, stored=False)
+        try:
+            with pytest.raises(SendFailed):
+                b.poke_pair(post_id, code=code, name="ola")
+        finally:
+            b.client.post = real
+        pair.receiver = b = clock.hold(restarted(pair.service, b))
+    else:
+        def stopped(*given, **more):
+            raise KeyboardInterrupt()
+
+        real, b._deliver = b._deliver, stopped
+        with pytest.raises(KeyboardInterrupt):
+            b.poke_pair(post_id, code=code, name="ola")
+        b._deliver = real
+    (sent,) = yes_of(b)
+    said = b.outbox_forget(sent)
+    assert said["outcome"] == ("refused" if how == "try_later" else "never_sent") and said["pair_note"] == (
+        "This was the last step from this side in the pairing with the contact %s, and nothing of it was stored: aamio poke pair %s sends "
+        "the step again as a new message, and the pairing goes on once it has reached them." % (post_id, post_id))
+    assert kept(b, post_id)["out"] == {"step": "yes", "id": None} and yes_of(b) == []
+    again = b.poke_pair(post_id)
+    assert again["did"] == "sent_again" and again["contact"]["pair"]["state"] == "done"
+    assert taken(a) == ["agreed"] and [p["name"] for p in a.partner_list()] == ["kari"] and [p["name"] for p in b.partner_list()] == ["ola"]
+
+
+def test_an_entry_of_the_same_step_to_another_key_is_not_taken_for_the_one_this_side_sent():
+    pair, clock, post_id = in_contact()
+    real = pair.sender._send
+
+    def sent_then_stopped(*args, **kwargs):
+        real(*args, **kwargs)
+        raise KeyboardInterrupt()
+
+    pair.sender._send = sent_then_stopped
+    with pytest.raises(KeyboardInterrupt):
+        pair.sender.poke_pair(post_id)
+    pair.sender._send = real
+    (entry,) = [one for one in pair.sender.outbox.values() if one.get("pair_id") == post_id]
+    entry["to_key"] = Keys.generate().public
+    pair.sender.poke_pair(post_id)
+    assert len([one for one in pair.sender.outbox.values() if one.get("pair_id") == post_id]) == 2
+    assert kept(pair.sender, post_id)["out"]["id"] not in (None, entry["id"])
+
+
+def test_forgetting_an_earlier_step_leaves_the_pairing_as_it_is():
+    pair, clock, post_id, code = to_the_code()
+    a = pair.sender
+    before = kept(a, post_id)
+    (commit,) = [one["id"] for one in a.outbox.values() if one.get("pair_id") == post_id and one.get("pair_step") == "commit"]
+    assert before["out"]["step"] == "reveal" and a.outbox_forget(commit)["forgotten"] is True and kept(a, post_id) == before
+
+
+def test_a_step_of_a_pairing_that_is_over_is_forgotten_as_any_message():
+    pair, clock, post_id, code = to_the_code()
+    a, b = pair.sender, pair.receiver
+    real = answer_with(a, 0, stored=False)
+    try:
+        with pytest.raises(SendFailed) as failed:
+            a.poke_pair(post_id, code=code, name="kari")
+    finally:
+        a.client.post = real
+    b.poke_pair(post_id, refuse=True)
+    assert taken(a) == ["refused"] and kept(a, post_id)["state"] == "over"
+    said = a.outbox_forget(failed.value.message_id)
+    assert said["forgotten"] is True and said["outcome"] == "unknown" and "pair_note" not in said
 
 
 # ---------------------------------------------------------------------------------------------- the command line

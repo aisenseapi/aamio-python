@@ -395,8 +395,13 @@ def by_hand(runtime, name, key="KEY"):
     return _by_hand(runtime, "partner add %s %s" % (name, key))
 
 
-def pair_by_hand(runtime, post_id, name):
-    """The command the user says the other side's digits with, instead of the dialog."""
+def pair_by_hand(runtime, post_id, name, key=None):
+    """The command the user says the other side's digits with, instead of the dialog. A name the address book has for the
+    key already is left out, since the command takes it from the book: a name an earlier version took can hold what a
+    shell splits or reads (a review of 12 December 2026). Any other name was held to the one-word rule."""
+    known = runtime.partner_by_key(key) if isinstance(key, str) else None
+    if known is not None and known["name"] == name:
+        return _by_hand(runtime, "poke pair %s --code DIGITS" % post_id)
     return _by_hand(runtime, "poke pair %s --code DIGITS --name %s" % (post_id, name))
 
 
@@ -634,6 +639,8 @@ def pair_words(said, post_id):
     said["note"] = said["note"].replace("aamio poke pair %s --code DIGITS --name NAME, with their digits and the name you want them under" % post_id,
                                         "the user gives their digits in the dialog aamio_poke_pair shows").replace(
         "aamio poke pair %s --no ends it" % post_id, "declining that dialog ends it").replace("aamio poke pair %s" % post_id, "aamio_poke_pair with id %s" % post_id)
+    if isinstance(said.get("outbox"), dict) and isinstance(said["outbox"].get("note"), str):
+        said["outbox"] = dict(said["outbox"], note=said["outbox"]["note"].replace("aamio poke pair %s" % post_id, "aamio_poke_pair with id %s" % post_id))
     return said
 
 
@@ -671,8 +678,18 @@ def pair_contact(runtime, arguments, ask):
 
     # Both sides know the six digits, and this user's word is to be said. What the partner will be called is
     # settled before the user is asked, so the question names it.
-    name = runtime.poke_pair_name(post_id, name)
-    by_hand = pair_by_hand(runtime, post_id, name)
+    try:
+        name = runtime.poke_pair_name(post_id, name)
+    except CodedValueError as error:
+        if code_of(error) != "pair_name_needed":
+            raise
+        # Said for this tool: the command line's way, with digits, is not the model's to give.
+        return result_of(dict(pair_words(said, post_id), **{
+            "error": "there is no name for this partner yet, in the address book or on a card, so the user was not asked",
+            "error_code": "pair_name_needed",
+            "fix": "Ask the user what this partner is to be called, and call aamio_poke_pair again with it as name: 1 to 32 letters, digits, dots, dashes and underscores.",
+        }), True)
+    by_hand = pair_by_hand(runtime, post_id, name, contact.get("key"))
     instead = "stop this server, run the command in by_hand in %s with the six digits the other side shows in place of DIGITS, and start the server again" % by_hand["shell"]
 
     if ask is None:
@@ -683,15 +700,21 @@ def pair_contact(runtime, arguments, ask):
             "by_hand": by_hand,
         }), True)
 
-    try:
-        answer = ask(pair_question(contact, name), post_id, tool_name="aamio_poke_pair", key=PAIR_QUESTION)
-    except NoDialog as why:
-        return result_of(dict(pair_words(said, post_id), **{
-            "error": "%s, so nothing was said for the user" % why,
-            "error_code": "no_dialog",
-            "fix": "Call aamio_poke_pair again to ask the user again, or the user says it on the command line: %s." % instead,
-            "by_hand": by_hand,
-        }), True)
+    # The name the form showed is sealed into it, and the answer counts for that name alone: over 2026-07-28 the call
+    # that brings the answer is made again, and its name, or the address book, may say otherwise by then. The user is
+    # then asked again, under the name this call has (a review of 12 December 2026).
+    for round_ in range(2):
+        try:
+            answer, shown = ask(pair_question(contact, name), post_id, tool_name="aamio_poke_pair", key=PAIR_QUESTION, held=name, again=round_ > 0)
+        except NoDialog as why:
+            return result_of(dict(pair_words(said, post_id), **{
+                "error": "%s, so nothing was said for the user" % why,
+                "error_code": "no_dialog",
+                "fix": "Call aamio_poke_pair again to ask the user again, or the user says it on the command line: %s." % instead,
+                "by_hand": by_hand,
+            }), True)
+        if shown == name:
+            break
 
     action = answer.get("action")
 

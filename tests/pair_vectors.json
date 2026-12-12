@@ -68,9 +68,16 @@
   "refused_there": "They said no, so the pairing is over and nobody was added. This contact takes no new one: a new pairing needs a new poke.",
   "reveal_mismatch": "The number they showed is not the one they locked at the start, so the pairing is over and nobody was added. This contact takes no new one: a new pairing needs a new poke.",
   "changed": "They sent a step again with other content than the first time, so the pairing is over and nobody was added. This contact takes no new one: a new pairing needs a new poke.",
-  "unreadable": "What this home kept of the pairing cannot be read, so it is over and nobody was added. This contact takes no new one: a new pairing needs a new poke."
+  "unreadable": "What this home kept of the pairing cannot be read, so it is over and nobody was added. This contact takes no new one: a new pairing needs a new poke.",
+  "unreachable": "A step from this side could not be delivered: the other side's reply address refused it, so the pairing is over and nobody was added. This contact takes no new one: a new pairing needs a new poke."
  },
  "over_other": "The pairing is over, and nobody was added. This contact takes no new one: a new pairing needs a new poke.",
+ "told_waiting": "Both of you have said yes, and yours has not reached them yet: aamio poke pair %(id)s sends it again, and the partner is written when it has.",
+ "yes": [
+  "left",
+  "waiting",
+  "sending"
+ ],
  "new_name": "a new partner's name is 1 to 32 letters, digits, dots, dashes and underscores, starting with a letter or a digit. A name that is in the address book already stays as it is, and is given exactly to replace its key",
  "commitment": [
   {
@@ -12208,6 +12215,40 @@
     "bound": "lan",
     "why": "later"
    }
+  },
+  {
+   "about": "over, a step from this side could not be delivered",
+   "pair": {
+    "role": "b",
+    "state": "over",
+    "mine": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+    "theirs": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+    "commit": "9e0e2abcfa8ba8c4cdb59359a1452c286260361df997dc9423e4ecf98ba03a5e",
+    "code": "115347",
+    "said": "yes",
+    "heard": "yes",
+    "name": "ola",
+    "via": [
+     "lan",
+     "bt"
+    ],
+    "their_via": [
+     "lan"
+    ],
+    "out": null,
+    "why": "unreachable",
+    "bound": "lan"
+   },
+   "view": {
+    "state": "over",
+    "started_by": "them",
+    "code": null,
+    "you": "yes",
+    "they": "yes",
+    "name": "ola",
+    "bound": "lan",
+    "why": "unreachable"
+   }
   }
  ],
  "said": [
@@ -12501,6 +12542,192 @@
     "why": "later"
    },
    "said": "The pairing is over, and nobody was added. This contact takes no new one: a new pairing needs a new poke."
+  },
+  {
+   "about": "the code, and this side has said yes, this side's yes waiting",
+   "id": "p0st1d2of3the4poke5x",
+   "view": {
+    "state": "code",
+    "started_by": "you",
+    "code": "115347",
+    "you": "yes",
+    "they": null,
+    "name": "kari",
+    "bound": null,
+    "why": null
+   },
+   "yes": "waiting",
+   "said": "You have said yes, and it has not reached them yet: aamio poke pair p0st1d2of3the4poke5x sends it again. When it has, and their yes has come, kari is written as your partner."
+  },
+  {
+   "about": "the code, and this side has said yes, this side's yes sending",
+   "id": "p0st1d2of3the4poke5x",
+   "view": {
+    "state": "code",
+    "started_by": "you",
+    "code": "115347",
+    "you": "yes",
+    "they": null,
+    "name": "kari",
+    "bound": null,
+    "why": null
+   },
+   "yes": "sending",
+   "said": "You have said yes, and it is still being sent, with the proof of work their inbox asks for. When it has gone and their yes has come, kari is written as your partner."
+  },
+  {
+   "about": "agreed, this side's yes waiting",
+   "id": "p0st1d2of3the4poke5x",
+   "view": {
+    "state": "agreed",
+    "started_by": "them",
+    "code": "115347",
+    "you": "yes",
+    "they": "yes",
+    "name": "ola",
+    "bound": null,
+    "why": null
+   },
+   "yes": "waiting",
+   "said": "Both of you have said yes, and yours has not reached them yet: aamio poke pair p0st1d2of3the4poke5x sends it again, and ola is written as your partner when it has."
+  },
+  {
+   "about": "agreed, this side's yes sending",
+   "id": "p0st1d2of3the4poke5x",
+   "view": {
+    "state": "agreed",
+    "started_by": "them",
+    "code": "115347",
+    "you": "yes",
+    "they": "yes",
+    "name": "ola",
+    "bound": null,
+    "why": null
+   },
+   "yes": "sending",
+   "said": "Both of you have said yes, and yours is still being sent, with the proof of work their inbox asks for: ola is written as your partner when it has gone."
+  },
+  {
+   "about": "the code, the one who started, this side's yes waiting",
+   "id": "p0st1d2of3the4poke5x",
+   "view": {
+    "state": "code",
+    "started_by": "you",
+    "code": "115347",
+    "you": null,
+    "they": null,
+    "name": null,
+    "bound": null,
+    "why": null
+   },
+   "yes": "waiting",
+   "said": "This side shows 115347. Get the six digits the other side shows by a way you trust, side by side or read aloud, and never in a message through this contact. When they are the same: aamio poke pair p0st1d2of3the4poke5x --code DIGITS --name NAME, with their digits and the name you want them under. When they differ, somebody may stand between you: aamio poke pair p0st1d2of3the4poke5x --no ends it, and nobody is added."
+  },
+  {
+   "about": "the code, the one who started, this side's yes sending",
+   "id": "p0st1d2of3the4poke5x",
+   "view": {
+    "state": "code",
+    "started_by": "you",
+    "code": "115347",
+    "you": null,
+    "they": null,
+    "name": null,
+    "bound": null,
+    "why": null
+   },
+   "yes": "sending",
+   "said": "This side shows 115347. Get the six digits the other side shows by a way you trust, side by side or read aloud, and never in a message through this contact. When they are the same: aamio poke pair p0st1d2of3the4poke5x --code DIGITS --name NAME, with their digits and the name you want them under. When they differ, somebody may stand between you: aamio poke pair p0st1d2of3the4poke5x --no ends it, and nobody is added."
+  },
+  {
+   "about": "over, a step from this side could not be delivered",
+   "id": "p0st1d2of3the4poke5x",
+   "view": {
+    "state": "over",
+    "started_by": "them",
+    "code": null,
+    "you": "yes",
+    "they": "yes",
+    "name": "ola",
+    "bound": "lan",
+    "why": "unreachable"
+   },
+   "said": "A step from this side could not be delivered: the other side's reply address refused it, so the pairing is over and nobody was added. This contact takes no new one: a new pairing needs a new poke."
+  }
+ ],
+ "digest": [
+  {
+   "about": "the commitment",
+   "message": {
+    "v": 1,
+    "id": "p0st1d2of3the4poke5x",
+    "step": "commit",
+    "commit": "9e0e2abcfa8ba8c4cdb59359a1452c286260361df997dc9423e4ecf98ba03a5e"
+   },
+   "digest": "d9fc65c3137eefffa4c2a6c4722507a6831063b3c6ba78d3e5ad9ae9c2b1402c"
+  },
+  {
+   "about": "the number of the one who joined",
+   "message": {
+    "v": 1,
+    "id": "p0st1d2of3the4poke5x",
+    "step": "number",
+    "number": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
+   },
+   "digest": "295af2ad1e248661bb1175cfdd2064b4e2536ef17c7b20dcb728abca6fe20b8c"
+  },
+  {
+   "about": "the number shown",
+   "message": {
+    "v": 1,
+    "id": "p0st1d2of3the4poke5x",
+    "step": "reveal",
+    "number": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
+   },
+   "digest": "6cec84ca49309d87a53265557f8ba0574e8ccef548108c23db85e432bcde5fbe"
+  },
+  {
+   "about": "a yes",
+   "message": {
+    "v": 1,
+    "id": "p0st1d2of3the4poke5x",
+    "step": "yes",
+    "via": [
+     "lan"
+    ]
+   },
+   "digest": "84abad4bae9b75dbac0ba2e0d35fff8e5fc79733b1ff5de4392879f2d51ab638"
+  },
+  {
+   "about": "a no",
+   "message": {
+    "v": 1,
+    "id": "p0st1d2of3the4poke5x",
+    "step": "no"
+   },
+   "digest": "8c980897f549b8c742ee7842654a9e25bad7f657df092db02419b8846aa9545b"
+  },
+  {
+   "about": "a yes with two media",
+   "message": {
+    "v": 1,
+    "id": "p0st1d2of3the4poke5x",
+    "step": "yes",
+    "via": [
+     "lan",
+     "bt"
+    ]
+   },
+   "digest": "3f4e79c08d2d7ddf3fcc9a1d086aeb12c97df8cea4315e3ca4d2a83927a6592e"
+  },
+  {
+   "about": "an id with a dot, a colon and a dash",
+   "message": {
+    "v": 1,
+    "id": "p.1:a-b_c",
+    "step": "no"
+   },
+   "digest": "c4fc988ef3a9d0d669b4701f318eb0e067ea9542a12b74e7575a994d337d71df"
   }
  ],
  "name": [

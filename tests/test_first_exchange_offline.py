@@ -438,5 +438,8 @@ def test_the_readme_counts_what_pip_installs():
     elif mcp_server.__version__ == "0.7.4":
         # aamio_scope_card is built and out with the next version, which counts it and drops the words.
         assert "In the source and not yet in a package: `aamio_scope_card`" in readme
+    elif mcp_server.__version__ == "0.7.9":
+        # aamio_poke_pair is built and out with the next version, which counts it and drops the words.
+        assert "In the source and not yet in a package: `aamio_poke_pair`" in readme
     else:
         assert "not yet in a package" not in readme

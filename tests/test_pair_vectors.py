@@ -35,6 +35,7 @@ def test_the_words_and_the_numbers_are_the_ones_the_file_names():
     assert list(pair.PAIR_STEPS) == VECTORS["steps"] and list(pair.PAIR_STATES) == VECTORS["states"] and list(pair.PAIR_FIELDS) == VECTORS["fields"]
     assert pair.PAIR_TEXT == VECTORS["text"] and pair.PAIR_TOLD == VECTORS["told"] and pair.PAIR_NOTED == VECTORS["noted"]
     assert pair.PAIR_OVER == VECTORS["over"] and pair.PAIR_OVER_OTHER == VECTORS["over_other"] and NEW_PARTNER_NAME == VECTORS["new_name"]
+    assert pair.PAIR_TOLD_WAITING == VECTORS["told_waiting"] and list(pair.PAIR_YES) == VECTORS["yes"] == ["left", "waiting", "sending"]
     assert list(pair.PAIR_TOLD) == list(VECTORS["told"]), "and in the order they are written"
 
 
@@ -204,7 +205,14 @@ def test_view(case):
 
 @cases("said")
 def test_said(case):
-    assert pair.pair_said(case["id"], case["view"]) == case["said"]
+    assert pair.pair_said(case["id"], case["view"], case.get("yes", "left")) == case["said"]
+
+
+@cases("digest")
+def test_digest(case):
+    assert isinstance(case["message"], dict) and case["message"]["step"] in pair.PAIR_STEPS
+    assert pair.pair_digest(case["message"]) == case["digest"]
+    assert case["digest"] == hashlib.sha256(json.dumps(case["message"], separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
 @cases("name")

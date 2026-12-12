@@ -308,7 +308,35 @@ def shown_cases():
         shown = pair.pair_view(one)
         view.append({"about": about, "pair": one, "view": shown})
         said.append({"about": about, "id": ID, "view": shown, "said": pair.pair_said(ID, shown)})
+    # How this side's own yes stands changes what is said once it has said it: not reached them yet, or still being sent.
+    for name in ("the code, and this side has said yes", "agreed", "the code, the one who started"):
+        shown = pair.pair_view(states()[name][0])
+        for yes in ("waiting", "sending"):
+            said.append({"about": "%s, this side's yes %s" % (name, yes), "id": ID, "view": shown, "yes": yes, "said": pair.pair_said(ID, shown, yes)})
+    unreachable = dict(states()["done"][0], state="over", why="unreachable")
+    shown = pair.pair_view(unreachable)
+    view.append({"about": "over, a step from this side could not be delivered", "pair": unreachable, "view": shown})
+    said.append({"about": "over, a step from this side could not be delivered", "id": ID, "view": shown, "said": pair.pair_said(ID, shown)})
     return view, said
+
+
+def digest_cases():
+    """What a step is as one value, for finding its send again: sha256 over the step as it is sent. Each step as the
+    function that makes it gives it."""
+    invited, commit = pair.pair_start(ID, FIRST, LAST, NA)
+    asked = pair.pair_take(None, ID, LAST, FIRST, commit)[0]
+    joined, number = pair.pair_join(asked, ID, NB)
+    answered = pair.pair_take(invited, ID, FIRST, LAST, number)[0]
+    code_a, reveal = pair.pair_reveal(answered, ID, FIRST, LAST)
+    yes = pair.pair_confirm(code_a, ID, "kari", ["lan"])[1]
+    no = pair.pair_refuse(code_a, ID)[1]
+    found = []
+    for about, message in (("the commitment", commit), ("the number of the one who joined", number), ("the number shown", reveal), ("a yes", yes), ("a no", no),
+                           ("a yes with two media", {"v": 1, "id": ID, "step": "yes", "via": ["lan", "bt"]}),
+                           ("an id with a dot, a colon and a dash", {"v": 1, "id": "p.1:a-b_c", "step": "no"})):
+        assert isinstance(message, dict), about
+        found.append({"about": about, "message": message, "digest": pair.pair_digest(message)})
+    return found
 
 
 def name_cases():
@@ -345,6 +373,8 @@ vectors = {
     "noted": pair.PAIR_NOTED,
     "over": pair.PAIR_OVER,
     "over_other": pair.PAIR_OVER_OTHER,
+    "told_waiting": pair.PAIR_TOLD_WAITING,
+    "yes": list(pair.PAIR_YES),
     "new_name": NEW_PARTNER_NAME,
     "commitment": commitment_cases(),
     "code": code_cases(),
@@ -367,6 +397,7 @@ vectors = {
     "chosen": chosen,
     "view": view,
     "said": said,
+    "digest": digest_cases(),
     "name": name_cases(),
 }
 

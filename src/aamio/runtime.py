@@ -36,8 +36,9 @@ from .pokes import Pokes, poke_tag
 from .contact import ContactAuthority, DEFAULT_TEXT as CONTACT_TEXT, DEFAULT_TITLE as CONTACT_TITLE, PREFIX as CONTACT_PREFIX
 from .contact import action_key as contact_action_key, fingerprint as contact_fingerprint, reply_address as contact_reply_address, text_digest as contact_text_digest
 from .contact import CONTACTS_MOST, card_knock, contact_fits, contact_left, contact_record, contact_summary
-from .pair import CODE as PAIR_CODE, NUMBER_BYTES as PAIR_NUMBER_BYTES, PAIR_NOTED, PAIR_TEXT, PAIR_TOLD
-from .pair import is_pair_id, pair_chosen, pair_confirm, pair_join, pair_message, pair_next, pair_of, pair_offer, pair_read, pair_refuse, pair_reveal, pair_said, pair_start, pair_take
+from .pair import CODE as PAIR_CODE, NUMBER_BYTES as PAIR_NUMBER_BYTES, PAIR_NOTED, PAIR_TEXT, PAIR_TOLD, PAIR_TOLD_WAITING
+from .pair import is_pair_id, pair_chosen, pair_confirm, pair_digest, pair_join, pair_message, pair_next, pair_of, pair_offer, pair_read, pair_refuse, pair_reveal, pair_said
+from .pair import PAIR_OVER, pair_start, pair_take
 from .crypto import Keys, board_delete_signing_input, board_signing_input, check_message, is_envelope, is_key, key_hash, presence_signing_input, sha256hex, thread_signing_input, unb64url
 
 # What asking the transports for what they hold can raise: bindings that cannot be read, or a carrier state that cannot
@@ -199,6 +200,16 @@ OWNER_LOCK = "owner.lock"
 # same refusal (a check of 12 November 2026).
 SEND_DETERMINISTIC = (400, 401, 403, 409, 410, 413, 415, 422, 428, 501)
 SEND_TRY_LATER = (429, 503)
+
+# What a read puts in place of a step of a pairing it passes over, and why. Shared with the weighing, which has to know
+# how large what is handed over can be.
+PAIR_PASSED = {
+    "not_read": "Not a step of a pairing this version reads (%s), so it changes nothing.",
+    "not_sealed": "A step of a pairing is taken only sealed, and this one was not, so it changes nothing.",
+    "replay": "These bytes came before, so they change nothing.",
+    "no_contact": "It names no live contact of this home, so it changes nothing.",
+    "not_the_contact": "It is not from the key the contact it names is with, so it changes nothing.",
+}
 # Answers that prove the message was never stored. The deterministic ones, and a
 # rate window, which aamio decides before it reads the body. 503 is deliberately
 # not here: it can be a front door that saw nothing or the service failing after
@@ -410,6 +421,19 @@ def refused_once(stop):
     why = stop.why[:1].upper() + stop.why[1:]
 
     return "The message went once and the inbox refused it with 428, and it was not sent again. %s. %s" % (why, stop.fix)
+
+
+def refuse_pair_step(data):
+    """data.aamio_pair is a pairing's own, and only poke pair sends it, where the owner's word is said: the other side takes a
+    step from this key as this owner's, so one sent by send or board answer would let a model over MCP say the owner's
+    yes or no (a review of 12 December 2026)."""
+    if isinstance(data, dict) and "aamio_pair" in data:
+        raise CodedValueError("reserved_data", "data.aamio_pair is kept for the steps of a pairing, which only aamio poke pair sends (aamio_poke_pair over MCP), "
+                              "so nothing was sent")
+
+
+class ContactsNotKept(Exception):
+    """What a message does to a contact could not be written down: the read takes it again at its next round."""
 
 
 class SendFailed(RuntimeError):
@@ -1161,6 +1185,8 @@ class Channel:
         # Whether the last poll stopped at its byte budget, as messages are
         # handed over, and left the rest at the service.
         self.stopped_at_budget = False
+        # Whether the last poll stopped before a message whose contact or pairing could not be written down.
+        self.held_at_step = False
         # The addresses the read under way bound, which it takes back if it fails.
         self.bound_here = None
         # While a read of this channel is under way: the channel as that read
@@ -1982,7 +2008,7 @@ class Runtime:
         inbox = self.channels.get("inbox")
         return {"key": self.keys.public, "hash": self.keys.hash, "hash_prefix": self.keys.hash[:8], "inbox": inbox.w if inbox else None, "inbox_expires_at": inbox.expire_at if inbox else None, "host": self.host, "tags": self.tags}
 
-    def partner_add(self, name, key):
+    def partner_add(self, name, key, trusted=False):
         """A partner into the address book, and into the inbox at once.
 
         The address book and the inbox used to drift apart: this wrote
@@ -1993,7 +2019,9 @@ class Runtime:
         the answer says which address the partner can write to.
         """
         check_partner(name, key)
-        if all(p["name"] != name for p in self.partners) and PARTNER_NAME_NEW.fullmatch(name) is None:
+        # trusted is a pairing's finish, whose name was held to the rule when the yes was said, perhaps by another runtime
+        # whose letters are newer than this one's: it is not refused here after the other side has written its partner.
+        if not trusted and all(p["name"] != name for p in self.partners) and PARTNER_NAME_NEW.fullmatch(name) is None:
             raise CodedValueError("invalid_name", NEW_PARTNER_NAME)
         near = [p for p in self.partners if p["name"] != name and p["name"].lower() == str(name).lower() and p["key"] != key]
         if near:
@@ -2302,13 +2330,19 @@ class Runtime:
             raise CodedValueError("card_too_long", "the card would be %d bytes, and a card is at most %d, as one sound carries: shorten the name or leave it out, "
                                   "or name fewer media" % (len(text), cards.MAX_BYTES))
         made = {"scope": entry["name"], "card": text, "proof": cards.proof(self.keys, text), "key": self.keys.public, "bytes": len(text), "expires_at": expires}
+        with self.lock:
+            once = once or type(self._scope_named(name).get("once")) is int
         if once:
+            # A card for a scope made for one invitation is a card for that invitation too, so its end counts, and the
+            # door is made first: a stop between the two leaves a door that stays, never a scope marked to go with its
+            # key and no card given (a review of 12 December 2026).
+            self.pokes.set_door(entry["name"], True)
             with self.lock:
                 entry = self._scope_named(name)
                 # The latest end of the cards made for it: the door is read until no poke sent with any of them is left.
                 until = max(expires, entry["once"]) if type(entry.get("once")) is int else expires
-                self._keep_scopes([dict(one, once=until) if one is entry else one for one in self.scopes], "the scope %s was not made a door for one invitation, and no card was made" % entry["name"])
-            self.pokes.set_door(entry["name"], True)
+                self._keep_scopes([dict(one, once=until) if one is entry else one for one in self.scopes], "the scope %s was not marked for one invitation, and no card was made. "
+                                  "It is a door now: aamio poke door %s --off takes that back" % (entry["name"], entry["name"]))
             made["once"] = True
             made["door_until"] = until + self.DOOR_ONCE_GRACE
         return dict(made, **{
@@ -3206,6 +3240,7 @@ class Runtime:
         can sort answers by post and write back. A post in a scope is never
         served by id alone, so with scope the post is looked up in that scope.
         """
+        refuse_pair_step(data)
         if isinstance(post, str):
             post_id = post
             post = self.board_get(post_id) if scope is None else None
@@ -3691,6 +3726,7 @@ class Runtime:
         sent, unless allow_secret says the user wants exactly that.
         """
         check_re(answers)
+        refuse_pair_step(data)
         if not isinstance(readable, bool) or not isinstance(allow_secret, bool):
             raise CodedValueError("invalid_arguments", "readable and allow_secret are true or false")
         # A partner bound to a transport goes over it, and never over HTTPS instead.
@@ -3824,7 +3860,7 @@ class Runtime:
         # 410 asks for this partner and no other.
         return w, key, partner["name"]
 
-    def _send(self, w, key, partner, text=None, data=None, reply_to=None, archived_data=None, answers=None, allow_secret=False):
+    def _send(self, w, key, partner, text=None, data=None, reply_to=None, archived_data=None, answers=None, allow_secret=False, outbox_extra=None):
         """One message sealed to key and written to w, or readable when key is None.
 
         partner is the name presence is asked again with when that address has
@@ -3862,7 +3898,7 @@ class Runtime:
         # The entry exists before the first attempt, and every retry sends the
         # same bytes. The recipient hashes those bytes, so a message that
         # lands twice is marked a replay there instead of acted on twice.
-        entry = self._outbox_add(w, key, envelope, body)
+        entry = self._outbox_add(w, key, envelope, body, extra=outbox_extra)
 
         # A caller with a time limit, a model on MCP whose host cuts a tool call
         # after a minute or so, is not held for work that takes longer. The work
@@ -3894,7 +3930,7 @@ class Runtime:
             # A new address means new bytes, so this is a new outbox entry.
             w, key = self.address_for(partner)
             envelope = self.keys.seal(key, plaintext)
-            entry = self._outbox_add(w, key, envelope, body, replaces=entry["id"])
+            entry = self._outbox_add(w, key, envelope, body, replaces=entry["id"], extra=outbox_extra)
             status, result = self._deliver(entry, budget=budget)
 
         archived = body if archived_data is None else dict(body, data=archived_data)
@@ -4505,18 +4541,23 @@ class Runtime:
                     else:
                         self.effects[entry["action_key"]] = before
                     raise
+            # A step of a pairing leaves its mark on the pairing the same way, and one whose outcome is open stays.
+            pair_note = self._pair_forget(entry, outcome) if entry is not None and entry.get("pair_id") else None
             if entry is not None:
                 del self.outbox[message_id]
 
         self.save_outbox()
 
-        return {
+        said = {
             "id": message_id,
             "forgotten": entry is not None,
             "already_sending": already,
             "outcome": outcome,
             "note": OUTBOX_NOTES[outcome],
         }
+        if pair_note is not None:
+            said["pair_note"] = pair_note
+        return said
 
     # ---------------------------------------------------------- effects --
 
@@ -4744,6 +4785,13 @@ class Runtime:
             conflicts = [c for c in (self._binding_conflict(field, entry["body"].get(field), sender_key) for field in ("reply_to", "channel")) if c is not None]
             if conflicts:
                 entry["binding_conflicts"] = conflicts
+        data = entry["body"].get("data") if isinstance(entry["body"], dict) else None
+        if isinstance(data, dict) and "aamio_pair" in data:
+            # A step of a pairing is handed over as the view a read puts in its place, or as it came, where no view is put
+            # in: from a key that is not verified, or when taking it failed. It is weighed at the larger of the two.
+            most = self._pair_view_most(data["aamio_pair"])
+            if self._json_bytes(most) > self._json_bytes(data["aamio_pair"]):
+                data["aamio_pair"] = most
         # The archive's mark is weighed at its longer value, false: a write that
         # fails turns true into false after the weighing, and a budget must hold
         # for what is handed over. One written is a byte under.
@@ -4895,6 +4943,7 @@ class Runtime:
         channel.more_at_service = False
         channel.more_at_limit = False
         channel.stopped_at_budget = False
+        channel.held_at_step = False
         # A muted inbox is read like any other, until it expires: each message
         # is judged against the address book below, and what a removed key
         # writes there is not handed over, whoever calls.
@@ -5060,6 +5109,7 @@ class Runtime:
                     used += weight
             entry = self._read_entry(channel, raw)
             message = raw if isinstance(raw, dict) else {}
+            looked_last = last_seq
             last_seq = entry["seq"] if last_seq is None else max(last_seq, entry["seq"])
             sender_key = entry["from_key"]
             excluded = bool(channel.allow and not (entry["verified"] and ("*" in channel.allow or sender_key in channel.allow)))
@@ -5086,8 +5136,6 @@ class Runtime:
             if gone:
                 withheld.append(entry["seq"])
                 continue
-            if entry["sha256"] is not None:
-                remember(channel, entry["sha256"], entry["from_key"])
             # Before the message is kept, archived or shown: a scope key in it
             # goes to scopes.json or nowhere, never to the reader. And a
             # verified message that carries an address binds the sender's key
@@ -5104,13 +5152,14 @@ class Runtime:
             # before the batch, a removal was missed by everything after that
             # reading; skipped whole, the share left its key in the record.
             # Findings K1 and K2 of the health check of 24 September 2026.
+            held_back = False
             with self.lock:
                 applying = not (entry["verified"] is True and self._left_the_book(channel, sender_key))
                 self._take_scope_share(entry, apply=applying)
                 if applying and isinstance(entry["body"], dict) and entry["verified"] and sender_key:
                     for field in ("reply_to", "channel"):
                         self._bind_claimed_address(channel, entry, field, entry["body"].get(field), sender_key)
-                    self._contact_safely(channel, entry, sender_key)
+                    held_back = self._contact_safely(channel, entry, sender_key) is False
                 # And the trace: what came from this key, and what it says it
                 # read of ours. Verified only, since an unsigned message can
                 # claim to be from anyone and to have read anything. Whatever
@@ -5119,8 +5168,16 @@ class Runtime:
                 # the size it was weighed at, and an error added after the
                 # weighing let 1310 bytes through a budget of 716 (a review of
                 # 10 November 2026).
-                if applying and entry["verified"] and sender_key:
+                if applying and entry["verified"] and sender_key and not held_back:
                     self._trace_safely("received", self._trace_received, channel.label, channel.w, entry)
+            if held_back:
+                # Not taken, not remembered and not handed over: the cursor stays before it, as before a row the budget
+                # would not hold, and the next read takes it again.
+                last_seq = looked_last
+                channel.held_at_step = True
+                break
+            if entry["sha256"] is not None:
+                remember(channel, entry["sha256"], entry["from_key"])
             entries.append(entry)
             # Received, readable, archived and handled are four different
             # things, and a failure at one must not be reported as the others.
@@ -5219,7 +5276,7 @@ class Runtime:
             to = max(to, entries[-1]["seq"])
         if kept_out or withheld:
             to = max(to, last_seq)
-        if channel.left_waiting or channel.stopped_at_budget:
+        if channel.left_waiting or channel.stopped_at_budget or channel.held_at_step:
             if last_seq is not None:
                 to = last_seq
                 moved = True
@@ -5608,6 +5665,9 @@ class Runtime:
 
             # Outside the read: a pairing both owners have said yes to is written when nothing is held.
             self._pairs_finish()
+            if channel.held_at_step:
+                # A message held back is read again after a while, not at once and for ever.
+                pause = max(pause, 5)
             if pause:
                 time.sleep(pause)
         channel.poller = None
@@ -5739,8 +5799,16 @@ class Runtime:
         return self.pokes.show(post_id)
 
     def poke_door(self, name, on=True):
-        """Mark a scope as a door: every need in it is a poke, with the poke tag or without."""
-        return self.pokes.set_door(name, on)
+        """Mark a scope as a door: every need in it is a poke, with the poke tag or without. A door made for one invitation
+        is the owner's from then on: its mark goes, and the scope stays until the owner removes it. Kept, the mark took
+        out a door the owner had just said should stay, with its key (a review of 12 December 2026)."""
+        said = self.pokes.set_door(name, on)
+        with self.lock:
+            entry = self._scope(name)
+            if entry is not None and "once" in entry:
+                self._keep_scopes([{k: v for k, v in one.items() if k != "once"} if one is entry else one for one in self.scopes],
+                                  "the door %s was set, and its mark for one invitation could not be taken off" % entry["name"])
+        return said
 
     def poke_listen(self, on):
         return self.pokes.set_listen(on)
@@ -5838,6 +5906,11 @@ class Runtime:
             self._contacts_write()
         return held
 
+    def _contacts_keep(self):
+        """contacts.json, written whole, or the reason it could not be: for what a read takes into a contact, which is not
+        taken when it cannot be kept."""
+        self._save_json("contacts.json", {"version": 1, "contacts": self.contacts})
+
     def _contacts_write(self):
         """contacts.json, written whole. One that cannot be written costs the contacts their life past this process,
         and never the poke or the answer that made them."""
@@ -5845,6 +5918,17 @@ class Runtime:
             self._save_json("contacts.json", {"version": 1, "contacts": self.contacts})
         except Exception as error:
             self.log("contacts.json could not be written (%s), so the contacts of this home are held by this process alone" % error.__class__.__name__)
+
+    def _contact_ids(self):
+        """The ids of the live contacts of this home, for what is kept while they live; none where there is no home or the
+        contacts cannot be read."""
+        if getattr(self, "home", None) is None:
+            return set()
+        try:
+            with self.lock:
+                return {one.get("id") for one in self._contacts_held()}
+        except Exception:
+            return set()
 
     def contact_list(self):
         """The live contacts of this home, oldest first: who, how they are reached, and the seconds each has left."""
@@ -5891,17 +5975,32 @@ class Runtime:
 
     def _contact_safely(self, channel, entry, sender_key):
         """A read never fails because a contact could not be looked at: whatever goes wrong there costs the contact,
-        never the message, which is handed over as it is, and it is said in attention."""
+        never the message, which is handed over as it is, and it is said in attention. A message that opens a
+        contact or moves a pairing, where contacts.json cannot be written, is not taken at all: False, and the read
+        stops before it and takes it again at its next round. Handed over, its step was lost to the next process,
+        since its bytes were a replay from then on (a review of 12 December 2026)."""
         try:
             self._contact_answer_came(channel, entry, sender_key)
+        except ContactsNotKept as error:
+            return self._contact_not_kept(channel, entry, error)
         except Exception as error:
             self._note_trouble("contacts", "contact_failed", "The contacts of this home could not be looked at for message %s on %s (%s). The message is handed over as it is, "
                                "and no contact was opened by it." % (entry.get("seq"), channel.label, error.__class__.__name__), w=channel.w)
         try:
             self._pair_came(channel, entry, sender_key)
+        except ContactsNotKept as error:
+            return self._contact_not_kept(channel, entry, error)
         except Exception as error:
             self._note_trouble("contacts", "pair_failed", "A step of a pairing in message %s on %s could not be taken (%s). The message is handed over as it is, "
                                "and the pairing is as it was." % (entry.get("seq"), channel.label, error.__class__.__name__), w=channel.w)
+        return True
+
+    def _contact_not_kept(self, channel, entry, error):
+        cause = error.args[0] if error.args else error
+        self._note_trouble("contacts", "contact_unsaved", "Message %s on %s opens a contact or moves a pairing here, and contacts.json could not be written (%s), "
+                           "so this read stopped before it and takes it again at the next read. %s" % (entry.get("seq"), channel.label, cause.__class__.__name__,
+                           self._write_advice(cause) if isinstance(cause, OSError) else "Check that %s can be written." % self.home), w=channel.w)
+        return False
 
     def _contact_answer_came(self, channel, entry, sender_key):
         """A verified, sealed message that names a poke sent from here. The first one from a key the poke was for
@@ -5921,10 +6020,15 @@ class Runtime:
         w = contact_reply_address(entry["body"].get("reply_to"))
         if record.get("key") == sender_key and (record.get("w") is not None or w is None):
             return
+        had_key, had_w = record.get("key"), record.get("w")
         record["key"] = sender_key
         if record.get("w") is None and w is not None:
             record["w"] = w
-        self._contacts_write()
+        try:
+            self._contacts_keep()
+        except Exception as error:
+            record["key"], record["w"] = had_key, had_w
+            raise ContactsNotKept(error) from None
         wall, steady, boot = self._clocks()
         shown = contact_summary(record, contact_left(record, wall, steady, boot))
         self._note_trouble("contact " + post_id, "contact_open", "Poke %s was answered by the key with prefix %s%s. You are in contact for %d more seconds%s." % (
@@ -5968,25 +6072,190 @@ class Runtime:
                                        self._write_advice(error) if isinstance(error, OSError) else "Check that %s can be written, then do it again." % self.home)) from None
 
     def _pair_send(self, post_id, key, w, message):
-        """Send one step to the contact, sealed, and keep which message carried it: a step that could not be
-        delivered is in the outbox, and goes again as the same bytes with aamio outbox retry."""
+        """Send one step to the contact, sealed, and keep which message carried it. The outbox entry says which pairing
+        and which step it is, so a step whose id was never written back is found again rather than sent as new bytes,
+        and a step that has not reached them goes again at the next aamio poke pair (a review of 12 December 2026)."""
         failed = None
+        extra = {"pair_id": post_id, "pair_step": message["step"], "pair_digest": pair_digest(message)}
         try:
-            message_id = self._send(w, key, None, PAIR_TEXT, {"aamio_pair": message}).get("message_id")
+            message_id = self._send(w, key, None, PAIR_TEXT, {"aamio_pair": message}, outbox_extra=extra).get("message_id")
         except SendFailed as error:
             failed, message_id = error, error.message_id
         with self.lock:
             record = self._contact_record(post_id)
             pair = pair_of(record)
             if pair is not None and isinstance(pair["out"], dict) and pair["out"].get("step") == message["step"]:
-                record["pair"] = dict(pair, out={"step": message["step"], "id": message_id})
+                out = {"step": message["step"], "id": message_id}
+                if outbox_outcome(self.outbox.get(message_id)) == "delivered":
+                    out["delivered"] = True
+                record["pair"] = dict(pair, out=out)
                 self._contacts_write()
         if failed is not None:
             raise failed
 
+    def _pair_sent(self, record, post_id, pair):
+        """The outbox entry that carries the step this side sent last: by its id, or, when the id was never written back,
+        by what it is, the same contact, the same key, the same step and the same bytes of the step. None when there is
+        none. The caller holds the lock."""
+        out = pair["out"]
+        if out.get("id") is not None:
+            return self.outbox.get(out["id"]) if isinstance(out["id"], str) else None
+        message = pair_message(pair, post_id)
+        if message is None:
+            return None
+        digest = pair_digest(message)
+        return next((one for one in self.outbox.values() if one.get("pair_id") == post_id and one.get("to_key") == record.get("key")
+                     and one.get("pair_step") == out["step"] and one.get("pair_digest") == digest), None)
+
+    def _pair_out(self, record, post_id):
+        """How the step this side sent last stands: (state, entry). state is none, delivered, unsent (it never left, or
+        nothing of it was stored), retry (its outcome is open, or a refusal worth another try), sending (its proof of
+        work is being done here) or refused (the other side's inbox will not take it). A step whose id was never written
+        back, as when the process ended between the send and the write, is found by what it is and linked, so it is not
+        sent again as new bytes. A step whose entry was forgotten is read from the mark it left on the pairing. The caller
+        holds the lock."""
+        pair = pair_of(record)
+        out = pair["out"] if pair is not None else None
+        if not isinstance(out, dict) or not isinstance(out.get("step"), str):
+            return "none", None
+        if out.get("delivered") is True:
+            return "delivered", None
+        if "refused" in out:
+            return "refused", None
+        entry = self._pair_sent(record, post_id, pair)
+        if entry is None:
+            # Never added, or forgotten when nothing of it was stored. An entry gone with no mark, which only an outbox
+            # moved away or a runtime from before pairings leaves, is taken the same way: the step goes again as a new
+            # message, and a step the other side has already taken is taken there again as the same, which changes nothing.
+            return "unsent", None
+        if out.get("id") != entry["id"]:
+            out = dict(out, id=entry["id"])
+            record["pair"] = pair = dict(pair, out=out)
+            self._contacts_write()
+        if outbox_outcome(entry) == "delivered":
+            record["pair"] = dict(pair, out=dict(out, delivered=True))
+            self._contacts_write()
+            return "delivered", entry
+        if entry.get("status") == "working":
+            return "sending", entry
+        if outbox_retryable(entry):
+            return "retry", entry
+        if outbox_outcome(entry) == "refused":
+            return "refused", entry
+        return "unsent", entry
+
+    def _pair_yes(self, record, post_id):
+        """How this side's own yes stands, for what the owner is told: left (or not said), waiting or sending. The
+        caller holds the lock."""
+        pair = pair_of(record)
+        if pair is None or pair["said"] != "yes" or not isinstance(pair["out"], dict) or pair["out"].get("step") != "yes":
+            return "left"
+        state = self._pair_out(record, post_id)[0]
+        return "left" if state == "delivered" else "sending" if state == "sending" else "waiting"
+
+    def _pair_unreachable(self, record, post_id, entry):
+        """The other side's inbox will not take this side's last step, as when its address has expired: the pairing is
+        over, nobody is added, and it is said. entry is the send's outbox entry, or None when it was forgotten and its mark
+        on the pairing says it. The caller holds the lock."""
+        pair = pair_of(record)
+        sent = entry if entry is not None else {"id": pair["out"].get("id"), "last_status": pair["out"].get("refused")}
+        record["pair"] = dict(pair, state="over", why="unreachable")
+        self._contacts_write()
+        self._note_trouble("contact " + post_id, "pair_over", "Pairing with the contact %s: %s The send was %s, answered %s." % (
+            post_id, PAIR_OVER["unreachable"], sent["id"], sent["last_status"]))
+
+    def _pair_forget(self, entry, outcome):
+        """Before the outbox entry of the step this side sent last in a pairing goes: how the step ended is written into
+        the pairing, as a forgotten first answer to a poke leaves its mark, so the pairing never takes a missing entry for
+        a step that never left (a review of 12 December 2026). Delivered and refused for good are written down. One of
+        which nothing was stored is due again, and goes as a new message at the next aamio poke pair, which is said. One
+        whose outcome is open is not forgotten while the pairing needs it: forgotten, nothing could tell whether it had
+        reached them. A mark that cannot be written forgets nothing. The caller holds the lock. What is said beside the
+        forgetting, or None."""
+        post_id = entry["pair_id"]
+        record = self._contact_record(post_id)
+        pair = pair_of(record)
+        if pair is None or pair_message(pair, post_id) is None or self._pair_sent(record, post_id, pair) is not entry:
+            # Not the step this side sent last, or one that is never sent again: the pairing does not need it.
+            return None
+        said = None
+        if outcome == "delivered":
+            out = dict(pair["out"], id=entry["id"], delivered=True)
+        elif outcome == "refused" and not outbox_retryable(entry):
+            out = dict(pair["out"], id=entry["id"], refused=entry.get("last_status"))
+        elif outcome in ("never_sent", "refused"):
+            out = dict(pair["out"], id=None)
+            said = ("This was the last step from this side in the pairing with the contact %s, and nothing of it was stored: aamio poke pair %s sends "
+                    "the step again as a new message, and the pairing goes on once it has reached them." % (post_id, post_id))
+        else:
+            raise CodedValueError("pair_step_open", "message %s is the last step from this side in the pairing with the contact %s, and whether it reached them is "
+                                  "not known, so it was not forgotten: without it the pairing could never tell. aamio poke pair %s sends the same bytes again. It can "
+                                  "be forgotten once the pairing is over or the contact has ended." % (entry["id"], post_id, post_id))
+        record["pair"] = dict(pair, out=out)
+        try:
+            self._contacts_keep()
+        except Exception as error:
+            record["pair"] = pair
+            raise CodedRuntimeError("not_saved", "contacts.json could not be written (%s), so message %s is still in the outbox and nothing was forgotten: "
+                                    "the pairing it is a step of knows by it how the step went. %s"
+                                    % (errno.errorcode.get(getattr(error, "errno", None), error.__class__.__name__), entry["id"],
+                                       self._write_advice(error) if isinstance(error, OSError) else "Check that %s can be written, then do it again." % self.home)) from None
+        return said
+
+    def _pair_deliver_pending(self, post_id):
+        """The step this side sent last, when it has not reached them, goes again before anything else is done: the
+        same bytes while its outcome is open or worth another try, new ones when it never left. One the other side's
+        inbox will not take ends the pairing. The caller holds the pairing's lock. What this did, or None."""
+        with self.lock:
+            record = self._contact_record(post_id)
+            pair = pair_of(record)
+            if pair is None or pair["state"] == "done":
+                return None
+            if pair["state"] == "over" and not (pair["said"] == "no" and isinstance(pair["out"], dict) and pair["out"].get("step") == "no"):
+                return None
+            state, entry = self._pair_out(record, post_id)
+            if state == "refused":
+                if pair["state"] != "over":
+                    self._pair_unreachable(record, post_id, entry)
+                return None
+            key, w = record.get("key"), contact_reply_address(record.get("w"))
+            message = pair_message(pair_of(record), post_id) if state == "unsent" else None
+        if state == "retry":
+            self.outbox_retry(entry["id"])
+        elif message is not None and isinstance(key, str) and key and w is not None:
+            self._pair_send(post_id, key, w, message)
+        else:
+            return None
+        with self.lock:
+            record = self._contact_record(post_id)
+            if record is not None and (pair_of(record) or {}).get("state") not in (None, "done", "over"):
+                state, entry = self._pair_out(record, post_id)
+                if state == "refused":
+                    self._pair_unreachable(record, post_id, entry)
+        return "sent_again"
+
+    def _pair_answer_left(self, record, post_id):
+        """The one who was knocked on pairs only once its answer has been delivered: until the one who knocked has read
+        it, that side holds no key to take a step from, and a step that came first would be passed over for good (a
+        review of 12 December 2026). The caller holds the lock."""
+        if record.get("role") != "answerer":
+            return
+        entry = self._contact_action(contact_action_key(self.keys.hash, self._board_identity(), post_id))
+        if entry is None:
+            return
+        outcome = outbox_outcome(entry) if "envelope" in entry else entry.get("outcome")
+        if outcome == "delivered":
+            return
+        message_id = entry.get("id") if "envelope" in entry else entry.get("message_id")
+        retry = "aamio outbox retry --id %s sends it again." % message_id if "envelope" in entry and outbox_retryable(entry) else "A new pairing needs a new poke."
+        raise CodedValueError("pair_not_open", "your answer to poke %s has not been delivered yet (its outcome is %s), and a step of the pairing must not reach them "
+                              "before it, so nothing was sent. %s" % (post_id, outcome, retry))
+
     def _pair_name(self, record, name):
         """What the partner is to be called here: the name given, else the one this key has in the address book, else
-        the card's. A new name is held to what a new partner's name is, and never takes another partner's."""
+        the card's. A new name is held to what a new partner's name is, and never takes another partner's, nor one
+        that differs from another partner's only in upper and lower case, which partner add would refuse after the
+        yes had gone (a review of 12 December 2026)."""
         key = record["key"]
         known = self.partner_by_key(key)
         if name is None:
@@ -5996,6 +6265,10 @@ class Runtime:
         named = next((p for p in self.partners if p["name"] == name), None)
         if named is not None and named["key"] != key:
             raise CodedValueError("pair_name_taken", "%s is in the address book with another key, and a pairing never takes a name from a partner. Give another name" % name)
+        near = next((p for p in self.partners if p["key"] != key and p["name"] != name and p["name"].lower() == name.lower()), None)
+        if near is not None:
+            raise CodedValueError("pair_name_taken", "%s is in the address book with another key, and %s differs from it only in upper and lower case, which would make "
+                                  "a send by name a guess. Give another name" % (near["name"], name))
         if named is None and PARTNER_NAME_NEW.fullmatch(name) is None:
             raise CodedValueError("invalid_name", NEW_PARTNER_NAME)
         return name
@@ -6007,7 +6280,7 @@ class Runtime:
             service = self.transport_service()
             return [(one["medium"], one["transport"]) for one in service.media_for_addons()] if service is not None else []
         except Exception as error:
-            self.log("the transports of this home could not be read (%s), so a pairing offers the internet alone" % error.__class__.__name__)
+            self._note_trouble("transports", "pair_failed", "The transports of this home could not be read (%s), so the pairing offers the internet alone." % error.__class__.__name__)
             return []
 
     def poke_pair(self, post_id, code=None, name=None, refuse=False):
@@ -6018,9 +6291,10 @@ class Runtime:
         when theirs has come, and says where the pairing stands. From then both sides show six digits, and each owner
         gets the other side's by a way of their own, side by side or read aloud. code is those digits as the other
         side shows them: when they are the ones this side shows too, that is this owner's yes, and name is what the
-        partner is called here. The partner is written only when this owner has said yes and the other one's yes has
-        come, with the medium the card named bound when both machines have a transport for it. refuse is this owner's
-        no. A contact has one pairing: however it ends, a new one needs a new poke.
+        partner is called here. The partner is written only when this owner has said yes, that yes has reached them,
+        and the other one's yes has come, with the medium the card named bound when both machines have a transport for
+        it. refuse is this owner's no, before a yes. A step from this side that has not reached them goes again first.
+        A contact has one pairing: however it ends, a new one needs a new poke.
         """
         if not isinstance(post_id, str) or not post_id or len(post_id) > 256 or _half_pair(post_id):
             raise CodedValueError("invalid_pair", "id is the id of a contact, as poke list shows it under contacts")
@@ -6037,6 +6311,7 @@ class Runtime:
             raise CodedValueError("invalid_name", NEW_PARTNER_NAME)
         self._pairs_finish()
         with self._pair_lock(post_id):
+            again = None if refuse else self._pair_deliver_pending(post_id)
             with self.lock:
                 record = self._contact_record(post_id)
                 if record is None:
@@ -6045,15 +6320,19 @@ class Runtime:
                 pair = pair_of(record)
                 todo = pair_next(pair)
                 key, w = record.get("key"), contact_reply_address(record.get("w"))
-                message, did = None, "nothing"
+                message, did = None, again or "nothing"
                 if todo not in ("done", "over"):
                     if not isinstance(key, str) or not key or w is None:
                         raise CodedValueError("pair_not_open", "poke %s has not been answered yet, so there is nobody to pair with. A read brings the answer in when it has come" % post_id)
                     if not is_pair_id(post_id):
                         raise CodedValueError("pair_not_possible", "the id of this contact is not one a pairing can be made over, so nothing was sent. aamio partner add NAME KEY adds them by hand")
+                    self._pair_answer_left(record, post_id)
                 if refuse:
                     if pair is None:
                         raise CodedValueError("pair_not_begun", "no pairing has begun with this contact, so there is nothing to say no to")
+                    if pair["said"] == "yes" and todo not in ("done", "over"):
+                        raise CodedValueError("pair_already_confirmed", "you have said yes in this pairing, and it may already be with them, so a no cannot take it back "
+                                              "and nothing was sent. When the pairing is done, aamio partner remove NAME takes them out of your address book")
                     if todo not in ("done", "over"):
                         pair, message = pair_refuse(pair, post_id)
                         did = "said_no"
@@ -6079,10 +6358,6 @@ class Runtime:
                     did = "showed"
                 if message is not None:
                     self._pair_keep(record, dict(pair, out={"step": message["step"], "id": None}))
-                elif pair is not None and isinstance(pair["out"], dict) and pair["out"].get("id") is None and todo != "done":
-                    # A step written down that never left, as when the process ended between the two: it goes now.
-                    message = pair_message(pair, post_id)
-                    did = "sent_again" if message is not None else did
             if message is not None:
                 self._pair_send(post_id, key, w, message)
         self._pairs_finish()
@@ -6105,20 +6380,23 @@ class Runtime:
             if record is None:
                 return {"contact": None, "did": did, "note": "The contact's time ran out, and its pairing with it. Nobody was added: a new pairing needs a new poke."}
             wall, steady, boot = self._clocks()
+            pair = pair_of(record)
+            state, entry = self._pair_out(record, post_id) if pair is not None and pair["state"] not in ("done", "over") else ("none", None)
+            yes = self._pair_yes(record, post_id)
             shown = contact_summary(record, contact_left(record, wall, steady, boot))
-            out = (pair_of(record) or {}).get("out")
-            entry = self.outbox.get(out["id"]) if isinstance(out, dict) and isinstance(out.get("id"), str) else None
-        answer = {"contact": shown, "did": did, "note": pair_said(post_id, shown.get("pair"))}
-        if entry is not None and outbox_outcome(entry) != "delivered":
-            # The step this side sent last is still in the outbox: nothing goes on until it has left.
+        answer = {"contact": shown, "did": did, "note": pair_said(post_id, shown.get("pair"), yes)}
+        if entry is not None and state in ("retry", "sending", "unsent"):
+            # The step this side sent last has not reached them: nothing goes on until it has.
             answer["outbox"] = {"message_id": entry["id"], "outcome": outbox_outcome(entry),
-                                "note": "The last step from this side has not been delivered. aamio outbox retry --id %s sends the same bytes again." % entry["id"]}
+                                "note": "The last step from this side is still being sent, with the proof of work their inbox asks for." if state == "sending" else
+                                        "The last step from this side has not reached them. aamio poke pair %s sends it again." % post_id}
         return answer
 
     def _pair_came(self, channel, entry, sender_key):
         """A verified message that carries a step of a pairing: what it was is put in its place for whoever reads the
         message, and a sealed step from the key its contact is with moves the pairing on. Nothing is sent from here.
-        The caller holds the lock."""
+        A step that cannot be written down is not taken: ContactsNotKept, and the read stops before the message. The
+        caller holds the lock."""
         data = entry["body"].get("data")
         if not isinstance(data, dict) or "aamio_pair" not in data:
             return
@@ -6131,24 +6409,51 @@ class Runtime:
 
         message, why = pair_read(raw)
         if message is None:
-            return put("not_read", "Not a step of a pairing this version reads (%s), so it changes nothing." % why)
+            return put("not_read", PAIR_PASSED["not_read"] % why)
         if entry.get("encrypted") is not True:
-            return put("not_sealed", "A step of a pairing is taken only sealed, and this one was not, so it changes nothing.")
+            return put("not_sealed", PAIR_PASSED["not_sealed"])
         if entry.get("replay") or entry.get("replay_unknown"):
-            return put("replay", "These bytes came before, so they change nothing.")
+            return put("replay", PAIR_PASSED["replay"])
         record = self._contact_record(named)
         if record is None:
-            return put("no_contact", "It names no live contact of this home, so it changes nothing.")
+            return put("no_contact", PAIR_PASSED["no_contact"])
         if record.get("key") != sender_key:
-            return put("not_the_contact", "It is not from the key the contact it names is with, so it changes nothing.")
+            return put("not_the_contact", PAIR_PASSED["not_the_contact"])
         before = pair_of(record)
         pair, taken = pair_take(before, named, self.keys.public, sender_key, message)
         if pair is not before:
+            had, kept = "pair" in record, record.get("pair")
             record["pair"] = pair
-            self._contacts_write()
-        put(taken, PAIR_TOLD[taken] % {"id": named})
+            try:
+                self._contacts_keep()
+            except Exception as error:
+                if had:
+                    record["pair"] = kept
+                else:
+                    record.pop("pair", None)
+                raise ContactsNotKept(error) from None
+        note = PAIR_TOLD[taken] % {"id": named}
+        if taken == "agreed" and self._pair_yes(record, named) != "left":
+            note = PAIR_TOLD_WAITING % {"id": named}
+        put(taken, note)
         if taken in PAIR_NOTED:
-            self._note_trouble("contact " + named, PAIR_NOTED[taken], "Pairing with the contact %s: %s" % (named, PAIR_TOLD[taken] % {"id": named}), w=channel.w)
+            self._note_trouble("contact " + named, PAIR_NOTED[taken], "Pairing with the contact %s: %s" % (named, note), w=channel.w)
+
+    def _pair_view_most(self, raw):
+        """The largest view a step can be handed over as, for the weighing: a read's budget has to hold for what it
+        hands over, and the view is put in after the weighing (a review of 12 December 2026)."""
+        named = raw.get("id") if isinstance(raw, dict) and isinstance(raw.get("id"), str) else None
+        step = raw.get("step") if isinstance(raw, dict) and isinstance(raw.get("step"), str) else None
+        why = pair_read(raw)[1] or "not_this_version"
+        said = [(taken, text % {"id": named}) for taken, text in PAIR_TOLD.items()] + [("agreed", PAIR_TOLD_WAITING % {"id": named})]
+        said += [(taken, text % why if taken == "not_read" else text) for taken, text in PAIR_PASSED.items()]
+        views = [{"id": named, "step": step, "taken": taken, "note": note} for taken, note in said]
+        return max(views, key=self._json_bytes)
+
+    @staticmethod
+    def _json_bytes(value):
+        """The bytes of a value as a read hands it over: compact JSON in UTF-8."""
+        return len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
 
     def _pairs_finish(self):
         """Write the partner of every pairing both owners have said yes to. Called where nothing is held: when a read
@@ -6163,38 +6468,54 @@ class Runtime:
             return
         for post_id in due:
             try:
-                self._pair_finish(post_id)
+                waiting = self._pair_finish(post_id)
             except Exception as error:
                 self._note_trouble("contact " + post_id, "pair_not_finished", "Both of you have said yes in the pairing with the contact %s, and the partner could not be written: %s. "
                                    "aamio poke pair %s tries again while the contact lives; aamio partner add NAME KEY adds them by hand." % (post_id, str(error).rstrip("."), post_id))
+                continue
+            if waiting == "waiting":
+                self._note_trouble("contact " + post_id, "pair_not_finished", "Both of you have said yes in the pairing with the contact %s, and yours has not reached them "
+                                   "yet: aamio poke pair %s sends it again, and the partner is written when it has." % (post_id, post_id))
 
     def _pair_finish(self, post_id):
         """The partner of one pairing both owners have said yes to: the key into the address book under the name its
-        owner chose, the medium both have bound, and the door that was made for this one invitation taken out. Done
-        again it changes nothing, so a finish that stopped halfway is finished by the next."""
+        owner chose, the medium both have bound, and the door that was made for this one invitation taken out. Only
+        once this side's yes has reached them: written before, the partner could be on this side only. Done again it
+        changes nothing, so a finish that stopped halfway is finished by the next. waiting or sending while this
+        side's yes has not reached them, else None."""
         with self._pair_lock(post_id):
             with self.lock:
                 record = self._contact_record(post_id)
                 pair = pair_of(record)
                 if pair is None or pair["state"] != "agreed":
-                    return
-                if isinstance(pair["out"], dict) and pair["out"].get("id") is None:
-                    # This side's yes was written down and has not left the machine, as when the network was away or
-                    # the process ended. The partner is written when it has, at the next aamio poke pair: otherwise
-                    # this side would have a partner the other side never heard a yes from.
-                    return
+                    return None
+                state, entry = self._pair_out(record, post_id)
+                if state == "refused":
+                    self._pair_unreachable(record, post_id, entry)
+                    return None
+                if state != "delivered":
+                    # Not sent, refused for now, its outcome unknown, or still being sent: written now, the partner
+                    # would be on this side only, which the other side never heard a yes from (a review of 12
+                    # December 2026, where a yes that failed on the network still had its outbox id).
+                    return "sending" if state == "sending" else "waiting"
+                pair = pair_of(record)
                 key, role, card_via = record["key"], record.get("role"), [one for one in record.get("via") or [] if isinstance(one, str)]
                 held = self.partner_by_key(key)
                 wanted = pair["name"]
-                if held is not None and any(p["name"] == wanted and p["key"] != key for p in self.partners):
+                taken = [p for p in self.partners if p["key"] != key and p["name"].lower() == wanted.lower()]
+                if held is not None and taken:
                     # Added by hand since, under a name of the owner's own, while the name said with the yes went to
                     # another partner: the book's name stands.
                     name = held["name"]
+                elif taken:
+                    raise CodedValueError("pair_name_taken", "%s is now the name of another partner in the address book, so they cannot be written under it" % taken[0]["name"])
                 else:
-                    name = self._pair_name(record, wanted)
+                    # The name was held to the rule when the yes was said, by whichever runtime said it: it is not held to
+                    # this runtime's reading of the rule again, which can know fewer letters.
+                    name = wanted
                 medium = pair_chosen(role, pair["via"], pair["their_via"])
             if held is None or held["name"] != name:
-                self.partner_add(name, key)
+                self.partner_add(name, key, trusted=True)
             bound, unbound = None, None
             if medium is not None:
                 transport = next((mine for carried, mine in self._media_here() if carried == medium), None)
@@ -6221,6 +6542,7 @@ class Runtime:
             self._note_trouble("contact " + post_id, "pair_done", said + (" " + unbound if unbound else ""))
             if role == "answerer":
                 self._doors_once_tidy(post_id)
+        return None
 
     # A door made for one invitation is held for this long after its card has ended: a poke sent with the card just
     # before that lives for up to an hour on the board, and the door is read until none can be left.
@@ -6229,21 +6551,28 @@ class Runtime:
     def _doors_once_tidy(self, paired=None):
         """Take out the doors that were made for one invitation and have served: the one a pairing was just done
         through, paired being the poke it began with, and every one whose card ended long enough ago that no poke
-        sent with it is left on the board. Otherwise such doors would fill the places a listener follows."""
+        sent with it is left on the board. Otherwise such doors would fill the places a listener follows. The poke a
+        pairing began with is kept for as long as its contact lives, so its door is found after the poke has ended."""
         if getattr(self, "home", None) is None:
             return
         try:
             through = set()
             if paired is not None:
-                kept = self.pokes.record(paired)
+                kept = self.pokes.record(paired, live=False)
                 through = {one.get("address") for one in (kept or {}).get("origins") or [] if isinstance(one, dict) and one.get("address")}
             now = time.time()
             with self.lock:
                 due = [one["name"] for one in self.scopes if one.get("made_here") is True and type(one.get("once")) is int
                        and (one["address"] in through or now >= one["once"] + self.DOOR_ONCE_GRACE)]
             for name in due:
-                self.pokes.set_door(name, False)
-                self.scope_remove(name)
+                try:
+                    self.pokes.set_door(name, False)
+                    self.scope_remove(name)
+                except CodedLookupError as error:
+                    # Taken out meanwhile, by another tidy or by hand: there is nothing left to take out.
+                    if getattr(error, "error_code", None) == "unknown_scope":
+                        continue
+                    raise
                 self.log("the door %s was made for one invitation and is taken out: %s" % (name, "a pairing was done through it" if paired is not None else "its card ended over an hour ago"))
         except Exception as error:
             self._note_trouble("pokes", "door_left", "A door made for one invitation could not be taken out (%s: %s). It is read as before; aamio scope remove NAME takes it out by hand."

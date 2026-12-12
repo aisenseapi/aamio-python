@@ -359,12 +359,26 @@ PAIR_OVER = {
     "reveal_mismatch": "The number they showed is not the one they locked at the start, so the pairing is over and nobody was added. This contact takes no new one: a new pairing needs a new poke.",
     "changed": "They sent a step again with other content than the first time, so the pairing is over and nobody was added. This contact takes no new one: a new pairing needs a new poke.",
     "unreadable": "What this home kept of the pairing cannot be read, so it is over and nobody was added. This contact takes no new one: a new pairing needs a new poke.",
+    "unreachable": "A step from this side could not be delivered: the other side's reply address refused it, so the pairing is over and nobody was added. "
+                   "This contact takes no new one: a new pairing needs a new poke.",
 }
 PAIR_OVER_OTHER = "The pairing is over, and nobody was added. This contact takes no new one: a new pairing needs a new poke."
+# What a read says of their yes when this side's own yes has not reached them yet: nothing is written until it has.
+PAIR_TOLD_WAITING = "Both of you have said yes, and yours has not reached them yet: aamio poke pair %(id)s sends it again, and the partner is written when it has."
+# How this side's own yes stands, for pair_said: gone, not gone yet, or still being sent with the proof of work its inbox asks for.
+PAIR_YES = ("left", "waiting", "sending")
 
 
-def pair_said(contact_id, view):
-    """Where a pairing stands and what comes next, in words for its owner. view is what pair_view gave, or None."""
+def pair_digest(message):
+    """What a step is, as one value: sha256 over the step as it is sent, for finding the send of the same step again."""
+    return hashlib.sha256(_canonical(message)).hexdigest()
+
+
+def pair_said(contact_id, view, yes="left"):
+    """Where a pairing stands and what comes next, in words for its owner. view is what pair_view gave, or None.
+
+    yes is how this side's own yes stands, once it has said it: left (or not said), waiting when it has not reached
+    them, and sending while the proof of work their inbox asks for is still being done here."""
     if view is None:
         return "No pairing has begun with this contact. aamio poke pair %s asks them." % contact_id
     state, name = view["state"], view["name"]
@@ -376,12 +390,20 @@ def pair_said(contact_id, view):
         return "You joined. A read brings their number in, and aamio poke pair %s then shows the six digits." % contact_id
     if state == "answered":
         return "Their number has come: aamio poke pair %s shows the six digits." % contact_id
+    if state == "code" and view["you"] == "yes" and yes == "waiting":
+        return "You have said yes, and it has not reached them yet: aamio poke pair %s sends it again. When it has, and their yes has come, %s is written as your partner." % (contact_id, name)
+    if state == "code" and view["you"] == "yes" and yes == "sending":
+        return "You have said yes, and it is still being sent, with the proof of work their inbox asks for. When it has gone and their yes has come, %s is written as your partner." % name
     if state == "code" and view["you"] == "yes":
         return "You have said yes. When their yes has come, which a read brings in, %s is written as your partner." % name
     if state == "code":
         return ("This side shows %s. Get the six digits the other side shows by a way you trust, side by side or read aloud, and never in a message through this contact. "
                 "When they are the same: aamio poke pair %s --code DIGITS --name NAME, with their digits and the name you want them under. "
                 "When they differ, somebody may stand between you: aamio poke pair %s --no ends it, and nobody is added." % (view["code"], contact_id, contact_id))
+    if state == "agreed" and yes == "waiting":
+        return "Both of you have said yes, and yours has not reached them yet: aamio poke pair %s sends it again, and %s is written as your partner when it has." % (contact_id, name)
+    if state == "agreed" and yes == "sending":
+        return "Both of you have said yes, and yours is still being sent, with the proof of work their inbox asks for: %s is written as your partner when it has gone." % name
     if state == "agreed":
         return "Both of you have said yes, and %s is written as your partner at the next read, or at aamio poke pair %s." % (name, contact_id)
     if state == "done":

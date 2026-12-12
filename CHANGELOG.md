@@ -6,17 +6,32 @@ not what moved in the source.
 
 ## Unreleased
 
-- Pairing: `poke pair ID` (`aamio_poke_pair` over MCP) makes a contact a partner when both owners want it. Called
-  alone it does the step that is due and says where the pairing stands, and a read brings the other side's steps in.
-  Both sides then show the same six digits, each owner gets the other side's by a way of their own, and `poke pair ID
-  --code DIGITS --name NAME` says them: when they are this side's too, that is the owner's yes. `--no` is the owner's
-  no. Over MCP the digits and the yes come from the user alone, in a form their app shows, and never from the model.
-  The partner is written only when this owner has said yes and the other one's yes has come. The digits cannot be
-  steered: whoever starts locks a random number in a commitment before the other side shows its own, so whoever stands
-  between two machines gets one chance in a million, once, and a contact has one pairing. When the contact was made
-  with a card that names a medium and both machines have a transport for it, the partner is bound to it as the pairing
-  ends. The pairing is kept with its contact in `contacts.json`, so each step can be a command of its own, and it ends
-  with the contact. The same in the Node runtime and aamio-php, held to the same vectors.
+- Pairing: `poke pair ID` (`aamio_poke_pair` over MCP) makes a contact a partner when both owners want it. Called alone
+  it does the step that is due and says where the pairing stands, and a read brings the other side's steps in. Both
+  sides then show the same six digits, each owner gets the other side's by a way of their own, and `poke pair ID --code
+  DIGITS --name NAME` says them: when they are this side's too, that is the owner's yes. `--no` is the owner's no. Over
+  MCP the digits and the yes come from the user alone, in a form their app shows, and never from the model. The partner
+  is written only when this owner has said yes, that yes has reached them, and the other one's yes has come. The digits
+  cannot be steered: whoever starts locks a random number in a commitment before the other side shows its own, so
+  whoever stands between two machines gets one chance in a million, once, and a contact has one pairing. When the
+  contact was made with a card that names a medium and both machines have a transport for it, the partner is bound to
+  it as the pairing ends. The pairing is kept with its contact in `contacts.json`, so each step can be a command of its
+  own, and it ends with the contact. The same in the Node runtime and aamio-php, held to the same vectors.
+- Pairing, when something goes wrong: the partner is written only when this side's own yes has reached the other side,
+  and a step from this side that has not reached them goes again at the next `poke pair`, as the same bytes while its
+  outcome is open and found again by what it is when the process ended before it was written down. A step the other
+  side's address refuses ends the pairing with nobody added (`unreachable`). `outbox forget` on the step this side sent
+  last writes into the pairing first how it went: a step delivered or refused for good is kept as such, one of which
+  nothing was stored goes again as a new message at the next `poke pair`, which `pair_note` says, and one whose outcome
+  is open is not forgotten while the pairing goes on (`pair_step_open`). `--no` after this owner's yes is refused
+  (`pair_already_confirmed`), since the yes may be with them already. `data.aamio_pair` is the pairing's own: `send`
+  and `board answer` refuse it (`reserved_data`), so no model can say an owner's yes through `aamio_send`. A message
+  that opens a contact or moves a pairing, where `contacts.json` cannot be written, is not taken: the read stops before
+  it, says so in attention (`contact_unsaved`) and takes it again at the next read. The one who was knocked on pairs
+  once its answer has been delivered. A name that differs from another partner's only in upper and lower case is no
+  yes, and the finish takes the name the yes was said with. Over MCP the answer counts for the name the user was shown,
+  and a partner with no name yet is named by the user through the model. `poke door` on a door for one invitation keeps
+  it, and a later card for such a scope counts for it.
 - A new partner's name is at most 32 letters, digits, dots, dashes and underscores, with a letter or a digit first, on
   the command line as it was over MCP: `partner add` refuses any other name for a new partner with `invalid_name`, so
   a name is one word in every shell. A name that is in an address book already stays as it is, and is given exactly to
