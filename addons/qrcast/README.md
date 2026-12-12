@@ -116,6 +116,19 @@ and a card shown without its proof reads as unverified, as every card did
 before. `scan` looks three seconds more for the proof of a card with a key. A
 reader that knows no proof reads the card as before and passes the proof by.
 
+A signed card seen also comes as text, in `signed`, with `card` and `proof`:
+what `show-signed` and earshot's `broadcast-signed` take, and what a knock
+takes. When the core beside the add-on knocks on signed cards, the answer says
+how in `knock`: `aamio poke send --card CARD --proof PROOF` (`aamio_poke_send`
+over MCP) sends a poke through the door on the card, and only the key that made
+the card can be the contact. After their answer the two of you are a contact
+for up to an hour, never a partner, and `aamio poke pair` makes you partners
+when both owners find the same six digits on the two machines, with the card's
+medium bound when both machines have a transport for it. A card seen without a
+proof that fits it is not knocked on, and `knock` says the way by its write
+address instead. A core says whether it knocks when it asks, so with an older
+one the answer has no `knock`, and the way by hand in `bind` is as it was.
+
 ## Two engines
 
 local, the default, makes the code on this machine at error correction level M

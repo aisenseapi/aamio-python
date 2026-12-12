@@ -108,11 +108,11 @@ def test_a_key_the_inbox_already_names_changes_nothing():
     runtime = build(service, [{"name": "b", "key": B}], inbox_allow=[B])
     before = service.count
 
-    outcome = runtime.partner_add("b again", B)
+    outcome = runtime.partner_add("b-again", B)
 
     assert outcome["rotated"] is False and outcome["inbox"] == runtime.channels["inbox"].w
     assert service.count == before and runtime.published == []
-    assert [p["name"] for p in runtime.partners] == ["b again"], "one key is one partner, under its latest name"
+    assert [p["name"] for p in runtime.partners] == ["b-again"], "one key is one partner, under its latest name"
 
 
 def test_registration_before_the_first_inbox_opens_nothing():

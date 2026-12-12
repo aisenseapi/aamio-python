@@ -211,6 +211,10 @@ class Pokes:
 
     def _begin(self):
         """The places, and the cursor that belongs to them: 0 when they are not the ones it was kept for."""
+        # Before the places are counted: a door made for one invitation goes when no poke sent with its card can be left.
+        tidy = getattr(self.rt, "_doors_once_tidy", None)
+        if tidy is not None:
+            tidy()
         with self.rt.lock:
             state = self._state()
             bodies, where, left_out, signature = self.places(state)

@@ -19,6 +19,8 @@ import json
 import math
 import re
 
+from .pair import pair_of, pair_view
+
 CONTACT_VERSION = 1
 # The first answer a wake round makes on the owner's behalf is short, by the owner's policy for automatic work. A
 # person's or an agent's own answer, on the command line or over the local MCP server, is held to what an inbox takes,
@@ -302,9 +304,14 @@ def contact_summary(record, left):
     if prefix is None and isinstance(expect.get("prefix"), str):
         prefix = expect["prefix"]
     w = reply_address(record.get("w"))
-    return {"id": record.get("id"), "role": record.get("role"), "state": "open" if key is not None and w is not None else "waiting",
-            "hash_prefix": prefix, "key": key, "w": w, "via": [one for one in record.get("via") or [] if isinstance(one, str)],
-            "card": record.get("card") is True, "ends_in": int(math.ceil(left))}
+    shown = {"id": record.get("id"), "role": record.get("role"), "state": "open" if key is not None and w is not None else "waiting",
+             "hash_prefix": prefix, "key": key, "w": w, "via": [one for one in record.get("via") or [] if isinstance(one, str)],
+             "card": record.get("card") is True, "ends_in": int(math.ceil(left))}
+    # A pairing begun with the contact, as pair.py shows one: there only when one was begun.
+    pairing = pair_view(pair_of(record))
+    if pairing is not None:
+        shown["pair"] = pairing
+    return shown
 
 
 CARD_REFUSALS = {

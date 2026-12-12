@@ -1203,6 +1203,61 @@ def test_what_a_listener_hears_of_a_signed_card_and_of_one_without_its_proof(tmp
     assert plain["signature"] == "unverified" and "bind" not in plain, "a card without a key is heard as before"
 
 
+def knocking(asked, contact=1):
+    """The request as a core that knocks on a signed card sends it: it says so itself, in what it says of aamio."""
+    asked["aamio"] = dict(asked["aamio"], contact=contact)
+    return asked
+
+
+def test_a_signed_card_heard_says_how_to_knock_to_a_core_that_knocks(tmp_path):
+    def heard(sound, kind="command", contact=1):
+        path = tmp_path / ("heard-%d.wav" % len(os.listdir(tmp_path)))
+        path.write_bytes(sound)
+        asked = request(kind, "decode" if kind == "command" else "aamio_addon_earshot_decode", file=str(path), engine="local")
+        return run(asked if contact is None else knocking(asked, contact))["result"]
+
+    signed = heard(signed_sound())
+    assert signed["signature"] == "verified" and signed["signed"] == {"card": SIGNED["card"], "proof": SIGNED["proof"]}
+    assert signed["knock"].startswith('aamio poke send --card "%s" --proof %s knocks on whoever made the card' % (SIGNED["card"], SIGNED["proof"]))
+    assert "a contact for up to an hour, and no partner" in signed["knock"] and "aamio poke pair ID" in signed["knock"]
+    assert signed["knock"].endswith("on the two machines, and binds lan when both machines have a transport for it.")
+    assert list(signed).index("knock") < list(signed).index("bind"), "the knock is said before the way by hand"
+    assert "aamio partner add field %s" % SIGNER in signed["bind"], "and by hand as before"
+    over_mcp = heard(signed_sound(), kind="tool")
+    assert over_mcp["knock"].startswith("aamio_poke_send with the card and the proof in signed knocks on whoever made the card")
+    assert "aamio_poke_pair" in over_mcp["knock"] and "--card" not in over_mcp["knock"]
+    assert over_mcp["knock"].endswith("which each of them says in a form, and binds lan when both machines have a transport for it.")
+    older = heard(signed_sound(), contact=None)
+    assert "knock" not in older and older["signed"] == signed["signed"] and older["bind"] == signed["bind"], "a core that says nothing of it is told of no knock"
+    for said in (0, -1, 1.5, True, "1", None, [1], float("inf")):
+        assert "knock" not in heard(signed_sound(), contact=said), "contact %r is no core that knocks" % (said,)
+    assert "knock" in heard(signed_sound(), contact=2), "a later model of first contact knocks too"
+    assert "knock" in heard(signed_sound(), contact=1.0), "1.0 is the number 1"
+
+    bare = next(case for case in PROOFS["cases"] if case["id"] == "valid_without_expiry")
+    plain_signed = heard(codec.encode_after(bare["card"].encode(), bare["proof"].encode(), "audible", process.PAUSE))
+    assert plain_signed["signed"] == {"card": bare["card"], "proof": bare["proof"]}
+    assert plain_signed["knock"].endswith("find the same six digits on the two machines."), "a card that names no medium has none to bind"
+
+    alone = heard(codec.encode(SIGNED["card"].encode(), "audible"))
+    assert "signed" not in alone and alone["knock"].startswith("aamio poke send --card knocks on a signed card only, and this one was heard without its signature.")
+    assert "aamio scope add field --address %s, then aamio poke send --door field" % ADDRESS in alone["knock"]
+    bad = heard(codec.encode_after(SIGNED["card"].encode(), WRONG.encode(), "audible", process.PAUSE))
+    assert "signed" not in bad and "and this one came with a signature that does not fit it." in bad["knock"]
+    tool_alone = heard(codec.encode(SIGNED["card"].encode(), "audible"), kind="tool")
+    assert tool_alone["knock"].startswith("aamio_poke_send takes a signed card only, as card and proof, and this one was heard without its signature.")
+    assert "aamio_scope_add with name field and address %s, then aamio_poke_send with door field" % ADDRESS in tool_alone["knock"]
+    assert "knock" not in heard(codec.encode(TIMED, "audible")), "a card without a key has nobody to knock on"
+
+
+def test_listen_tells_a_core_that_knocks_of_the_knock_too(tmp_path):
+    microphone = Microphone(signed_sound())
+    said = run(knocking(request("command", "listen", engine="local")), microphone=microphone)["result"]
+    assert said["status"] == "heard" and said["signature"] == "verified" and said["knock"].startswith("aamio poke send --card")
+    said = run(request("command", "listen", engine="local"), microphone=Microphone(signed_sound()))["result"]
+    assert said["signature"] == "verified" and "knock" not in said
+
+
 def test_a_card_signed_by_the_core_plays_and_is_heard_back_through_the_core(real_addon, tmp_path, capsys):
     home = str(tmp_path / "home")
     assert command(capsys, home, "scope", "new", "rom")[0] in (0, None)

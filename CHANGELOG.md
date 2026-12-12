@@ -6,6 +6,30 @@ not what moved in the source.
 
 ## Unreleased
 
+- Pairing: `poke pair ID` (`aamio_poke_pair` over MCP) makes a contact a partner when both owners want it. Called
+  alone it does the step that is due and says where the pairing stands, and a read brings the other side's steps in.
+  Both sides then show the same six digits, each owner gets the other side's by a way of their own, and `poke pair ID
+  --code DIGITS --name NAME` says them: when they are this side's too, that is the owner's yes. `--no` is the owner's
+  no. Over MCP the digits and the yes come from the user alone, in a form their app shows, and never from the model.
+  The partner is written only when this owner has said yes and the other one's yes has come. The digits cannot be
+  steered: whoever starts locks a random number in a commitment before the other side shows its own, so whoever stands
+  between two machines gets one chance in a million, once, and a contact has one pairing. When the contact was made
+  with a card that names a medium and both machines have a transport for it, the partner is bound to it as the pairing
+  ends. The pairing is kept with its contact in `contacts.json`, so each step can be a command of its own, and it ends
+  with the contact. The same in the Node runtime and aamio-php, held to the same vectors.
+- A new partner's name is at most 32 letters, digits, dots, dashes and underscores, with a letter or a digit first, on
+  the command line as it was over MCP: `partner add` refuses any other name for a new partner with `invalid_name`, so
+  a name is one word in every shell. A name that is in an address book already stays as it is, and is given exactly to
+  replace its key. `aamio partner add "Arctic Freight" KEY`, as the README had it, is now `aamio partner add
+  arctic-freight KEY`.
+- `scope card NAME --once` makes the scope a door for one invitation: every need in it is a poke for the home, and the
+  scope is taken out of the home, with its key, when a pairing has been done through it, or an hour after the card has
+  ended, when no poke sent with the card can be left on the board. A scope that is a door already, one that stays, is
+  refused (`scope_is_a_door`), and so is a door for one invitation over MCP: `aamio_scope_card` takes no `once`, since
+  a door is the owner's to make, on the command line, and that tool says of itself that it changes nothing.
+- An add-on's process is told that this aamio knocks on a signed card and pairs a contact: `contact` is 1 in what a
+  request says of aamio. Earshot and QRcast name `poke send --card` and `poke pair` in their advice only to a core
+  that says it.
 - The contact. Whoever sends a poke now holds a contact for it, and whoever answers one holds a contact from the
   moment the answer has left: the other one's key and reply address, for at most an hour, at most eight in a home.
   `poke list` and `aamio_pokes` show them under `contacts`, and `poke send` says the one it made in `contact`. Nothing

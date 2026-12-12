@@ -6,6 +6,12 @@ for somebody using it.
 
 ## Unreleased
 
+- **Knocking on a signed card:** a signed card heard gives the card and its proof as text, in `signed`, and says in
+  `knock` how whoever made it is knocked on: `aamio poke send --card CARD --proof PROOF` (`aamio_poke_send` with
+  `card` and `proof` over MCP), after which `aamio poke pair` can make the two partners. A card that came without a
+  signature that fits it says the way by its write address instead. `knock` is said only to a core that has those
+  commands, which the core says of itself when it asks, so with an older core the answer is as it was. The way by
+  hand, `aamio partner add` and `aamio transport bind`, is still said in `bind`. The same in all three runtimes.
 - earshot-link says when it reads the sound slower than it comes. Sound more than five seconds behind the reading is
   let go, and a packet in it is lost; until now that was counted and never said, so frames went missing with nothing
   to show why. A status line now says how much sound was let go, at most once a minute, and the command line writes

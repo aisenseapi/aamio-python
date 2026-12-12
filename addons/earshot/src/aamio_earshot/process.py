@@ -420,7 +420,7 @@ def _sound_out(said, sound, out, repeat, play, pause, kind, text, expires, unkno
                 + _signed_note(said))
 
 
-def _heard(sound, mode, kind, decode, now, engine, media=None):
+def _heard(sound, mode, kind, decode, now, engine, media=None, core=None):
     """What a recording carries, read by the engine asked for, or here when aisense cannot be reached."""
     used = engine
     reserve = None
@@ -440,7 +440,7 @@ def _heard(sound, mode, kind, decode, now, engine, media=None):
     except service.Refused as error:
         return _fallback(refused(error.reason, error.fix, engine=used), reserve, "read")
     said, proofs = _with_proofs(sound, said)
-    return _fallback(dict(_card_heard(said, kind, now, media, proofs), engine=used), reserve, "read")
+    return _fallback(dict(_card_heard(said, kind, now, media, proofs, core), engine=used), reserve, "read")
 
 
 def _band_heard(sound, mode):
@@ -489,7 +489,12 @@ def _signature(text, proofs):
     return "invalid_proof" if proofs else "unverified"
 
 
-def _card_heard(said, kind, now, media=None, proofs=()):
+def _fitting(text, proofs):
+    """The proof heard that fits the card, or None."""
+    return next((proof for proof in proofs if card.signature(text, proof) == "verified"), None)
+
+
+def _card_heard(said, kind, now, media=None, proofs=(), core=None):
     text = said.get("text") if isinstance(said.get("text"), str) else None
     if card.is_proof(text):
         return {"status": "not_understood", "reason": "signature_without_card", "heard": {"text": text, "data_base64": said.get("data_base64"), "byte_length": said.get("byte_length")},
@@ -513,8 +518,13 @@ def _card_heard(said, kind, now, media=None, proofs=()):
              "note": HEARD + age, "next": steps}
     if signature == "verified":
         heard["signed_by"] = found["key"]
+        # The card and its proof as text, as they were heard: what a knock takes, and what plays or shows them again.
+        heard["signed"] = {"card": text, "proof": _fitting(text, proofs)}
     elif signature == "invalid_proof":
         heard["note"] += " A signature came with it that does not fit it."
+    knock = _knock(found, name, kind, signature, heard.get("signed"), core)
+    if knock:
+        heard["knock"] = knock
     bind = _bind(found, name, media, signature)
     if bind:
         heard["bind"] = bind
@@ -541,6 +551,42 @@ TRUST = {
                    "speaker or microphone that loses that band, hears the card alone. Listen for 40 seconds from just before it starts to hear "
                    "both. If you trust whoever played it, "),
 }
+
+
+def _knocks(core):
+    """Whether the core that asked knocks on a signed card and pairs a contact. It says so itself, as contact in what a
+    request says of aamio, from the versions with aamio poke send --card and aamio poke pair. One that says nothing of
+    it has neither, and is told of neither."""
+    said = core.get("contact") if isinstance(core, dict) else None
+    # A whole number of 1 or more, as JSON carries one: 1 and 1.0 are the same number in every runtime.
+    return type(said) in (int, float) and 1 <= said < float("inf") and said == int(said)
+
+
+def _knock(found, name, kind, signature, signed, core):
+    """How whoever made a card with a key is knocked on, said and never done, to a core that knocks.
+
+    A signed card is knocked on as it is, with its proof, and only the key on it can then be the contact. A card that
+    came without a signature that fits it is not: anyone within earshot could have played it. Its write address alone
+    is a door, as it always was."""
+    if "key" not in found or not _knocks(core):
+        return None
+    if signature != "verified":
+        came = "came with a signature that does not fit it" if signature == "invalid_proof" else "was heard without its signature"
+        return _by(kind,
+                   "aamio poke send --card knocks on a signed card only, and this one %s. With its write address alone: aamio scope add %s --address %s, then "
+                   "aamio poke send --door %s, which whoever reads the scope sees as a poke when they have marked it as a door." % (came, name, found["address"], name),
+                   "aamio_poke_send takes a signed card only, as card and proof, and this one %s. With its write address alone: aamio_scope_add with name %s and "
+                   "address %s, then aamio_poke_send with door %s, which whoever reads the scope sees as a poke when they have marked it as a door."
+                   % (came, name, found["address"], name))
+    media = [card.medium_of(entry) for entry in found.get("via") or [] if entry != card.INTERNET]
+    bound = (", and binds %s when both machines have a transport for it" % media[0]) if media else ""
+    return _by(kind,
+               "aamio poke send --card \"%s\" --proof %s knocks on whoever made the card: they see your poke and may answer once, sealed to your key. From their "
+               "answer the two of you are a contact for up to an hour, and no partner. aamio poke pair ID, with the id of your poke, then makes you partners when "
+               "both owners find the same six digits on the two machines%s." % (signed["card"], signed["proof"], bound),
+               "aamio_poke_send with the card and the proof in signed knocks on whoever made the card: they see your poke and may answer once, sealed to your key. "
+               "From their answer the two of you are a contact for up to an hour, and no partner. aamio_poke_pair, with the id of your poke, then makes you "
+               "partners when both users find the same six digits on the two machines, which each of them says in a form%s." % bound)
 
 
 def _bind(found, name, media=None, signature="unverified"):
@@ -582,7 +628,7 @@ def _bind(found, name, media=None, signature="unverified"):
                     "Until then, answer in the scope, over aamio.at." % (name, found["key"], bind, which, over, where))
 
 
-def listen(arguments, kind, decode, record, clock, media=None):
+def listen(arguments, kind, decode, record, clock, media=None, core=None):
     """Records for up to 40 seconds and reads what was heard. The card is judged by the clock when the recording
     ended, the latest it can have been played, not when the call began: a card that runs out while the microphone
     is open is turned down."""
@@ -606,13 +652,13 @@ def listen(arguments, kind, decode, record, clock, media=None):
             return unreachable("recorder_failed", "The recorder said it was done, and left no recording. Check the microphone, or record the sound another way and read the file with decode.")
         # Gone from the disk before it goes anywhere.
         os.remove(path)
-    result = _heard(sound, mode, kind, decode, heard_at, engine, media)
+    result = _heard(sound, mode, kind, decode, heard_at, engine, media, core)
     result["recorded_seconds"] = seconds
     result["recorder"] = recorder
     return result
 
 
-def decode_file(arguments, kind, decode, clock, media=None):
+def decode_file(arguments, kind, decode, clock, media=None, core=None):
     try:
         mode = _mode(arguments.get("mode"), service.DECODE_MODES, "auto")
         engine = _engine(arguments.get("engine"))
@@ -631,7 +677,7 @@ def decode_file(arguments, kind, decode, clock, media=None):
         return refused("too_big", "%s is over 8 MiB, more than aisenseapi.com reads. Record at most 40 seconds of mono 16-bit PCM." % name)
     if not service.is_wav(sound):
         return refused("not_a_wav", "%s is not a WAV file. Record or convert it to uncompressed 16-bit PCM WAV at 44.1 or 48 kHz: MP3, AAC and WebM are not read." % name)
-    return _heard(sound, mode, kind, decode, clock(), engine, media)
+    return _heard(sound, mode, kind, decode, clock(), engine, media, core)
 
 
 def handle(request, encode=None, decode=None, play=None, record=None, pause=None, clock=None):
@@ -658,9 +704,9 @@ def handle(request, encode=None, decode=None, play=None, record=None, pause=None
     if (kind == "command" and short == "broadcast-signed") or (kind == "tool" and short == "broadcast_signed"):
         return answer(broadcast_signed(arguments, kind, play, pause, now, request.get("own_key")))
     if short == "listen":
-        return answer(listen(arguments, kind, decode, record, clock, request.get("media")))
+        return answer(listen(arguments, kind, decode, record, clock, request.get("media"), request.get("aamio")))
     if short == "decode":
-        return answer(decode_file(arguments, kind, decode, clock, request.get("media")))
+        return answer(decode_file(arguments, kind, decode, clock, request.get("media"), request.get("aamio")))
     return answer(refused("unknown_call", "The add-on %s has no %s called %s. aamio addon %s --help lists its commands, and aamio addon list its tools." % (NAME, said(kind), said(name), NAME)))
 
 

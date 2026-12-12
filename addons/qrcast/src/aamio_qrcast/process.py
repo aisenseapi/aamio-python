@@ -461,6 +461,47 @@ def _signature(texts, proofs, alone):
     return "invalid_proof" if proofs and alone else "unverified"
 
 
+def _fitting(texts, proofs):
+    """The card as it was signed and the proof that fits it, of the ways the card was seen written, or None."""
+    return next(((text, proof) for text in texts for proof in proofs if card.signature(text, proof) == "verified"), None)
+
+
+def _knocks(core):
+    """Whether the core that asked knocks on a signed card and pairs a contact. It says so itself, as contact in what a
+    request says of aamio, from the versions with aamio poke send --card and aamio poke pair. One that says nothing of
+    it has neither, and is told of neither."""
+    said = core.get("contact") if isinstance(core, dict) else None
+    # A whole number of 1 or more, as JSON carries one: 1 and 1.0 are the same number in every runtime.
+    return type(said) in (int, float) and 1 <= said < float("inf") and said == int(said)
+
+
+def _knock(found, name, kind, signature, signed, core):
+    """How whoever made a card with a key is knocked on, said and never done, to a core that knocks.
+
+    A signed card is knocked on as it is, with its proof, and only the key on it can then be the contact. A card that
+    came without a signature that fits it is not: anyone who can put a code in front of the camera could have shown
+    it. Its write address alone is a door, as it always was."""
+    if "key" not in found or not _knocks(core):
+        return None
+    if signature != "verified":
+        came = "came with a signature that does not fit it" if signature == "invalid_proof" else "was seen without its signature"
+        return _by(kind,
+                   "aamio poke send --card knocks on a signed card only, and this one %s. With its write address alone: aamio scope add %s --address %s, then "
+                   "aamio poke send --door %s, which whoever reads the scope sees as a poke when they have marked it as a door." % (came, name, found["address"], name),
+                   "aamio_poke_send takes a signed card only, as card and proof, and this one %s. With its write address alone: aamio_scope_add with name %s and "
+                   "address %s, then aamio_poke_send with door %s, which whoever reads the scope sees as a poke when they have marked it as a door."
+                   % (came, name, found["address"], name))
+    media = [card.medium_of(entry) for entry in found.get("via") or [] if entry != card.INTERNET]
+    bound = (", and binds %s when both machines have a transport for it" % media[0]) if media else ""
+    return _by(kind,
+               "aamio poke send --card \"%s\" --proof %s knocks on whoever made the card: they see your poke and may answer once, sealed to your key. From their "
+               "answer the two of you are a contact for up to an hour, and no partner. aamio poke pair ID, with the id of your poke, then makes you partners when "
+               "both owners find the same six digits on the two machines%s." % (signed["card"], signed["proof"], bound),
+               "aamio_poke_send with the card and the proof in signed knocks on whoever made the card: they see your poke and may answer once, sealed to your key. "
+               "From their answer the two of you are a contact for up to an hour, and no partner. aamio_poke_pair, with the id of your poke, then makes you "
+               "partners when both users find the same six digits on the two machines, which each of them says in a form%s." % bound)
+
+
 def _bind(found, name, media=None, signature="unverified"):
     """What a card that names media or carries a key lets a reader do, said and never done: binding is the user's choice.
 
@@ -500,7 +541,7 @@ def _bind(found, name, media=None, signature="unverified"):
                     "Until then, answer in the scope, over aamio.at." % (name, found["key"], bind, which, over, where))
 
 
-def _cards_seen(texts, kind, now, media=None):
+def _cards_seen(texts, kind, now, media=None, core=None):
     """What the codes seen in one picture or frame are. A card's proof, a code of its own, is told apart from the cards
     and from what is not understood, and says whether the card was signed: the card's own time still decides whether it
     is good, with the same leeway for a clock as before."""
@@ -537,8 +578,13 @@ def _cards_seen(texts, kind, now, media=None):
         said = {"status": "seen", "card": found, "signature": signature, "note": SEEN + age, "next": steps}
         if signature == "verified":
             said["signed_by"] = found["key"]
+            # The card as it was signed and its proof, as text: what a knock takes, and what shows or plays them again.
+            said["signed"] = dict(zip(("card", "proof"), _fitting(seen_as[0], proofs)))
         elif signature == "invalid_proof":
             said["note"] += " A signature came with it that does not fit it."
+        knock = _knock(found, name, kind, signature, said.get("signed"), core)
+        if knock:
+            said["knock"] = knock
         bind = _bind(found, name, media, signature)
         if bind:
             said["bind"] = bind
@@ -554,7 +600,7 @@ def _cards_seen(texts, kind, now, media=None):
     return {"status": "not_understood", "reason": other[0]["reason"], "seen": other[:SEEN_KEPT], "note": NOT_UNDERSTOOD}
 
 
-def _seen_in(data, picture_kind, kind, engine, decode, read_local, clock, media=None):
+def _seen_in(data, picture_kind, kind, engine, decode, read_local, clock, media=None, core=None):
     """What a picture carries, read by the engine asked for, or here when aisense cannot be reached.
     A card is judged by the clock when it has been read, not when the call began."""
     used = engine
@@ -578,10 +624,10 @@ def _seen_in(data, picture_kind, kind, engine, decode, read_local, clock, media=
         return _fallback(refused(error.reason, error.fix, engine=used), reserve, "read")
     if not texts:
         return _fallback({"status": "nothing_seen", "reason": "nothing_seen", "fix": NOTHING_HERE, "engine": used}, reserve, "read")
-    return _fallback(dict(_cards_seen(texts, kind, clock(), media), engine=used), reserve, "read")
+    return _fallback(dict(_cards_seen(texts, kind, clock(), media, core), engine=used), reserve, "read")
 
 
-def read_file(arguments, kind, decode, read_local, clock, media=None):
+def read_file(arguments, kind, decode, read_local, clock, media=None, core=None):
     try:
         engine = _engine(arguments.get("engine"))
     except card.Refused as error:
@@ -600,10 +646,10 @@ def read_file(arguments, kind, decode, read_local, clock, media=None):
     picture_kind = reader.kind_of(data[:16])
     if picture_kind is None:
         return refused("not_a_picture", "%s is not a PNG, JPEG, GIF or WebP picture. Take the picture in one of those formats, or convert it." % name)
-    return _seen_in(data, picture_kind, kind, engine, decode, read_local, clock, media)
+    return _seen_in(data, picture_kind, kind, engine, decode, read_local, clock, media, core)
 
 
-def scan(arguments, kind, frames, read_frame, clock, media=None):
+def scan(arguments, kind, frames, read_frame, clock, media=None, core=None):
     """Frames from the camera until a card is read in one. A scan lasts up to a minute, so each frame's codes are
     judged by the clock when that frame was read: a card that runs out halfway through is turned down.
 
@@ -629,7 +675,7 @@ def scan(arguments, kind, frames, read_frame, clock, media=None):
                 return unreachable(error.reason, error.fix, engine="local")
             proofs.extend(text for text in texts if card.is_proof(text) and text not in proofs)
             if texts:
-                said = _cards_seen([text for text in texts if not card.is_proof(text)] + proofs, kind, clock(), media)
+                said = _cards_seen([text for text in texts if not card.is_proof(text)] + proofs, kind, clock(), media, core)
                 if said["status"] == "expired" or (said["status"] == "seen" and (said["signature"] == "verified" or "key" not in said["card"])):
                     return dict(said, engine="local", frames=count, frame_size=[width, height])
                 if said["status"] == "seen":
@@ -679,9 +725,9 @@ def handle(request, encode=None, decode=None, read_local=None, display=None, fra
     if (kind == "command" and short == "show-signed") or (kind == "tool" and short == "show_signed"):
         return answer(show_signed(arguments, kind, display, now, request.get("own_key")))
     if short == "read":
-        return answer(read_file(arguments, kind, decode, read_local, clock, request.get("media")))
+        return answer(read_file(arguments, kind, decode, read_local, clock, request.get("media"), request.get("aamio")))
     if short == "scan":
-        return answer(scan(arguments, kind, frames, read_frame, clock, request.get("media")))
+        return answer(scan(arguments, kind, frames, read_frame, clock, request.get("media"), request.get("aamio")))
     return answer(refused("unknown_call", "The add-on %s has no %s called %s. aamio addon %s --help lists its commands, and aamio addon list its tools." % (NAME, said(kind), said(name), NAME)))
 
 

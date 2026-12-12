@@ -36,6 +36,8 @@ from .pokes import Pokes, poke_tag
 from .contact import ContactAuthority, DEFAULT_TEXT as CONTACT_TEXT, DEFAULT_TITLE as CONTACT_TITLE, PREFIX as CONTACT_PREFIX
 from .contact import action_key as contact_action_key, fingerprint as contact_fingerprint, reply_address as contact_reply_address, text_digest as contact_text_digest
 from .contact import CONTACTS_MOST, card_knock, contact_fits, contact_left, contact_record, contact_summary
+from .pair import CODE as PAIR_CODE, NUMBER_BYTES as PAIR_NUMBER_BYTES, PAIR_NOTED, PAIR_TEXT, PAIR_TOLD
+from .pair import is_pair_id, pair_chosen, pair_confirm, pair_join, pair_message, pair_next, pair_of, pair_offer, pair_read, pair_refuse, pair_reveal, pair_said, pair_start, pair_take
 from .crypto import Keys, board_delete_signing_input, board_signing_input, check_message, is_envelope, is_key, key_hash, presence_signing_input, sha256hex, thread_signing_input, unb64url
 
 # What asking the transports for what they hold can raise: bindings that cannot be read, or a carrier state that cannot
@@ -598,6 +600,12 @@ def _board_code(status):
 # them a control character. This one took any name, and a name with a line
 # break in it went into partners.json and into every list that showed it.
 PARTNER_NAME = re.compile(r"[^\x00-\x1f\x7f]{1,64}")
+# A new partner's name, the same on the command line, over MCP and in a pairing, in all three runtimes: at most 32
+# letters, digits, dots, dashes and underscores, with a letter or a digit first. A card's name is one too. A name
+# that is in an address book already is left as it is, and can be given again to replace its key.
+PARTNER_NAME_NEW = re.compile(r"[^\W_][\w.-]{0,31}")
+NEW_PARTNER_NAME = ("a new partner's name is 1 to 32 letters, digits, dots, dashes and underscores, starting with a letter or a digit. "
+                    "A name that is in the address book already stays as it is, and is given exactly to replace its key")
 
 CHANNEL_TTL_MIN = 30
 CHANNEL_TTL_MAX = 3600
@@ -1985,6 +1993,8 @@ class Runtime:
         the answer says which address the partner can write to.
         """
         check_partner(name, key)
+        if all(p["name"] != name for p in self.partners) and PARTNER_NAME_NEW.fullmatch(name) is None:
+            raise CodedValueError("invalid_name", NEW_PARTNER_NAME)
         near = [p for p in self.partners if p["name"] != name and p["name"].lower() == str(name).lower() and p["key"] != key]
         if near:
             raise AmbiguousPartner(
@@ -2242,16 +2252,30 @@ class Runtime:
             self._keep_scopes(self.scopes + [entry], "scope %s was not made" % name)
         return self._scope_view(entry)
 
-    def scope_card(self, name, card_name=None, valid_for=None, via=None):
+    def scope_card(self, name, card_name=None, valid_for=None, via=None, once=False):
         """The signed card of a scope made in this home, and its proof, for aamio-qrcast to show and aamio-earshot to play.
 
         Everything on the card is this home's own: the scope's write address, this home's public key, an end, and for
         each medium asked for where this machine's transport for it says it is reached (cards.py). Nothing else is ever
-        signed, so a caller over MCP cannot have the key vouch for an address or a route of somebody else's."""
+        signed, so a caller over MCP cannot have the key vouch for an address or a route of somebody else's.
+
+        once makes the scope a door for one invitation: every need in it is a poke for this home, and the scope is
+        taken out of this home, with its key, when a pairing has been done through it, or an hour after the card has
+        ended, when no poke sent with the card is left on the board."""
+        if not isinstance(once, bool):
+            raise CodedValueError("invalid_once", "once is true or false: whether the scope is a door for this one invitation")
         entry = self._scope_named(name)
         if not entry.get("key") or entry.get("made_here") is not True:
             raise CodedValueError("scope_not_made_here", "only a scope made in this home has its card signed, and %s was added here, or made before scope new kept "
                                   "that it was. Make one with aamio scope new NAME (aamio_scope_new) and sign that one's card" % entry["name"])
+        # A door that stays is not made a door for one invitation: the first pairing through it would take it out of
+        # the home, with its key. A scope that is one already gets a card more, and the later end counts.
+        if once and type(entry.get("once")) is not int:
+            with self.lock:
+                stands = entry["name"] in self.pokes._state()["doors"]
+            if stands:
+                raise CodedValueError("scope_is_a_door", "%s is a door already, one that stays, and a door for one invitation is taken out of this home, with its key, when the invitation is over. "
+                                      "Make a scope for the invitation with aamio scope new NAME (aamio_scope_new), and its card with aamio scope card NAME --once" % entry["name"])
         if card_name is not None and card_name != "" and (not isinstance(card_name, str) or cards.NAME.fullmatch(card_name) is None):
             raise CodedValueError("invalid_name", "the card's name is a hint the readers may keep the scope under: 1 to 32 letters, digits, dots, underscores and "
                                   "dashes, starting with a letter or a digit. It can be left out")
@@ -2277,11 +2301,23 @@ class Runtime:
         if len(text) > cards.MAX_BYTES:
             raise CodedValueError("card_too_long", "the card would be %d bytes, and a card is at most %d, as one sound carries: shorten the name or leave it out, "
                                   "or name fewer media" % (len(text), cards.MAX_BYTES))
-        return {"scope": entry["name"], "card": text, "proof": cards.proof(self.keys, text), "key": self.keys.public, "bytes": len(text), "expires_at": expires,
+        made = {"scope": entry["name"], "card": text, "proof": cards.proof(self.keys, text), "key": self.keys.public, "bytes": len(text), "expires_at": expires}
+        if once:
+            with self.lock:
+                entry = self._scope_named(name)
+                # The latest end of the cards made for it: the door is read until no poke sent with any of them is left.
+                until = max(expires, entry["once"]) if type(entry.get("once")) is int else expires
+                self._keep_scopes([dict(one, once=until) if one is entry else one for one in self.scopes], "the scope %s was not made a door for one invitation, and no card was made" % entry["name"])
+            self.pokes.set_door(entry["name"], True)
+            made["once"] = True
+            made["door_until"] = until + self.DOOR_ONCE_GRACE
+        return dict(made, **{
                 "note": ("Signed with this home's key. Show both with aamio addon qrcast show-signed CARD PROOF, or play them with aamio addon earshot "
                          "broadcast-signed CARD PROOF (aamio_addon_qrcast_show_signed and aamio_addon_earshot_broadcast_signed over MCP). "
                          "A reader that checks sees that whoever holds this key made this card, and not whose key it is: the partner list or Domain Keys says that. Anyone can show a copy until it ends, and the scope's address does "
-                         "not end, so use a new scope for the next room or occasion.")}
+                         "not end, so use a new scope for the next room or occasion."
+                         + (" The scope is a door for this one invitation: every need in it is a poke for you, and it is taken out of this home, with its key, "
+                            "when a pairing has been done through it, or an hour after the card has ended." if once else ""))})
 
     def scope_add(self, name, key=None, address=None):
         """A scope made elsewhere: the key, to read and post, or the address, to post only."""
@@ -3259,7 +3295,9 @@ class Runtime:
         if self.listener is not None:
             return []
         with self._outer_read():
-            return self._board_poll_held(wait)
+            collected = self._board_poll_held(wait)
+        self._pairs_finish()
+        return collected
 
     def _board_poll_held(self, wait):
         """board_poll, as one read for the archive."""
@@ -5568,6 +5606,8 @@ class Runtime:
                 for entry in entries:
                     self.inbound.put(entry)
 
+            # Outside the read: a pairing both owners have said yes to is written when nothing is held.
+            self._pairs_finish()
             if pause:
                 time.sleep(pause)
         channel.poller = None
@@ -5676,6 +5716,8 @@ class Runtime:
     def poke_list(self):
         """The live pokes for this key, and where they are listened for."""
         note = self._pokes_fresh()
+        # After the board was read: a door made for one invitation goes when no poke sent with its card can be left.
+        self._doors_once_tidy()
         with self.lock:
             state = self.pokes._state()
             bodies, where, left_out, signature = self.pokes.places(state)
@@ -5855,6 +5897,11 @@ class Runtime:
         except Exception as error:
             self._note_trouble("contacts", "contact_failed", "The contacts of this home could not be looked at for message %s on %s (%s). The message is handed over as it is, "
                                "and no contact was opened by it." % (entry.get("seq"), channel.label, error.__class__.__name__), w=channel.w)
+        try:
+            self._pair_came(channel, entry, sender_key)
+        except Exception as error:
+            self._note_trouble("contacts", "pair_failed", "A step of a pairing in message %s on %s could not be taken (%s). The message is handed over as it is, "
+                               "and the pairing is as it was." % (entry.get("seq"), channel.label, error.__class__.__name__), w=channel.w)
 
     def _contact_answer_came(self, channel, entry, sender_key):
         """A verified, sealed message that names a poke sent from here. The first one from a key the poke was for
@@ -5883,6 +5930,324 @@ class Runtime:
         self._note_trouble("contact " + post_id, "contact_open", "Poke %s was answered by the key with prefix %s%s. You are in contact for %d more seconds%s." % (
             post_id, shown["hash_prefix"], ", the key its card named" if record.get("card") is True else "", shown["ends_in"],
             ", at the reply address %s" % shown["w"] if shown["w"] else ""), w=channel.w)
+
+    # ------------------------------------------------------------------------------------------------- pairing
+    #
+    # The last step of a first contact: two keys in contact become partners, when each owner has said the six digits
+    # the other side shows (pair.py). Here the pairing is kept with its contact, its steps are sent and read, and the
+    # partner is written. A read sends nothing: every step leaves in a poke_pair the owner asked for.
+
+    def _pair_lock(self, post_id):
+        """One lock for each contact's pairing, held while a step is decided and sent: never the runtime's own, which
+        a send must not hold across the network."""
+        with self.lock:
+            return self.__dict__.setdefault("pair_locks", {}).setdefault(post_id, threading.Lock())
+
+    def _contact_record(self, post_id):
+        """The live contact with this id, the one of a poke sent from here before one answered here. The caller holds
+        the lock."""
+        held = [one for one in self._contacts_held() if one.get("id") == post_id]
+        return next((one for one in held if one.get("role") == "knocker"), held[0] if held else None)
+
+    def _pair_keep(self, record, pair):
+        """Write a pairing down with its contact before its step is sent. One that cannot be written is not begun:
+        on the command line the next command is another process, which would know nothing of a number this one
+        locked. The caller holds the lock."""
+        absent = "pair" not in record
+        before = record.get("pair")
+        record["pair"] = pair
+        try:
+            self._save_json("contacts.json", {"version": 1, "contacts": self.contacts})
+        except Exception as error:
+            if absent:
+                del record["pair"]
+            else:
+                record["pair"] = before
+            raise CodedRuntimeError("not_saved", "contacts.json could not be written (%s), so nothing was sent and the pairing is as it was. %s"
+                                    % (errno.errorcode.get(getattr(error, "errno", None), error.__class__.__name__),
+                                       self._write_advice(error) if isinstance(error, OSError) else "Check that %s can be written, then do it again." % self.home)) from None
+
+    def _pair_send(self, post_id, key, w, message):
+        """Send one step to the contact, sealed, and keep which message carried it: a step that could not be
+        delivered is in the outbox, and goes again as the same bytes with aamio outbox retry."""
+        failed = None
+        try:
+            message_id = self._send(w, key, None, PAIR_TEXT, {"aamio_pair": message}).get("message_id")
+        except SendFailed as error:
+            failed, message_id = error, error.message_id
+        with self.lock:
+            record = self._contact_record(post_id)
+            pair = pair_of(record)
+            if pair is not None and isinstance(pair["out"], dict) and pair["out"].get("step") == message["step"]:
+                record["pair"] = dict(pair, out={"step": message["step"], "id": message_id})
+                self._contacts_write()
+        if failed is not None:
+            raise failed
+
+    def _pair_name(self, record, name):
+        """What the partner is to be called here: the name given, else the one this key has in the address book, else
+        the card's. A new name is held to what a new partner's name is, and never takes another partner's."""
+        key = record["key"]
+        known = self.partner_by_key(key)
+        if name is None:
+            name = known["name"] if known is not None else record.get("name")
+            if not isinstance(name, str) or not name:
+                raise CodedValueError("pair_name_needed", "say what this partner is to be called here, with the code: aamio poke pair %s --code DIGITS --name NAME" % record["id"])
+        named = next((p for p in self.partners if p["name"] == name), None)
+        if named is not None and named["key"] != key:
+            raise CodedValueError("pair_name_taken", "%s is in the address book with another key, and a pairing never takes a name from a partner. Give another name" % name)
+        if named is None and PARTNER_NAME_NEW.fullmatch(name) is None:
+            raise CodedValueError("invalid_name", NEW_PARTNER_NAME)
+        return name
+
+    def _media_here(self):
+        """The media this machine has an enabled transport for, as [(medium, transport)], by transport name. None of
+        them is started."""
+        try:
+            service = self.transport_service()
+            return [(one["medium"], one["transport"]) for one in service.media_for_addons()] if service is not None else []
+        except Exception as error:
+            self.log("the transports of this home could not be read (%s), so a pairing offers the internet alone" % error.__class__.__name__)
+            return []
+
+    def poke_pair(self, post_id, code=None, name=None, refuse=False):
+        """Become partners with a contact, when both owners want it: the next step of the pairing, or this owner's word.
+
+        post_id is the id of a contact, as poke list shows it: the poke the two met over. Called alone it does the
+        step that is due: it asks, when no pairing has begun, joins, when the other side asked, or shows its number
+        when theirs has come, and says where the pairing stands. From then both sides show six digits, and each owner
+        gets the other side's by a way of their own, side by side or read aloud. code is those digits as the other
+        side shows them: when they are the ones this side shows too, that is this owner's yes, and name is what the
+        partner is called here. The partner is written only when this owner has said yes and the other one's yes has
+        come, with the medium the card named bound when both machines have a transport for it. refuse is this owner's
+        no. A contact has one pairing: however it ends, a new one needs a new poke.
+        """
+        if not isinstance(post_id, str) or not post_id or len(post_id) > 256 or _half_pair(post_id):
+            raise CodedValueError("invalid_pair", "id is the id of a contact, as poke list shows it under contacts")
+        if not isinstance(refuse, bool) or (refuse and (code is not None or name is not None)):
+            raise CodedValueError("invalid_pair", "a no is said alone, with no code and no name beside it")
+        if code is not None:
+            digits = code.replace(" ", "") if isinstance(code, str) else ""
+            if PAIR_CODE.fullmatch(digits) is None:
+                raise CodedValueError("invalid_pair", "code is the six digits the other side shows")
+            code = digits
+        if name is not None and code is None:
+            raise CodedValueError("invalid_pair", "a name is given with the code: it is what the partner is called here once both of you have said yes")
+        if name is not None and (not isinstance(name, str) or PARTNER_NAME.fullmatch(name) is None):
+            raise CodedValueError("invalid_name", NEW_PARTNER_NAME)
+        self._pairs_finish()
+        with self._pair_lock(post_id):
+            with self.lock:
+                record = self._contact_record(post_id)
+                if record is None:
+                    raise CodedLookupError("contact_not_found", "no live contact with id %s here, so there is nobody to pair with. aamio poke list shows the contacts there are, "
+                                           "and one lives for at most an hour" % post_id)
+                pair = pair_of(record)
+                todo = pair_next(pair)
+                key, w = record.get("key"), contact_reply_address(record.get("w"))
+                message, did = None, "nothing"
+                if todo not in ("done", "over"):
+                    if not isinstance(key, str) or not key or w is None:
+                        raise CodedValueError("pair_not_open", "poke %s has not been answered yet, so there is nobody to pair with. A read brings the answer in when it has come" % post_id)
+                    if not is_pair_id(post_id):
+                        raise CodedValueError("pair_not_possible", "the id of this contact is not one a pairing can be made over, so nothing was sent. aamio partner add NAME KEY adds them by hand")
+                if refuse:
+                    if pair is None:
+                        raise CodedValueError("pair_not_begun", "no pairing has begun with this contact, so there is nothing to say no to")
+                    if todo not in ("done", "over"):
+                        pair, message = pair_refuse(pair, post_id)
+                        did = "said_no"
+                elif code is not None:
+                    if todo in ("start", "join", "reveal") or (todo == "wait" and pair["said"] is None):
+                        raise CodedValueError("pair_no_code", "the six digits are not ready on this side yet, so there is nothing to compare. aamio poke pair %s does the step that is due and says where the pairing stands" % post_id)
+                    if todo == "show":
+                        if code != pair["code"]:
+                            raise CodedValueError("pair_code_differs", "those are not the six digits this side shows, so nothing was said. If they were typed wrong, give them again. If the other side "
+                                                  "really shows other digits than this side, somebody may stand between you: aamio poke pair %s --no ends it, and nobody is added" % post_id)
+                        chosen = self._pair_name(record, name)
+                        offer = pair_offer(record.get("role"), record.get("via"), [medium for medium, _ in self._media_here()])
+                        pair, message = pair_confirm(pair, post_id, chosen, offer)
+                        did = "said_yes"
+                elif todo == "start":
+                    pair, message = pair_start(post_id, self.keys.public, key, os.urandom(PAIR_NUMBER_BYTES).hex())
+                    did = "asked"
+                elif todo == "join":
+                    pair, message = pair_join(pair, post_id, os.urandom(PAIR_NUMBER_BYTES).hex())
+                    did = "joined"
+                elif todo == "reveal":
+                    pair, message = pair_reveal(pair, post_id, self.keys.public, key)
+                    did = "showed"
+                if message is not None:
+                    self._pair_keep(record, dict(pair, out={"step": message["step"], "id": None}))
+                elif pair is not None and isinstance(pair["out"], dict) and pair["out"].get("id") is None and todo != "done":
+                    # A step written down that never left, as when the process ended between the two: it goes now.
+                    message = pair_message(pair, post_id)
+                    did = "sent_again" if message is not None else did
+            if message is not None:
+                self._pair_send(post_id, key, w, message)
+        self._pairs_finish()
+        return self._pair_said(post_id, did)
+
+    def poke_pair_name(self, post_id, name=None):
+        """What the partner of a pairing would be called here: the name given, else the one the key has in the address
+        book, else the card's, held to what a new partner's name is. For a surface that names it to the user before
+        the user's word is said."""
+        with self.lock:
+            record = self._contact_record(post_id)
+            if record is None:
+                raise CodedLookupError("contact_not_found", "no live contact with id %s here, so there is nobody to pair with" % post_id)
+            return self._pair_name(record, name)
+
+    def _pair_said(self, post_id, did):
+        """What a poke_pair answers: the contact as it stands, what this call did, and what comes next."""
+        with self.lock:
+            record = self._contact_record(post_id)
+            if record is None:
+                return {"contact": None, "did": did, "note": "The contact's time ran out, and its pairing with it. Nobody was added: a new pairing needs a new poke."}
+            wall, steady, boot = self._clocks()
+            shown = contact_summary(record, contact_left(record, wall, steady, boot))
+            out = (pair_of(record) or {}).get("out")
+            entry = self.outbox.get(out["id"]) if isinstance(out, dict) and isinstance(out.get("id"), str) else None
+        answer = {"contact": shown, "did": did, "note": pair_said(post_id, shown.get("pair"))}
+        if entry is not None and outbox_outcome(entry) != "delivered":
+            # The step this side sent last is still in the outbox: nothing goes on until it has left.
+            answer["outbox"] = {"message_id": entry["id"], "outcome": outbox_outcome(entry),
+                                "note": "The last step from this side has not been delivered. aamio outbox retry --id %s sends the same bytes again." % entry["id"]}
+        return answer
+
+    def _pair_came(self, channel, entry, sender_key):
+        """A verified message that carries a step of a pairing: what it was is put in its place for whoever reads the
+        message, and a sealed step from the key its contact is with moves the pairing on. Nothing is sent from here.
+        The caller holds the lock."""
+        data = entry["body"].get("data")
+        if not isinstance(data, dict) or "aamio_pair" not in data:
+            return
+        raw = data["aamio_pair"]
+        named = raw.get("id") if isinstance(raw, dict) and isinstance(raw.get("id"), str) else None
+        step = raw.get("step") if isinstance(raw, dict) and isinstance(raw.get("step"), str) else None
+
+        def put(taken, note):
+            data["aamio_pair"] = {"id": named, "step": step, "taken": taken, "note": note}
+
+        message, why = pair_read(raw)
+        if message is None:
+            return put("not_read", "Not a step of a pairing this version reads (%s), so it changes nothing." % why)
+        if entry.get("encrypted") is not True:
+            return put("not_sealed", "A step of a pairing is taken only sealed, and this one was not, so it changes nothing.")
+        if entry.get("replay") or entry.get("replay_unknown"):
+            return put("replay", "These bytes came before, so they change nothing.")
+        record = self._contact_record(named)
+        if record is None:
+            return put("no_contact", "It names no live contact of this home, so it changes nothing.")
+        if record.get("key") != sender_key:
+            return put("not_the_contact", "It is not from the key the contact it names is with, so it changes nothing.")
+        before = pair_of(record)
+        pair, taken = pair_take(before, named, self.keys.public, sender_key, message)
+        if pair is not before:
+            record["pair"] = pair
+            self._contacts_write()
+        put(taken, PAIR_TOLD[taken] % {"id": named})
+        if taken in PAIR_NOTED:
+            self._note_trouble("contact " + named, PAIR_NOTED[taken], "Pairing with the contact %s: %s" % (named, PAIR_TOLD[taken] % {"id": named}), w=channel.w)
+
+    def _pairs_finish(self):
+        """Write the partner of every pairing both owners have said yes to. Called where nothing is held: when a read
+        has ended, and around a poke_pair. What goes wrong costs that pairing its finish for now, and is said."""
+        if getattr(self, "home", None) is None:
+            return
+        try:
+            with self.lock:
+                due = [one["id"] for one in self._contacts_held() if (pair_of(one) or {}).get("state") == "agreed"]
+        except Exception as error:
+            self._note_trouble("contacts", "pair_failed", "The contacts of this home could not be looked at for pairings to finish (%s)." % error.__class__.__name__)
+            return
+        for post_id in due:
+            try:
+                self._pair_finish(post_id)
+            except Exception as error:
+                self._note_trouble("contact " + post_id, "pair_not_finished", "Both of you have said yes in the pairing with the contact %s, and the partner could not be written: %s. "
+                                   "aamio poke pair %s tries again while the contact lives; aamio partner add NAME KEY adds them by hand." % (post_id, str(error).rstrip("."), post_id))
+
+    def _pair_finish(self, post_id):
+        """The partner of one pairing both owners have said yes to: the key into the address book under the name its
+        owner chose, the medium both have bound, and the door that was made for this one invitation taken out. Done
+        again it changes nothing, so a finish that stopped halfway is finished by the next."""
+        with self._pair_lock(post_id):
+            with self.lock:
+                record = self._contact_record(post_id)
+                pair = pair_of(record)
+                if pair is None or pair["state"] != "agreed":
+                    return
+                if isinstance(pair["out"], dict) and pair["out"].get("id") is None:
+                    # This side's yes was written down and has not left the machine, as when the network was away or
+                    # the process ended. The partner is written when it has, at the next aamio poke pair: otherwise
+                    # this side would have a partner the other side never heard a yes from.
+                    return
+                key, role, card_via = record["key"], record.get("role"), [one for one in record.get("via") or [] if isinstance(one, str)]
+                held = self.partner_by_key(key)
+                wanted = pair["name"]
+                if held is not None and any(p["name"] == wanted and p["key"] != key for p in self.partners):
+                    # Added by hand since, under a name of the owner's own, while the name said with the yes went to
+                    # another partner: the book's name stands.
+                    name = held["name"]
+                else:
+                    name = self._pair_name(record, wanted)
+                medium = pair_chosen(role, pair["via"], pair["their_via"])
+            if held is None or held["name"] != name:
+                self.partner_add(name, key)
+            bound, unbound = None, None
+            if medium is not None:
+                transport = next((mine for carried, mine in self._media_here() if carried == medium), None)
+                # Where the card said its owner is reached on that medium, for the one who knocked on it. The other
+                # side learns where the knocker is from the first envelope that comes over the transport.
+                address = next((entry for entry in card_via if entry.split(":", 1)[0] == medium and ":" in entry), None) if role == "knocker" else None
+                try:
+                    if transport is not None:
+                        from . import transports
+                        routes = self.transport_service().config.routes(key)
+                        if address is not None or not any(route["transport"] == transport for route in routes):
+                            transports.bind(self, key, transport, address=address)
+                        bound = transport
+                except Exception as error:
+                    unbound = "%s could not be bound to %s (%s), so messages to them go over the internet: aamio transport bind %s %s binds it by hand." % (
+                        name, transport, str(error).rstrip("."), name if self.BARE_NAME.fullmatch(name) else key, transport)
+            with self.lock:
+                record = self._contact_record(post_id)
+                if record is not None:
+                    record["pair"] = dict(pair_of(record) or pair, state="done", name=name, bound=bound)
+                    self._contacts_write()
+            said = "The contact %s is your partner now, as %s in the address book%s." % (
+                post_id, name, ", bound to %s: messages to them go over it, and aamio transport unbind takes that back" % bound if bound else "")
+            self._note_trouble("contact " + post_id, "pair_done", said + (" " + unbound if unbound else ""))
+            if role == "answerer":
+                self._doors_once_tidy(post_id)
+
+    # A door made for one invitation is held for this long after its card has ended: a poke sent with the card just
+    # before that lives for up to an hour on the board, and the door is read until none can be left.
+    DOOR_ONCE_GRACE = 3600
+
+    def _doors_once_tidy(self, paired=None):
+        """Take out the doors that were made for one invitation and have served: the one a pairing was just done
+        through, paired being the poke it began with, and every one whose card ended long enough ago that no poke
+        sent with it is left on the board. Otherwise such doors would fill the places a listener follows."""
+        if getattr(self, "home", None) is None:
+            return
+        try:
+            through = set()
+            if paired is not None:
+                kept = self.pokes.record(paired)
+                through = {one.get("address") for one in (kept or {}).get("origins") or [] if isinstance(one, dict) and one.get("address")}
+            now = time.time()
+            with self.lock:
+                due = [one["name"] for one in self.scopes if one.get("made_here") is True and type(one.get("once")) is int
+                       and (one["address"] in through or now >= one["once"] + self.DOOR_ONCE_GRACE)]
+            for name in due:
+                self.pokes.set_door(name, False)
+                self.scope_remove(name)
+                self.log("the door %s was made for one invitation and is taken out: %s" % (name, "a pairing was done through it" if paired is not None else "its card ended over an hour ago"))
+        except Exception as error:
+            self._note_trouble("pokes", "door_left", "A door made for one invitation could not be taken out (%s: %s). It is read as before; aamio scope remove NAME takes it out by hand."
+                               % (error.__class__.__name__, error))
 
     def _poke_recipient(self, to):
         """(prefix, partner's name or None) for poke send's to: an exact 8-hex prefix, or a partner's name.
@@ -6093,7 +6458,11 @@ class Runtime:
         tidied before the first, and not again until this returns.
         """
         with self._outer_read():
-            return self._read_held(wait, limit, max_bytes)
+            collected = self._read_held(wait, limit, max_bytes)
+        # A pairing both owners have said yes to is written here, when the read holds nothing any more, so what it did
+        # is in the attention this read is followed by.
+        self._pairs_finish()
+        return collected
 
     def _read_held(self, wait, limit, max_bytes):
         """read, as one read for the archive."""

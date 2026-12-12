@@ -1051,6 +1051,72 @@ def test_scan_looks_a_moment_longer_for_the_proof_of_a_card_with_a_key():
     assert scan_with(frames, Ticking(NOW, 0.25))["result"]["frames"] == 1, "a card without a key is said at once, as before"
 
 
+def knocking(asked, contact=1):
+    """The request as a core that knocks on a signed card sends it: it says so itself, in what it says of aamio."""
+    asked["aamio"] = dict(asked["aamio"], contact=contact)
+    return asked
+
+
+def test_a_signed_card_seen_says_how_to_knock_to_a_core_that_knocks(tmp_path):
+    path = picture(tmp_path)
+
+    def read(texts, kind="command", contact=1):
+        asked = request(kind, "read" if kind == "command" else "aamio_addon_qrcast_read", file=path)
+        return run(asked if contact is None else knocking(asked, contact), local=Local(texts))["result"]
+
+    signed = read([SIGNED["card"], SIGNED["proof"]])
+    assert signed["signature"] == "verified" and signed["signed"] == {"card": SIGNED["card"], "proof": SIGNED["proof"]}
+    assert signed["knock"].startswith('aamio poke send --card "%s" --proof %s knocks on whoever made the card' % (SIGNED["card"], SIGNED["proof"]))
+    assert "a contact for up to an hour, and no partner" in signed["knock"] and "aamio poke pair ID" in signed["knock"]
+    assert signed["knock"].endswith("on the two machines, and binds lan when both machines have a transport for it.")
+    assert list(signed).index("knock") < list(signed).index("bind"), "the knock is said before the way by hand"
+    assert "aamio partner add field %s" % SIGNER in signed["bind"], "and by hand as before"
+    over_mcp = read([SIGNED["card"], SIGNED["proof"]], kind="tool")
+    assert over_mcp["knock"].startswith("aamio_poke_send with the card and the proof in signed knocks on whoever made the card")
+    assert "aamio_poke_pair" in over_mcp["knock"] and "--card" not in over_mcp["knock"]
+    assert over_mcp["knock"].endswith("which each of them says in a form, and binds lan when both machines have a transport for it.")
+    older = read([SIGNED["card"], SIGNED["proof"]], contact=None)
+    assert "knock" not in older and older["signed"] == signed["signed"] and older["bind"] == signed["bind"], "a core that says nothing of it is told of no knock"
+    for said in (0, -1, 1.5, True, "1", None, [1], float("inf")):
+        assert "knock" not in read([SIGNED["card"], SIGNED["proof"]], contact=said), "contact %r is no core that knocks" % (said,)
+    assert "knock" in read([SIGNED["card"], SIGNED["proof"]], contact=2), "a later model of first contact knocks too"
+    assert "knock" in read([SIGNED["card"], SIGNED["proof"]], contact=1.0), "1.0 is the number 1"
+    asked = request("command", "read", file=path)
+    asked["aamio"] = "0.7.10"
+    assert "knock" not in run(asked, local=Local([SIGNED["card"], SIGNED["proof"]]))["result"], "what a core says of itself is an object, or it has said nothing"
+
+    turned = next(case for case in PROOFS["cases"] if case["id"] == "signed_nonstandard_field_order")
+    both = read([SIGNED["card"], turned["card"], turned["proof"]])
+    assert both["signed"] == {"card": turned["card"], "proof": turned["proof"]}, "of one card written two ways, the one the proof was made for is the one knocked on"
+    assert both["knock"].startswith('aamio poke send --card "%s" --proof %s ' % (turned["card"], turned["proof"]))
+
+    bare = next(case for case in PROOFS["cases"] if case["id"] == "valid_without_expiry")
+    plain_signed = read([bare["card"], bare["proof"]])
+    assert plain_signed["signed"] == {"card": bare["card"], "proof": bare["proof"]}
+    assert plain_signed["knock"].endswith("find the same six digits on the two machines."), "a card that names no medium has none to bind"
+
+    alone = read([SIGNED["card"]])
+    assert "signed" not in alone and alone["knock"].startswith("aamio poke send --card knocks on a signed card only, and this one was seen without its signature.")
+    assert "aamio scope add field --address %s, then aamio poke send --door field" % ADDRESS in alone["knock"]
+    bad = read([SIGNED["card"], WRONG])
+    assert "signed" not in bad and "and this one came with a signature that does not fit it." in bad["knock"]
+    tool_alone = read([SIGNED["card"]], kind="tool")
+    assert tool_alone["knock"].startswith("aamio_poke_send takes a signed card only, as card and proof, and this one was seen without its signature.")
+    assert "aamio_scope_add with name field and address %s, then aamio_poke_send with door field" % ADDRESS in tool_alone["knock"]
+    assert "knock" not in read([CARD]), "a card without a key has nobody to knock on"
+
+
+def test_scan_tells_a_core_that_knocks_of_the_knock_too():
+    def scanned(asked):
+        frames = Camera([(640, 480, "both")], seen={"both": [SIGNED["card"], SIGNED["proof"]]})
+        return process.handle(asked, read_local=Local(), display=Screen(), frames=frames, read_frame=frames.read, clock=Ticking(NOW, 0.25))["result"]
+
+    said = scanned(knocking(request("command", "scan", seconds="20")))
+    assert said["status"] == "seen" and said["signature"] == "verified" and said["knock"].startswith("aamio poke send --card")
+    said = scanned(request("command", "scan", seconds="20"))
+    assert said["signature"] == "verified" and "knock" not in said
+
+
 def test_a_card_signed_by_the_core_shows_and_reads_back_through_the_core(real_addon, tmp_path, capsys):
     pytest.importorskip("zxingcpp")
     pytest.importorskip("PIL")

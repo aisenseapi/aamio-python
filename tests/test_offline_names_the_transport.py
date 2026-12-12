@@ -113,7 +113,11 @@ def test_the_command_it_gives_binds_the_partner_when_it_is_run(tmp_path):
         done = subprocess.run([sys.executable, "-m", "aamio", "--home", str(tmp_path / "home")] + list(words), capture_output=True, env=env, timeout=60)
         return done.returncode, done.stdout.decode("utf-8"), done.stderr.decode("utf-8")
 
-    assert cli("partner", "add", "Ada Lovelace", key)[0] == 0
+    # A name of two words is one an address book holds from before a new partner's name was held to one word: the
+    # command line refuses it for a new partner now, so the book is written as an earlier version left it.
+    assert cli("partner", "add", "Ada Lovelace", key)[0] == 1 and cli("whoami")[0] == 0
+    with open(tmp_path / "home" / "partners.json", "w", encoding="utf-8") as handle:
+        json.dump([{"name": "Ada Lovelace", "key": key}], handle)
     code, out, err = cli("send", "Ada Lovelace", "hei")
     told = json.loads(out)
     assert code == 1 and told["error_code"] == "partner_offline", (out, err)

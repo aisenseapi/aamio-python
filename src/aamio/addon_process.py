@@ -69,6 +69,8 @@ STOP_WAIT = 5.0
 # (here), for a card that says it, and which transports it has (media), for a reader of a card that names the one to
 # bind. Never a partner's address, and never the home's key.
 NEEDS = ("own_key", "here", "media")
+# What this core does with a signed card, as it says it to every add-on's process: see run.
+CONTACT_MODEL = 1
 # What a transport may say it uses (contract 3, B1): shown before enable, never enforced, the ground for consent.
 TRANSPORT_PERMISSIONS = ("network_local", "network_internet", "bluetooth", "serial", "microphone", "speaker", "camera", "screen", "radio")
 TRANSPORT_PLATFORMS = ("linux", "darwin", "win32")
@@ -766,7 +768,10 @@ def run(manifest, kind, name, arguments, subject=None, own_key=None, state_dir=N
         "media": media,
         "state_dir": state_dir,
         "deadline_seconds": deadline,
-        "aamio": {"version": CORE_VERSION, "runtime": "python"},
+        # contact says what this core does with a card: 1 from the version that knocks on a signed one (aamio poke send
+        # --card) and pairs a contact (aamio poke pair). An add-on that reads cards names those two only to a core
+        # that says it, so its advice never names a command the core beside it does not have.
+        "aamio": {"version": CORE_VERSION, "runtime": "python", "contact": CONTACT_MODEL},
     }
     # What the process gets of the environment: the short list, and what its
     # manifest declared it reads, when set and when this is a call and not the

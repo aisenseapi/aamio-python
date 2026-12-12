@@ -15,8 +15,12 @@
     aamio scope key NAME           the key, to pass on by hand
     aamio scope share NAME PARTNER --access read|write
     aamio scope remove NAME
-    aamio scope card NAME [--name CARD] [--valid-for SECONDS] [--via MEDIA]
+    aamio scope card NAME [--name CARD] [--valid-for SECONDS] [--via MEDIA] [--once]
                                    the signed card of a scope made here, and its proof
+    aamio poke send --card CARD --proof PROOF
+                                   knock on a signed card: a contact for up to an hour
+    aamio poke pair ID [--code DIGITS --name NAME] [--no]
+                                   become partners with a contact, on six digits both sides show
     aamio addon list               the add-ons installed beside aamio, and which of them run here
     aamio addon enable NAME        let an installed add-on run here; disable takes it out again
     aamio addon NAME ...           an add-on's commands: aamio addon domain --help with Domain Keys
@@ -583,6 +587,13 @@ def main(argv=None):
                                        "The same words again give the same message; the conversation goes on with ordinary messages")
     pk.add_argument("id", help="the post id, as poke list shows it")
     pk.add_argument("--text", required=True, help="your answer, as long as a message may be")
+    pk = pks.add_parser("pair", help="become partners with a contact, when both of you want it. Alone it does the step that is due and says where the pairing "
+                                     "stands; both sides then show six digits, and each owner gets the other side's by a way of their own. A contact has one "
+                                     "pairing: a new one needs a new poke")
+    pk.add_argument("id", help="the id of the contact, as poke list shows it under contacts: the poke the two of you met over")
+    pk.add_argument("--code", help="the six digits the other side shows. When they are the ones this side shows too, that is your yes")
+    pk.add_argument("--name", help="what the partner is called here, given with --code: at most 32 letters, digits, dots, dashes and underscores, a letter or a digit first")
+    pk.add_argument("--no", action="store_true", help="your no: the pairing is over, and nobody is added")
     from .wake_cli import arguments as wake_arguments
     wake_arguments(pks)
     p = sub.add_parser("scope")
@@ -607,6 +618,8 @@ def main(argv=None):
     sc.add_argument("--name", dest="card_name", help="a name the readers may keep the scope under: 1 to 32 letters, digits, dots, underscores and dashes")
     sc.add_argument("--valid-for", type=int, help="how many seconds the signed card is good: 60 to 86400, 3600 if left out")
     sc.add_argument("--via", help="the media you prefer answers over, alone and in order, separated by commas, as lan,internet: where you are reached on each comes from this machine's transports")
+    sc.add_argument("--once", action="store_true", help="make the scope a door for this one invitation: every need in it is a poke for you, and it is taken out of this home, with its key, "
+                                                        "when a pairing has been done through it, or an hour after the card has ended")
 
     p = sub.add_parser("outbox")
     os_ = p.add_subparsers(dest="outbox_command", required=True)
@@ -871,6 +884,8 @@ def run(args, runtime):
             out(runtime.poke_send(args.to, args.scope, args.door, args.title, args.text, args.ttl, args.lang, card=args.card, proof=args.proof))
         elif args.poke_command == "answer":
             out(runtime.poke_answer(args.id, args.text))
+        elif args.poke_command == "pair":
+            out(runtime.poke_pair(args.id, code=args.code, name=args.name, refuse=args.no))
         elif args.poke_command == "wake":
             from .wake_cli import run as run_wake
             return run_wake(args, runtime, out)
@@ -939,7 +954,7 @@ def run(args, runtime):
         elif args.scope_command == "share":
             out(runtime.scope_share(args.name, args.partner, args.access))
         elif args.scope_command == "card":
-            out(runtime.scope_card(args.name, args.card_name, args.valid_for, args.via))
+            out(runtime.scope_card(args.name, args.card_name, args.valid_for, args.via, once=args.once))
         else:
             out(runtime.scope_remove(args.name))
     elif args.command == "addon":
