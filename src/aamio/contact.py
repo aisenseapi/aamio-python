@@ -16,6 +16,7 @@ about who reads it.
 
 import hashlib
 import json
+import math
 import re
 
 CONTACT_VERSION = 1
@@ -205,3 +206,129 @@ def fingerprint(record, text):
     scopes = sorted({one.get("address") for one in record.get("origins") or [] if isinstance(one, dict) and one.get("address")})
     return hashlib.sha256(_canonical({"post_id": record.get("id"), "sender_key": record.get("key"), "reply_w": record.get("w"),
                                       "scope_addresses": scopes, "text": text})).hexdigest()
+
+
+# ------------------------------------------------------------------------------------------------------ the contact
+# Two keys that have knocked and answered, and how they reach each other, for at most an hour. It is held by the one
+# who knocks from the moment the poke is sent, and by the one who is knocked on from the moment its owner's first
+# answer has left. Receiving a poke, or listening for them, holds nothing. A contact is never a partner: it is not in
+# the address book, and when its time is over nothing is left of it.
+#
+# The time is counted on the machine's steady clock, which no one sets, so a contact does not need the right date. It
+# is written down in the home, since on the command line every command is a process of its own, and a record is held
+# to the start of the machine it was made in: another start, or clocks that do not fit each other, and it is over.
+CONTACT_TTL = 3600
+CONTACTS_MOST = 8
+# How far the calendar clock and the steady clock may have gone apart since the record was made, in seconds, before
+# the record is taken to be from another start of the machine or from before the clock was set.
+CONTACT_SLACK = 60
+CONTACT_ROLES = ("knocker", "answerer")
+CONTACT_FIELDS = ("id", "role", "key", "expect", "w", "via", "name", "card", "made_at", "steady", "boot", "ttl")
+
+
+def _number(value):
+    return type(value) in (int, float) and value == value and value not in (float("inf"), float("-inf"))
+
+
+def contact_record(post_id, role, *, wall, steady, boot, key=None, expect=None, w=None, via=None, name=None, card=False, ttl=CONTACT_TTL):
+    """The record of a contact as it is written down, its fields in the order every runtime writes them.
+
+    post_id is the poke the two met over, and the contact's name in both homes. key is the other one's public key,
+    or None while the one who knocked does not know it yet; expect is who may answer then: {"key": K} when a card or
+    the address book named the key, {"prefix": P} when the poke was for a prefix, None through a door without a card.
+    w is the other one's reply address at the service. via is what a card said of how its owner is reached."""
+    return {"id": post_id, "role": role, "key": key, "expect": expect, "w": w, "via": list(via or []), "name": name, "card": bool(card),
+            "made_at": int(wall), "steady": round(float(steady), 3), "boot": boot if isinstance(boot, str) and boot else None,
+            "ttl": max(1, min(int(ttl), CONTACT_TTL))}
+
+
+def contact_left(record, wall, steady, boot):
+    """The seconds a contact has left, or 0 when it is over or cannot be told: in doubt it is over.
+
+    wall, steady and boot are the calendar clock, the steady clock and the name of this start of the machine as the
+    reader has them now; boot is None where the machine gives none."""
+    if not isinstance(record, dict) or not isinstance(record.get("id"), str) or not record["id"] or record.get("role") not in CONTACT_ROLES:
+        return 0
+    made, then, ttl = record.get("made_at"), record.get("steady"), record.get("ttl")
+    if type(made) is not int or not _number(then) or type(ttl) is not int or not 1 <= ttl <= CONTACT_TTL or not _number(wall) or not _number(steady):
+        return 0
+    if isinstance(record.get("boot"), str) and isinstance(boot, str) and record["boot"] != boot:
+        return 0
+    age = steady - then
+    if not 0 <= age < ttl:
+        return 0
+    if abs((wall - made) - age) > CONTACT_SLACK:
+        return 0
+    return ttl - age
+
+
+def contact_fits(record, key):
+    """None when an answer signed by key is the answer this knocker's contact waits for or has, else why it is not."""
+    if not isinstance(record, dict) or record.get("role") != "knocker":
+        return "no contact of a poke sent from here"
+    held = record.get("key")
+    expect = record.get("expect") if isinstance(record.get("expect"), dict) else None
+    if isinstance(held, str) and held:
+        return None if key == held else "it is signed by another key than the one this contact is with"
+    if expect is None:
+        return None
+    if isinstance(expect.get("key"), str):
+        return None if key == expect["key"] else "it is signed by another key than the one the poke was for"
+    if isinstance(expect.get("prefix"), str):
+        try:
+            from .crypto import is_key, key_hash
+            prefix = key_hash(key)[:8] if is_key(key) else None
+        except Exception:
+            prefix = None
+        return None if prefix == expect["prefix"] else "it is signed by a key with another prefix than the one the poke was for"
+    return "what the poke was for was not kept"
+
+
+def contact_summary(record, left):
+    """A contact as its owner is shown it: who, how they are reached, and how many seconds are left."""
+    key = record.get("key") if isinstance(record.get("key"), str) and record.get("key") else None
+    expect = record.get("expect") if isinstance(record.get("expect"), dict) else {}
+    prefix = None
+    try:
+        from .crypto import is_key, key_hash
+        prefix = key_hash(key)[:8] if key is not None and is_key(key) else None
+    except Exception:
+        prefix = None
+    if prefix is None and isinstance(expect.get("prefix"), str):
+        prefix = expect["prefix"]
+    w = reply_address(record.get("w"))
+    return {"id": record.get("id"), "role": record.get("role"), "state": "open" if key is not None and w is not None else "waiting",
+            "hash_prefix": prefix, "key": key, "w": w, "via": [one for one in record.get("via") or [] if isinstance(one, str)],
+            "card": record.get("card") is True, "ends_in": int(math.ceil(left))}
+
+
+CARD_REFUSALS = {
+    "invalid_card": ("invalid_card", "that is no card this version reads, so nothing was posted. A card is the line that starts aamio:scope/, as aamio scope card makes it "
+                                     "and aamio-earshot and aamio-qrcast give it"),
+    "unverified": ("card_unverified", "a card is knocked on with its proof beside it, the line that starts aamio:card-proof/1/, which says that the key on the card made "
+                                      "the card; without it nothing was posted. With a write address alone: aamio scope add NAME --address ADDRESS, then aamio poke send --door NAME"),
+    "invalid_proof": ("card_invalid_proof", "the proof does not fit the card, so nothing was posted: the card was changed on the way, or the proof is another card's"),
+    "expired": ("card_expired", "the card is no longer good, so nothing was posted: a card has an end, since anyone can show a copy of it until then. Ask for a new one"),
+}
+
+
+def card_knock(card, proof, now, own_key):
+    """What a poke sent with a card goes by: the door's write address, the key that made the card, the tag the poke
+    carries for that key, and how the card says its owner is reached.
+
+    Only a signed card that fits its proof and has not ended is knocked on, so the key the answer must come from is
+    known before anything is posted. A CodedValueError says why not: invalid_card, card_unverified, card_invalid_proof,
+    card_expired, or invalid_poke for this home's own card."""
+    from . import cards
+    from .crypto import key_hash
+    from .errors import CodedValueError
+    status = cards.check(card, proof, now)
+    if status != "verified":
+        raise CodedValueError(*CARD_REFUSALS[status])
+    held = cards.read(card)
+    key = held["key"]
+    if key == own_key:
+        raise CodedValueError("invalid_poke", "that is this home's own card, so nothing was posted")
+    prefix = key_hash(key)[:8]
+    return {"address": held["address"], "key": key, "hash_prefix": prefix, "tag": "poke." + prefix, "via": list(held.get("via") or []),
+            "name": held["name"], "expires_at": held["expires_at"]}

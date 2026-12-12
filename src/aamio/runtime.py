@@ -9,6 +9,7 @@ State lives under AAMIO_HOME (default ~/.aamio):
     state.json       open channels (read keys, mode 600), learned peers, tags.
     pokes.json       the pokes for this key while they live, the board's cursor, the doors and
                      whether serve listens, mode 600. No scope key; see pokes.py.
+    contacts.json    the contacts held, at most eight and each for at most an hour, mode 600; see contact.py.
     archive/*.jsonl  decrypted messages and receipts, per channel. The party's own record.
 
 The inbox is a thread with the maximum lifetime. Before it expires the runtime
@@ -34,6 +35,7 @@ from .carry import CarryRefused
 from .pokes import Pokes, poke_tag
 from .contact import ContactAuthority, DEFAULT_TEXT as CONTACT_TEXT, DEFAULT_TITLE as CONTACT_TITLE, PREFIX as CONTACT_PREFIX
 from .contact import action_key as contact_action_key, fingerprint as contact_fingerprint, reply_address as contact_reply_address, text_digest as contact_text_digest
+from .contact import CONTACTS_MOST, card_knock, contact_fits, contact_left, contact_record, contact_summary
 from .crypto import Keys, board_delete_signing_input, board_signing_input, check_message, is_envelope, is_key, key_hash, presence_signing_input, sha256hex, thread_signing_input, unb64url
 
 # What asking the transports for what they hold can raise: bindings that cannot be read, or a carrier state that cannot
@@ -466,6 +468,32 @@ def outbox_retryable(entry):
 
     return (outbox_outcome(entry) == "refused"
             and entry.get("last_status") in SEND_TRY_LATER)
+
+
+_BOOT = []
+
+
+def boot_id():
+    """The name the machine gives this start of itself, where it gives one, as Linux does, and None elsewhere.
+
+    A contact is held to the start of the machine it was made in. The steady clock begins again at a start, and on a
+    machine with no clock of its own the calendar clock goes on from where it was saved, so the two alone could take
+    an old contact for a live one."""
+    if not _BOOT:
+        found = None
+        try:
+            with open("/proc/sys/kernel/random/boot_id", "rb") as handle:
+                said = handle.read(128).decode("ascii", "replace").strip()
+            if re.fullmatch(r"[0-9a-f-]{8,64}", said):
+                found = said
+        except Exception:
+            found = None
+        _BOOT.append(found)
+    return _BOOT[0]
+
+
+CONTACTS_FULL = ("%d contacts are live in this home, which is the most it holds, so no contact is held for this one: what needs a contact "
+                 "waits until one of them ends, the first in %d seconds. %s")
 
 
 def first_answer_unsent(entry):
@@ -2925,14 +2953,15 @@ class Runtime:
             self._start_poller(channel)
         return channel
 
-    def board_post(self, kind, title, text, tags=None, ttl=BOARD_TTL, lang=None, deadline=None, scope=None):
+    def board_post(self, kind, title, text, tags=None, ttl=BOARD_TTL, lang=None, deadline=None, scope=None, scope_address=None):
         """Put a need or an offer on the board. The reply inbox is opened for you.
 
         With scope, the name of a scope held here, the post carries that
         scope's address and is unlisted: only a find with the scope's key
         returns it. Unlisted is not private.
         """
-        # Before the inbox is opened, so a name that is not here costs nothing.
+        # Before the inbox is opened, so a name that is not here costs nothing. scope_address is the write address of
+        # a scope that is not held here, as a card gives it: this runtime's own callers alone pass it.
         held = self._scope_named(scope) if scope is not None else None
         channel = self.ensure_board_inbox(int(ttl) + BOARD_POST_MARGIN)
         # The board refuses a post that would outlive the inbox behind it, so
@@ -2950,9 +2979,9 @@ class Runtime:
             fields["lang"] = lang
         if deadline:
             fields["deadline"] = deadline
-        if held is not None:
+        if held is not None or scope_address is not None:
             # Inside the signed body, so nobody can post the same bytes without it.
-            fields["scope"] = held["address"]
+            fields["scope"] = held["address"] if held is not None else scope_address
         body = json.dumps(fields, ensure_ascii=False, separators=(",", ":"))
         # The work the board advises is done without asking, as on an inbox,
         # over the same bytes that are signed. The number is the board's, read
@@ -4397,6 +4426,10 @@ class Runtime:
             # A retry run once from a script never fetches attention either.
             if entry.get("trace_error"):
                 row["trace_error"] = entry["trace_error"]
+            # A first answer that left with this retry makes the contact its answer would have made.
+            full = self._contact_answered(entry)[1]
+            if full is not None:
+                row["contact_note"] = full
             out.append(row)
 
         return out
@@ -5039,6 +5072,7 @@ class Runtime:
                 if applying and isinstance(entry["body"], dict) and entry["verified"] and sender_key:
                     for field in ("reply_to", "channel"):
                         self._bind_claimed_address(channel, entry, field, entry["body"].get(field), sender_key)
+                    self._contact_answer_came(channel, entry, sender_key)
                 # And the trace: what came from this key, and what it says it
                 # read of ours. Verified only, since an unsigned message can
                 # claim to be from anyone and to have read anything. Whatever
@@ -5646,7 +5680,8 @@ class Runtime:
             state = self.pokes._state()
             bodies, where, left_out, signature = self.pokes.places(state)
         found = self.pokes.live()
-        answer = {"pokes": found, "count": len(found), "listening": state["listen"], "places": [one["place"] for one in where], "doors": state["doors"]}
+        answer = {"pokes": found, "count": len(found), "listening": state["listen"], "places": [one["place"] for one in where], "doors": state["doors"],
+                  "contacts": self.contact_list()}
         if left_out:
             answer["left_out"] = left_out
             answer["left_out_note"] = "a stream takes at most %d places, so these scopes are not listened to for pokes" % len(where)
@@ -5668,7 +5703,7 @@ class Runtime:
     def poke_listen(self, on):
         return self.pokes.set_listen(on)
 
-    def poke_send(self, to=None, scope=None, door=None, title=None, text=None, ttl=BOARD_TTL, lang=None):
+    def poke_send(self, to=None, scope=None, door=None, title=None, text=None, ttl=BOARD_TTL, lang=None, card=None, proof=None):
         """Ask someone to get in touch: a contact invitation, which on the board is a need as it always was.
 
         A person, an agent or a device on either side: nothing on the wire says which. to is the recipient's exact
@@ -5679,9 +5714,27 @@ class Runtime:
         inbox in its signed body, so the recipient can answer once and the conversation go on from there. Without
         words the client says a short default, since the board asks for a title and a text. Words given are kept as
         they are, a question or a task included, and nothing is read out of them.
+
+        card is a signed card and proof the proof beside it, as aamio scope card makes them and aamio-earshot and
+        aamio-qrcast give them: the poke goes through the door on the card, with the tag of the key that made the
+        card, and only an answer signed by that key is the contact's. A card that does not fit its proof, or has
+        ended, posts nothing.
+
+        Whoever sends a poke holds a contact for it from then on, for at most an hour: see contact_list.
         """
         partner = None
-        if door is not None:
+        knock = None
+        if card is not None:
+            if to is not None or scope is not None or door is not None:
+                raise CodedValueError("invalid_poke", "a poke sent with a card goes through the door on the card: give card and proof alone, with no to, scope or door")
+            knock = card_knock(card, proof, time.time(), self.keys.public)
+            full = self._contacts_full("Nothing was posted: a poke sent with a card is sent to be in contact.")
+            if full is not None:
+                raise CodedRuntimeError("contacts_full", full)
+            tags, place = [knock["tag"]], None
+        elif proof is not None:
+            raise CodedValueError("invalid_poke", "a proof goes beside the card it is the proof of: give card as well")
+        elif door is not None:
             if to is not None or scope is not None:
                 raise CodedValueError("invalid_poke", "a poke goes through a door, or to a recipient on the open board or in a scope: give door alone, or to with an optional scope")
             tags, place = [], door
@@ -5693,11 +5746,136 @@ class Runtime:
         for name, value in (("title", title), ("text", text)):
             if not isinstance(value, str) or not value.strip():
                 raise CodedValueError("invalid_poke", "the %s of a poke is text; leave it out for the default" % name)
-        posted = self.board_post("need", title, text, tags=tags, ttl=ttl, lang=lang, scope=place)
+        posted = self.board_post("need", title, text, tags=tags, ttl=ttl, lang=lang, scope=place, scope_address=knock["address"] if knock is not None else None)
         sent = {key: value for key, value in (("to", to), ("partner", partner), ("scope", scope), ("door", door)) if value is not None}
+        if knock is not None:
+            sent["card"] = {"address": knock["address"], "key": knock["key"], "hash_prefix": knock["hash_prefix"], "name": knock["name"], "via": knock["via"]}
         sent["note"] = "A contact invitation. An answer comes to your board inbox, which read shows, and the conversation goes on from the reply address it gives."
         posted["poke"] = sent
+        # The contact of the one who knocks, from the moment the poke is on the board. Who may answer it is what the
+        # poke was for: the key on the card or in the address book, a key with the prefix, or whoever reads the door.
+        if knock is not None:
+            who = {"key": knock["key"], "expect": {"key": knock["key"]}, "via": knock["via"], "name": knock["name"], "card": True}
+        elif door is not None:
+            who = {"expect": None}
+        else:
+            named = self.partner_by_name(partner) if partner is not None else None
+            who = {"key": named["key"], "expect": {"key": named["key"]}} if named is not None else {"expect": {"prefix": to}}
+        post_id = posted["post"].get("id") if isinstance(posted.get("post"), dict) else None
+        if isinstance(post_id, str) and post_id:
+            posted["contact"], full = self._contact_hold(post_id, "knocker", "The poke is on the board, and its answer is read as before.", **who)
+            if full is not None:
+                posted["contact_note"] = full
         return posted
+
+    # ------------------------------------------------------------------------------------------------ contacts
+    #
+    # Two keys that have knocked and answered, and how they reach each other, for at most an hour: contact.py says
+    # what one is. Here they are held: in contacts.json in the home, since on the command line every command is a
+    # process of its own, at most CONTACTS_MOST at a time, and each for as long as the machine's steady clock says.
+
+    def _clocks(self):
+        """The calendar clock, the steady clock and the name of this start of the machine, as a contact is held to them."""
+        clock = self.__dict__.get("contact_clock")
+        return clock() if clock is not None else (time.time(), time.monotonic(), boot_id())
+
+    def _contacts_held(self):
+        """The live contacts, oldest first, read from the home once. One that is over is taken out, and out of the
+        file with it. The caller holds the lock."""
+        held = self.__dict__.get("contacts")
+        if held is None:
+            try:
+                kept = self._load_json("contacts.json", {})
+            except Exception:
+                kept = {}
+            listed = kept.get("contacts") if isinstance(kept, dict) else None
+            # What is no record in the list has no time left, and goes out with the ones that are over.
+            held = self.contacts = list(listed) if isinstance(listed, list) else []
+        wall, steady, boot = self._clocks()
+        live = [one for one in held if contact_left(one, wall, steady, boot) > 0]
+        if len(live) != len(held):
+            held[:] = live
+            self._contacts_write()
+        return held
+
+    def _contacts_write(self):
+        """contacts.json, written whole. One that cannot be written costs the contacts their life past this process,
+        and never the poke or the answer that made them."""
+        try:
+            self._save_json("contacts.json", {"version": 1, "contacts": self.contacts})
+        except Exception as error:
+            self.log("contacts.json could not be written (%s), so the contacts of this home are held by this process alone" % error.__class__.__name__)
+
+    def contact_list(self):
+        """The live contacts of this home, oldest first: who, how they are reached, and the seconds each has left."""
+        with self.lock:
+            wall, steady, boot = self._clocks()
+            return [contact_summary(one, contact_left(one, wall, steady, boot)) for one in self._contacts_held()]
+
+    def _contacts_full(self, then):
+        """None while this home has room for one more contact, else the words that say it has none."""
+        with self.lock:
+            held = self._contacts_held()
+            if len(held) < CONTACTS_MOST:
+                return None
+            wall, steady, boot = self._clocks()
+            return CONTACTS_FULL % (CONTACTS_MOST, -int(-min(contact_left(one, wall, steady, boot) for one in held) // 1), then)
+
+    def _contact_hold(self, post_id, role, then, **who):
+        """(the contact as it is shown, None), or (None, why none is held) when the home is full.
+
+        One contact for a poke and a role: asked for again it is the one there is, with the time it has left."""
+        with self.lock:
+            held = self._contacts_held()
+            wall, steady, boot = self._clocks()
+            for one in held:
+                if one.get("id") == post_id and one.get("role") == role:
+                    return contact_summary(one, contact_left(one, wall, steady, boot)), None
+            full = self._contacts_full(then)
+            if full is not None:
+                return None, full
+            record = contact_record(post_id, role, wall=wall, steady=steady, boot=boot, **who)
+            held.append(record)
+            self._contacts_write()
+            return contact_summary(record, contact_left(record, wall, steady, boot)), None
+
+    def _contact_answered(self, entry):
+        """The contact of the one who is knocked on, from the moment its first answer has left this machine: made
+        from the outbox entry alone, so a retry that sends the answer makes it as the answer itself does."""
+        if not isinstance(entry, dict) or entry.get("action_kind") != "contact_reply" or outbox_outcome(entry) not in ("delivered", "unknown", "attempted"):
+            return None, None
+        if not isinstance(entry.get("post_id"), str) or not entry["post_id"]:
+            return None, None
+        return self._contact_hold(entry["post_id"], "answerer", "The answer went as before, and the conversation goes on from the reply address in it.",
+                                  key=entry.get("to_key"), w=entry.get("w"))
+
+    def _contact_answer_came(self, channel, entry, sender_key):
+        """A verified, sealed message that names a poke sent from here. The first one from a key the poke was for
+        opens the contact: its key and its reply address are held from then on. One from another key is handed over
+        as any message is, and is said not to be the contact's. The caller holds the lock."""
+        post_id = entry["body"].get("post")
+        if not isinstance(post_id, str) or entry.get("encrypted") is not True:
+            return
+        record = next((one for one in self._contacts_held() if one.get("id") == post_id and one.get("role") == "knocker"), None)
+        if record is None:
+            return
+        why = contact_fits(record, sender_key)
+        if why is not None:
+            self._note_trouble("contact " + post_id, "contact_mismatch", "A message on %s names poke %s, and %s. It is handed over as any message from that key is, and it is "
+                               "not the answer the contact waits for." % (channel.label, post_id, why), w=channel.w, seqs=None)
+            return
+        w = contact_reply_address(entry["body"].get("reply_to"))
+        if record.get("key") == sender_key and (record.get("w") is not None or w is None):
+            return
+        record["key"] = sender_key
+        if record.get("w") is None and w is not None:
+            record["w"] = w
+        self._contacts_write()
+        wall, steady, boot = self._clocks()
+        shown = contact_summary(record, contact_left(record, wall, steady, boot))
+        self._note_trouble("contact " + post_id, "contact_open", "Poke %s was answered by the key with prefix %s%s. You are in contact for %d more seconds%s." % (
+            post_id, shown["hash_prefix"], ", the key its card named" if record.get("card") is True else "", shown["ends_in"],
+            ", at the reply address %s" % shown["w"] if shown["w"] else ""), w=channel.w)
 
     def _poke_recipient(self, to):
         """(prefix, partner's name or None) for poke send's to: an exact 8-hex prefix, or a partner's name.
@@ -5823,6 +6001,11 @@ class Runtime:
         answer = self._contact_outcome(entry, reused=False)
         if isinstance(result, dict) and result.get("stopped"):
             answer["stopped"] = result["stopped"]
+        # From the moment the answer has left, the two are in contact. A home that holds eight says so beside the
+        # outcome, and the answer stands as it went.
+        full = self._contact_answered(entry)[1]
+        if full is not None:
+            answer["contact_note"] = full
         # Beside the outcome, never instead of it: a delivery whose trace or archive could not be written is delivered.
         if entry.get("trace_error"):
             answer["trace_error"] = entry["trace_error"]

@@ -573,6 +573,8 @@ def main(argv=None):
     pk.add_argument("--to", help="the recipient's exact hash prefix, 8 hex characters as aamio whoami shows it, or the name of a partner in your address book")
     pk.add_argument("--scope", help="post into this scope you hold, with the same tag, instead of the open board")
     pk.add_argument("--door", help="post through this door, a scope the recipient gave out: no prefix needed")
+    pk.add_argument("--card", help="knock on a signed card instead, the line that starts aamio:scope/: the poke goes through the door on it, and only the key that made the card can be the contact")
+    pk.add_argument("--proof", help="the proof beside the card, the line that starts aamio:card-proof/1/")
     pk.add_argument("--title", help="a title; a short default when left out")
     pk.add_argument("--text", help="what you want, a question or a task included; a short default when left out")
     pk.add_argument("--ttl", type=int, default=3600, help="seconds the invitation lives, at most an hour")
@@ -866,7 +868,7 @@ def run(args, runtime):
         elif args.poke_command == "listen":
             out(runtime.poke_listen(args.state == "on"))
         elif args.poke_command == "send":
-            out(runtime.poke_send(args.to, args.scope, args.door, args.title, args.text, args.ttl, args.lang))
+            out(runtime.poke_send(args.to, args.scope, args.door, args.title, args.text, args.ttl, args.lang, card=args.card, proof=args.proof))
         elif args.poke_command == "answer":
             out(runtime.poke_answer(args.id, args.text))
         elif args.poke_command == "wake":

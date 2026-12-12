@@ -1,0 +1,2000 @@
+{
+ "about": "The contact, the same in aamio-python, aamio-php and aamio-js: the record a home writes when a poke is sent or first answered, the seconds it has left on the machine's steady clock, which answer fits the contact of the one who knocked, how a contact is shown, and what a poke sent with a card goes by. Made from the reference in aamio-python; every edition is tested against this file. The cards and proofs are those of card_vectors.json. A number written with a fraction is never a whole number here.",
+ "ttl": 3600,
+ "most": 8,
+ "slack": 60,
+ "roles": [
+  "knocker",
+  "answerer"
+ ],
+ "fields": [
+  "id",
+  "role",
+  "key",
+  "expect",
+  "w",
+  "via",
+  "name",
+  "card",
+  "made_at",
+  "steady",
+  "boot",
+  "ttl"
+ ],
+ "record": [
+  {
+   "about": "a knock with a card",
+   "args": {
+    "post_id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "wall": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "key": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "expect": {
+     "key": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+    },
+    "w": null,
+    "via": [
+     "lan:192.168.2.22:47474",
+     "internet"
+    ],
+    "name": "field",
+    "card": true,
+    "ttl": 3600
+   },
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "key": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "expect": {
+     "key": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+    },
+    "w": null,
+    "via": [
+     "lan:192.168.2.22:47474",
+     "internet"
+    ],
+    "name": "field",
+    "card": true,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   }
+  },
+  {
+   "about": "a knock for a prefix",
+   "args": {
+    "post_id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "wall": 1797000000,
+    "steady": 5000.5,
+    "boot": null,
+    "key": null,
+    "expect": {
+     "prefix": "c5b940ed"
+    },
+    "w": null,
+    "via": null,
+    "name": null,
+    "card": false,
+    "ttl": 3600
+   },
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "key": null,
+    "expect": {
+     "prefix": "c5b940ed"
+    },
+    "w": null,
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": null,
+    "ttl": 3600
+   }
+  },
+  {
+   "about": "a knock through a door with no card",
+   "args": {
+    "post_id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "wall": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "key": null,
+    "expect": null,
+    "w": null,
+    "via": [],
+    "name": null,
+    "card": false,
+    "ttl": 3600
+   },
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "key": null,
+    "expect": null,
+    "w": null,
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   }
+  },
+  {
+   "about": "an answer",
+   "args": {
+    "post_id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "wall": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "ttl": 3600
+   },
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   }
+  },
+  {
+   "about": "a time above an hour is an hour",
+   "args": {
+    "post_id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "wall": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "ttl": 7200
+   },
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   }
+  },
+  {
+   "about": "a time of nothing is a second",
+   "args": {
+    "post_id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "wall": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "ttl": 0
+   },
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 1
+   }
+  },
+  {
+   "about": "the steady clock is kept to a thousandth",
+   "args": {
+    "post_id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "wall": 1797000000,
+    "steady": 123.4567,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "ttl": 600
+   },
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 123.457,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 600
+   }
+  },
+  {
+   "about": "a start of the machine with no name is none",
+   "args": {
+    "post_id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "wall": 1797000000,
+    "steady": 7,
+    "boot": "",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "ttl": 600
+   },
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 7,
+    "boot": null,
+    "ttl": 600
+   }
+  }
+ ],
+ "left": [
+  {
+   "about": "just made",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "wall": 1797000000,
+   "steady": 5000.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 3600
+  },
+  {
+   "about": "ten minutes on",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "wall": 1797000600,
+   "steady": 5600.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 3000
+  },
+  {
+   "about": "an eighth of a second before its end",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "wall": 1797003600,
+   "steady": 8600.375,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 0.125
+  },
+  {
+   "about": "at its end",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "wall": 1797003600,
+   "steady": 8600.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 0
+  },
+  {
+   "about": "past its end",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "wall": 1797004000,
+   "steady": 9000.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 0
+  },
+  {
+   "about": "a shorter time, at its end",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 600
+   },
+   "wall": 1797000600,
+   "steady": 5600.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 0
+  },
+  {
+   "about": "a shorter time, half a second before",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 600
+   },
+   "wall": 1797000600,
+   "steady": 5600,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 0.5
+  },
+  {
+   "about": "the steady clock is before the record: another start of the machine",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "wall": 1797000100,
+   "steady": 5000,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 0
+  },
+  {
+   "about": "another start of the machine by its name",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "wall": 1797000100,
+   "steady": 5100.5,
+   "boot": "6b1c2d3e-0000-4111-8222-333344445555",
+   "left": 0
+  },
+  {
+   "about": "the reader has no name for this start, the record has one",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "wall": 1797000100,
+   "steady": 5100.5,
+   "boot": null,
+   "left": 3500
+  },
+  {
+   "about": "the record has no name for its start, the reader has one",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": null,
+    "ttl": 3600
+   },
+   "wall": 1797000100,
+   "steady": 5100.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 3500
+  },
+  {
+   "about": "neither has a name for the start",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": null,
+    "ttl": 3600
+   },
+   "wall": 1797000100,
+   "steady": 5100.5,
+   "boot": null,
+   "left": 3500
+  },
+  {
+   "about": "the calendar clock was set forward by more than the slack",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "wall": 1797000161,
+   "steady": 5100.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 0
+  },
+  {
+   "about": "the calendar clock was set back by more than the slack",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "wall": 1797000039,
+   "steady": 5100.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 0
+  },
+  {
+   "about": "the clocks are apart by the slack exactly",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "wall": 1797000160,
+   "steady": 5100.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 3500
+  },
+  {
+   "about": "the clocks are apart by the slack exactly, the other way",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "wall": 1797000040,
+   "steady": 5100.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 3500
+  },
+  {
+   "about": "a day later after a new start where the steady clock is past the record's",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": null,
+    "ttl": 3600
+   },
+   "wall": 1797086400,
+   "steady": 5100.5,
+   "boot": null,
+   "left": 0
+  },
+  {
+   "about": "a time above an hour in the record",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 7200
+   },
+   "wall": 1797000100,
+   "steady": 5100.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 0
+  },
+  {
+   "about": "a time of nothing in the record",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 0
+   },
+   "wall": 1797000000,
+   "steady": 5000.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 0
+  },
+  {
+   "about": "a time that is text",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": "3600"
+   },
+   "wall": 1797000100,
+   "steady": 5100.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 0
+  },
+  {
+   "about": "a time that is true",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": true
+   },
+   "wall": 1797000000,
+   "steady": 5000.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 0
+  },
+  {
+   "about": "a time with a fraction",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 600.5
+   },
+   "wall": 1797000100,
+   "steady": 5100.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 0
+  },
+  {
+   "about": "made at a fraction of a second",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000.5,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "wall": 1797000100,
+   "steady": 5100.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 0
+  },
+  {
+   "about": "made at a text",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": "1797000000",
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "wall": 1797000100,
+   "steady": 5100.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 0
+  },
+  {
+   "about": "no time it was made at",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "wall": 1797000100,
+   "steady": 5100.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 0
+  },
+  {
+   "about": "a steady clock that is text",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": "5000.5",
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "wall": 1797000100,
+   "steady": 5100.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 0
+  },
+  {
+   "about": "a steady clock that is a whole number",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "wall": 1797000100,
+   "steady": 5100,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 3500
+  },
+  {
+   "about": "no steady clock",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "wall": 1797000100,
+   "steady": 5100.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 0
+  },
+  {
+   "about": "no id",
+   "record": {
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "wall": 1797000100,
+   "steady": 5100.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 0
+  },
+  {
+   "about": "an id that is empty",
+   "record": {
+    "id": "",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "wall": 1797000100,
+   "steady": 5100.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 0
+  },
+  {
+   "about": "an id that is a number",
+   "record": {
+    "id": 7,
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "wall": 1797000100,
+   "steady": 5100.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 0
+  },
+  {
+   "about": "a role that is none of the two",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "partner",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "wall": 1797000100,
+   "steady": 5100.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 0
+  },
+  {
+   "about": "the one who knocked",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "key": null,
+    "expect": null,
+    "w": null,
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "wall": 1797000100,
+   "steady": 5100.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 3500
+  },
+  {
+   "about": "a list where a record goes",
+   "record": [
+    "p0st1d2of3the4poke5x",
+    "answerer"
+   ],
+   "wall": 1797000000,
+   "steady": 5000.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 0
+  },
+  {
+   "about": "nothing where a record goes",
+   "record": null,
+   "wall": 1797000000,
+   "steady": 5000.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 0
+  },
+  {
+   "about": "a text where a record goes",
+   "record": "p0st1d2of3the4poke5x",
+   "wall": 1797000000,
+   "steady": 5000.5,
+   "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+   "left": 0
+  }
+ ],
+ "fits": [
+  {
+   "about": "the key the card named",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "key": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "expect": {
+     "key": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+    },
+    "w": null,
+    "via": [],
+    "name": null,
+    "card": true,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "key": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "why_not": null
+  },
+  {
+   "about": "another key than the card named",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "key": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "expect": {
+     "key": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+    },
+    "w": null,
+    "via": [],
+    "name": null,
+    "card": true,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+   "why_not": "it is signed by another key than the one this contact is with"
+  },
+  {
+   "about": "the key the address book named, before any answer",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "key": null,
+    "expect": {
+     "key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw"
+    },
+    "w": null,
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "why_not": null
+  },
+  {
+   "about": "another key than the address book named",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "key": null,
+    "expect": {
+     "key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw"
+    },
+    "w": null,
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+   "why_not": "it is signed by another key than the one the poke was for"
+  },
+  {
+   "about": "a key with the prefix the poke was for",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "key": null,
+    "expect": {
+     "prefix": "c5b940ed"
+    },
+    "w": null,
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "why_not": null
+  },
+  {
+   "about": "a key with another prefix",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "key": null,
+    "expect": {
+     "prefix": "c5b940ed"
+    },
+    "w": null,
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+   "why_not": "it is signed by a key with another prefix than the one the poke was for"
+  },
+  {
+   "about": "text that is no key, for a prefix",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "key": null,
+    "expect": {
+     "prefix": "c5b940ed"
+    },
+    "w": null,
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "key": "a-key-that-is-no-key",
+   "why_not": "it is signed by a key with another prefix than the one the poke was for"
+  },
+  {
+   "about": "through a door with no card, whoever answers first",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "key": null,
+    "expect": null,
+    "w": null,
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+   "why_not": null
+  },
+  {
+   "about": "through a door, the key that answered first, again",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+   "why_not": null
+  },
+  {
+   "about": "through a door, another key after the first answer",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "why_not": "it is signed by another key than the one this contact is with"
+  },
+  {
+   "about": "the key held counts before what was expected",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": {
+     "prefix": "c5b940ed"
+    },
+    "w": null,
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "why_not": "it is signed by another key than the one this contact is with"
+  },
+  {
+   "about": "what was expected is of no kind kept here",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "key": null,
+    "expect": {
+     "name": "ola"
+    },
+    "w": null,
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+   "why_not": "what the poke was for was not kept"
+  },
+  {
+   "about": "what was expected is a text",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "key": null,
+    "expect": "c5b940ed",
+    "w": null,
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+   "why_not": null
+  },
+  {
+   "about": "the record of the one who answered",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+   "why_not": "no contact of a poke sent from here"
+  },
+  {
+   "about": "nothing where a record goes",
+   "record": null,
+   "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+   "why_not": "no contact of a poke sent from here"
+  }
+ ],
+ "summary": [
+  {
+   "about": "a knock with a card, no answer yet",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "key": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "expect": {
+     "key": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+    },
+    "w": null,
+    "via": [
+     "lan:192.168.2.22:47474",
+     "internet"
+    ],
+    "name": "field",
+    "card": true,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "left": 3600,
+   "summary": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "state": "waiting",
+    "hash_prefix": "21fe31df",
+    "key": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "w": null,
+    "via": [
+     "lan:192.168.2.22:47474",
+     "internet"
+    ],
+    "card": true,
+    "ends_in": 3600
+   }
+  },
+  {
+   "about": "a knock with a card, answered",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "key": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "expect": {
+     "key": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+    },
+    "w": "w7sender2inbox3addr4",
+    "via": [
+     "lan"
+    ],
+    "name": null,
+    "card": true,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "left": 1800.5,
+   "summary": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "state": "open",
+    "hash_prefix": "21fe31df",
+    "key": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "w": "w7sender2inbox3addr4",
+    "via": [
+     "lan"
+    ],
+    "card": true,
+    "ends_in": 1801
+   }
+  },
+  {
+   "about": "a knock for a prefix, no answer yet",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "key": null,
+    "expect": {
+     "prefix": "c5b940ed"
+    },
+    "w": null,
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "left": 12.125,
+   "summary": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "state": "waiting",
+    "hash_prefix": "c5b940ed",
+    "key": null,
+    "w": null,
+    "via": [],
+    "card": false,
+    "ends_in": 13
+   }
+  },
+  {
+   "about": "a knock through a door, no answer yet",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "key": null,
+    "expect": null,
+    "w": null,
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "left": 0.125,
+   "summary": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "knocker",
+    "state": "waiting",
+    "hash_prefix": null,
+    "key": null,
+    "w": null,
+    "via": [],
+    "card": false,
+    "ends_in": 1
+   }
+  },
+  {
+   "about": "the one who answered",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "left": 3599,
+   "summary": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "state": "open",
+    "hash_prefix": "7599776c",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "card": false,
+    "ends_in": 3599
+   }
+  },
+  {
+   "about": "a reply address that is none is not shown as one",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "no",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "left": 100,
+   "summary": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "state": "waiting",
+    "hash_prefix": "7599776c",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "w": null,
+    "via": [],
+    "card": false,
+    "ends_in": 100
+   }
+  },
+  {
+   "about": "a key that is empty is no key",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "left": 100,
+   "summary": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "state": "waiting",
+    "hash_prefix": null,
+    "key": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "card": false,
+    "ends_in": 100
+   }
+  },
+  {
+   "about": "what is no text in via is left out",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [
+     "lan",
+     7,
+     null,
+     "bt:00:00:5E:00:53:01"
+    ],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "left": 100,
+   "summary": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "state": "open",
+    "hash_prefix": "7599776c",
+    "key": "bnoc3Smwt4_ROvTFWY_v9O8qlxZuPKby5Pv8zYBQW_E",
+    "w": "w7sender2inbox3addr4",
+    "via": [
+     "lan",
+     "bt:00:00:5E:00:53:01"
+    ],
+    "card": false,
+    "ends_in": 100
+   }
+  },
+  {
+   "about": "a key that is no key has no prefix",
+   "record": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "key": "a-key-that-is-no-key",
+    "expect": null,
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "name": null,
+    "card": false,
+    "made_at": 1797000000,
+    "steady": 5000.5,
+    "boot": "50a539fb-75a7-4164-9fac-af48abacb80a",
+    "ttl": 3600
+   },
+   "left": 100,
+   "summary": {
+    "id": "p0st1d2of3the4poke5x",
+    "role": "answerer",
+    "state": "open",
+    "hash_prefix": null,
+    "key": "a-key-that-is-no-key",
+    "w": "w7sender2inbox3addr4",
+    "via": [],
+    "card": false,
+    "ends_in": 100
+   }
+  }
+ ],
+ "knock": [
+  {
+   "about": "valid",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "knock": {
+    "address": "k7rq2m4xw5tbz3yd6ena",
+    "key": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "hash_prefix": "21fe31df",
+    "tag": "poke.21fe31df",
+    "via": [
+     "lan"
+    ],
+    "name": "field",
+    "expires_at": 2000000000
+   }
+  },
+  {
+   "about": "valid, shown to the home that made it",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+   "now": 1800000000,
+   "own_key": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "refused": "invalid_poke",
+   "message": "that is this home's own card, so nothing was posted"
+  },
+  {
+   "about": "missing",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": null,
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_unverified",
+   "message": "a card is knocked on with its proof beside it, the line that starts aamio:card-proof/1/, which says that the key on the card made the card; without it nothing was posted. With a write address alone: aamio scope add NAME --address ADDRESS, then aamio poke send --door NAME"
+  },
+  {
+   "about": "present_empty",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": "",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_invalid_proof",
+   "message": "the proof does not fit the card, so nothing was posted: the card was changed on the way, or the proof is another card's"
+  },
+  {
+   "about": "wrong_signer",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": "aamio:card-proof/1/_E43cRFsqeXoeZwjzU4k7aDmkXYVdFT6kHa-okdudXXOF3_CkafmkDvUY6uGTx0ChPJiO9oUmG8hQ9bqfW_qBQ",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_invalid_proof",
+   "message": "the proof does not fit the card, so nothing was posted: the card was changed on the way, or the proof is another card's"
+  },
+  {
+   "about": "modified_name",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=shed&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_invalid_proof",
+   "message": "the proof does not fit the card, so nothing was posted: the card was changed on the way, or the proof is another card's"
+  },
+  {
+   "about": "modified_scope",
+   "card": "aamio:scope/x7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_invalid_proof",
+   "message": "the proof does not fit the card, so nothing was posted: the card was changed on the way, or the proof is another card's"
+  },
+  {
+   "about": "modified_route",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=bt&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_invalid_proof",
+   "message": "the proof does not fit the card, so nothing was posted: the card was changed on the way, or the proof is another card's"
+  },
+  {
+   "about": "modified_expiry",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000001&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_invalid_proof",
+   "message": "the proof does not fit the card, so nothing was posted: the card was changed on the way, or the proof is another card's"
+  },
+  {
+   "about": "modified_key",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw",
+   "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_invalid_proof",
+   "message": "the proof does not fit the card, so nothing was posted: the card was changed on the way, or the proof is another card's"
+  },
+  {
+   "about": "same_fields_different_bytes",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?t=2000000000&n=field&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_invalid_proof",
+   "message": "the proof does not fit the card, so nothing was posted: the card was changed on the way, or the proof is another card's"
+  },
+  {
+   "about": "signed_nonstandard_field_order",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?t=2000000000&n=field&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": "aamio:card-proof/1/Zaydfb0EuAQkF-OkKGK0KA4kyVjgAOjKzYn0pySl7Z1O-k-YsALKHKzVn2DlMTtiLYtOiWgJUH28H_k5pOIXDg",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "knock": {
+    "address": "k7rq2m4xw5tbz3yd6ena",
+    "key": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "hash_prefix": "21fe31df",
+    "tag": "poke.21fe31df",
+    "via": [
+     "lan"
+    ],
+    "name": "field",
+    "expires_at": 2000000000
+   }
+  },
+  {
+   "about": "before_expiry",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+   "now": 1999999999,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "knock": {
+    "address": "k7rq2m4xw5tbz3yd6ena",
+    "key": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "hash_prefix": "21fe31df",
+    "tag": "poke.21fe31df",
+    "via": [
+     "lan"
+    ],
+    "name": "field",
+    "expires_at": 2000000000
+   }
+  },
+  {
+   "about": "at_expiry",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+   "now": 2000000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_expired",
+   "message": "the card is no longer good, so nothing was posted: a card has an end, since anyone can show a copy of it until then. Ask for a new one"
+  },
+  {
+   "about": "after_expiry",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+   "now": 2000000001,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_expired",
+   "message": "the card is no longer good, so nothing was posted: a card has an end, since anyone can show a copy of it until then. Ask for a new one"
+  },
+  {
+   "about": "missing_even_if_elapsed",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": null,
+   "now": 2000000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_unverified",
+   "message": "a card is knocked on with its proof beside it, the line that starts aamio:card-proof/1/, which says that the key on the card made the card; without it nothing was posted. With a write address alone: aamio scope add NAME --address ADDRESS, then aamio poke send --door NAME"
+  },
+  {
+   "about": "bad_proof_even_if_elapsed",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": "aamio:card-proof/1/_E43cRFsqeXoeZwjzU4k7aDmkXYVdFT6kHa-okdudXXOF3_CkafmkDvUY6uGTx0ChPJiO9oUmG8hQ9bqfW_qBQ",
+   "now": 2000000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_invalid_proof",
+   "message": "the proof does not fit the card, so nothing was posted: the card was changed on the way, or the proof is another card's"
+  },
+  {
+   "about": "original_keyless_card",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena",
+   "proof": null,
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_unverified",
+   "message": "a card is knocked on with its proof beside it, the line that starts aamio:card-proof/1/, which says that the key on the card made the card; without it nothing was posted. With a write address alone: aamio scope add NAME --address ADDRESS, then aamio poke send --door NAME"
+  },
+  {
+   "about": "proof_attached_to_keyless_card",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena",
+   "proof": "aamio:card-proof/1/o0IhPKEmTL7jjL_9jopMg_wSo5hs8aZowgrmOGmdnzN6jn0rxTG7Y9Dt2npRbwF2XSnRFWw_vVbFsFhzLSwRDg",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_invalid_proof",
+   "message": "the proof does not fit the card, so nothing was posted: the card was changed on the way, or the proof is another card's"
+  },
+  {
+   "about": "valid_without_expiry",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": "aamio:card-proof/1/IOFgxsAa8o7kiovJvVhTZbsH2HakqkRxlWyFT3syzoLCzqU6H77xTSlz1FeO_nkTHdKSfRYPWdqFpPhthr2qDw",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "knock": {
+    "address": "k7rq2m4xw5tbz3yd6ena",
+    "key": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "hash_prefix": "21fe31df",
+    "tag": "poke.21fe31df",
+    "via": [],
+    "name": null,
+    "expires_at": null
+   }
+  },
+  {
+   "about": "signed_without_type_prefix",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": "aamio:card-proof/1/fKI9oR3aprS787nNJ_UgPgAX4GqI4Zdn9FYuK7GMTfbBxrIbSAL57bkRuZWI9n34xmYEiGzNKa8lnO8ak0ncCg",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_invalid_proof",
+   "message": "the proof does not fit the card, so nothing was posted: the card was changed on the way, or the proof is another card's"
+  },
+  {
+   "about": "other_version",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": "aamio:card-proof/2/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_invalid_proof",
+   "message": "the proof does not fit the card, so nothing was posted: the card was changed on the way, or the proof is another card's"
+  },
+  {
+   "about": "padded_signature",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ==",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_invalid_proof",
+   "message": "the proof does not fit the card, so nothing was posted: the card was changed on the way, or the proof is another card's"
+  },
+  {
+   "about": "duplicate_sig_byte_encoding",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBR",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_invalid_proof",
+   "message": "the proof does not fit the card, so nothing was posted: the card was changed on the way, or the proof is another card's"
+  },
+  {
+   "about": "extra_proof_newline",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ\n",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_invalid_proof",
+   "message": "the proof does not fit the card, so nothing was posted: the card was changed on the way, or the proof is another card's"
+  },
+  {
+   "about": "truncated_proof",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygB",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_invalid_proof",
+   "message": "the proof does not fit the card, so nothing was posted: the card was changed on the way, or the proof is another card's"
+  },
+  {
+   "about": "malformed_card_wins_over_missing",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=one&n=two",
+   "proof": null,
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "invalid_card",
+   "message": "that is no card this version reads, so nothing was posted. A card is the line that starts aamio:scope/, as aamio scope card makes it and aamio-earshot and aamio-qrcast give it"
+  },
+  {
+   "about": "inline_signature_field",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo&sig=x",
+   "proof": null,
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "invalid_card",
+   "message": "that is no card this version reads, so nothing was posted. A card is the line that starts aamio:scope/, as aamio scope card makes it and aamio-earshot and aamio-qrcast give it"
+  },
+  {
+   "about": "card_line_ending",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\r\n",
+   "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "invalid_card",
+   "message": "that is no card this version reads, so nothing was posted. A card is the line that starts aamio:scope/, as aamio scope card makes it and aamio-earshot and aamio-qrcast give it"
+  },
+  {
+   "about": "non_ascii",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=felt\u00f8&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "invalid_card",
+   "message": "that is no card this version reads, so nothing was posted. A card is the line that starts aamio:scope/, as aamio scope card makes it and aamio-earshot and aamio-qrcast give it"
+  },
+  {
+   "about": "noncanonical_key_encoding",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURp",
+   "proof": null,
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "invalid_card",
+   "message": "that is no card this version reads, so nothing was posted. A card is the line that starts aamio:scope/, as aamio scope card makes it and aamio-earshot and aamio-qrcast give it"
+  },
+  {
+   "about": "exact_128_bytes",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=xxxxxxxxxxxxxxxxxxxxxxxxxxxx&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": "aamio:card-proof/1/bi8OLHbRkKPXM_C9_ihw6_Wke71Y3dZkLzKExvaSwt2s4WvxlvG9KIm01h7l4Ni1kZ09SxqlgwDUL7d_3YkmDw",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "knock": {
+    "address": "k7rq2m4xw5tbz3yd6ena",
+    "key": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "hash_prefix": "21fe31df",
+    "tag": "poke.21fe31df",
+    "via": [
+     "lan"
+    ],
+    "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "expires_at": 2000000000
+   }
+  },
+  {
+   "about": "129_bytes",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=xxxxxxxxxxxxxxxxxxxxxxxxxxxxx&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": "aamio:card-proof/1/1rNkL4OfBB5fBvV2o2UN46tX9dkjJMIvTh3jWRJpx9YR_aF1r1hZ0j3UlI8o8yOABg-7e5wk-GwvkZd4vuclAw",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "invalid_card",
+   "message": "that is no card this version reads, so nothing was posted. A card is the line that starts aamio:scope/, as aamio scope card makes it and aamio-earshot and aamio-qrcast give it"
+  },
+  {
+   "about": "proof_is_not_a_card",
+   "card": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+   "proof": null,
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "invalid_card",
+   "message": "that is no card this version reads, so nothing was posted. A card is the line that starts aamio:scope/, as aamio scope card makes it and aamio-earshot and aamio-qrcast give it"
+  },
+  {
+   "about": "s_plus_l",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5RfnKwIi-RA6Y4-gO2OJNXPRf2mErcNZiHYS4iuOvfrygFQ",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_invalid_proof",
+   "message": "the proof does not fit the card, so nothing was posted: the card was changed on the way, or the proof is another card's"
+  },
+  {
+   "about": "s_plus_8l",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5RflFjEFJ_cMYTMVYnVdkMQ3y2mErcNZiHYS4iuOvfryghQ",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_invalid_proof",
+   "message": "the proof does not fit the card, so nothing was posted: the card was changed on the way, or the proof is another card's"
+  },
+  {
+   "about": "small_order_key_universal",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "proof": "aamio:card-proof/1/AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_invalid_proof",
+   "message": "the proof does not fit the card, so nothing was posted: the card was changed on the way, or the proof is another card's"
+  },
+  {
+   "about": "small_order_key_sign_bit",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIA",
+   "proof": "aamio:card-proof/1/AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_invalid_proof",
+   "message": "the proof does not fit the card, so nothing was posted: the card was changed on the way, or the proof is another card's"
+  },
+  {
+   "about": "noncanonical_key_p_plus_1",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=7v_______________________________________38",
+   "proof": "aamio:card-proof/1/AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_invalid_proof",
+   "message": "the proof does not fit the card, so nothing was posted: the card was changed on the way, or the proof is another card's"
+  },
+  {
+   "about": "key_off_curve",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=AgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "proof": "aamio:card-proof/1/V5TYDJHxCu60vpYzh4lWu0i_SzbBSe3o7pE2CHS5Rfnd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_invalid_proof",
+   "message": "the proof does not fit the card, so nothing was posted: the card was changed on the way, or the proof is another card's"
+  },
+  {
+   "about": "small_order_r",
+   "card": "aamio:scope/k7rq2m4xw5tbz3yd6ena?n=field&t=2000000000&v=lan&k=11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+   "proof": "aamio:card-proof/1/AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADd7JJhKquFixJy4D9vYhVL2mErcNZiHYS4iuOvfrygBQ",
+   "now": 1800000000,
+   "own_key": "ypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+   "refused": "card_invalid_proof",
+   "message": "the proof does not fit the card, so nothing was posted: the card was changed on the way, or the proof is another card's"
+  }
+ ]
+}

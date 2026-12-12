@@ -6,6 +6,18 @@ not what moved in the source.
 
 ## Unreleased
 
+- The contact. Whoever sends a poke now holds a contact for it, and whoever answers one holds a contact from the
+  moment the answer has left: the other one's key and reply address, for at most an hour, at most eight in a home.
+  `poke list` and `aamio_pokes` show them under `contacts`, and `poke send` says the one it made in `contact`. Nothing
+  changes on the wire, and a poke and its answer go as in 0.7.9: a ninth goes with no contact and says so. A contact
+  is counted on the machine's steady clock, so it needs no right date, and is held to the start of the machine it was
+  made in. It is never a partner, and when it is over it is taken out of `contacts.json`, the new file of a home it
+  is kept in. Pairing and first contact on a local network are built on it.
+- `aamio poke send --card CARD --proof PROOF`, and `card` and `proof` in `aamio_poke_send`: a poke through the door on
+  a signed card, where only the key that made the card is the contact. A card without its proof, one that does not
+  fit it and one that has ended post nothing. The core reads and checks a card by the rules aamio-earshot and
+  aamio-qrcast read one by, held to the same vectors, and the contact is held by `tests/contact_vectors.json`, which
+  aamio-js and aamio-php are tested against as well.
 - An add-on that sends over a transport can ask what the route to a partner takes before it sends:
   `runtime.transport_service().limits(key, size)` says the transport and profile, whether it goes sealed, the most
   content one message carries there, the transport's largest frame, and how many seconds `size` bytes of content take
