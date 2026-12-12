@@ -35,7 +35,7 @@ from .carry import CarryRefused
 from .pokes import Pokes, poke_tag
 from .contact import ContactAuthority, DEFAULT_TEXT as CONTACT_TEXT, DEFAULT_TITLE as CONTACT_TITLE, PREFIX as CONTACT_PREFIX
 from .contact import action_key as contact_action_key, fingerprint as contact_fingerprint, reply_address as contact_reply_address, text_digest as contact_text_digest
-from .contact import CONTACTS_MOST, card_knock, contact_fits, contact_left, contact_record, contact_summary
+from .contact import CONTACT_TTL, CONTACTS_MOST, card_knock, contact_fits, contact_left, contact_record, contact_summary
 from .pair import CODE as PAIR_CODE, NUMBER_BYTES as PAIR_NUMBER_BYTES, PAIR_NOTED, PAIR_TEXT, PAIR_TOLD, PAIR_TOLD_WAITING
 from .pair import is_pair_id, pair_chosen, pair_confirm, pair_digest, pair_join, pair_message, pair_next, pair_of, pair_offer, pair_read, pair_refuse, pair_reveal, pair_said
 from .pair import PAIR_OVER, pair_start, pair_take
@@ -1144,6 +1144,8 @@ class Channel:
         # same address, counting from one again, and created_at is the only
         # thing that tells the two apart.
         self.created_at = created_at
+        # How many seconds the service gave a board inbox opened by this process: None for any other.
+        self.opened_for = None
         self.gone = False
         # An inbox is marked muted when it names a key that has left the
         # address book: the removed key can still write to the address it was
@@ -2981,16 +2983,20 @@ class Runtime:
 
     # ------------------------------------------------------------ board --
 
-    def ensure_board_inbox(self, seconds=900):
+    def ensure_board_inbox(self, seconds=900, fresh=False):
         """An inbox for board answers: any key, signed only. Reused while it lasts.
 
         It cannot have an allowlist of partners: whoever answers a post is by
         definition someone we have not met. X-Allow: * is the middle ground,
         and the answers themselves are sealed to our key, so the open address
         does not mean an open conversation.
+
+        With fresh, a new one is opened whatever is held, and opened_for on it says how many seconds the service gave it,
+        on the service's own clock: a poke and its answer each get an inbox that lives an hour, and the contact made over
+        it lasts no longer than it takes writes (a review of 12 December 2026).
         """
         held = self.channels.get("board")
-        if held and held.expire_at - time.time() > seconds and not held.gone:
+        if not fresh and held and held.expire_at - time.time() > seconds and not held.gone:
             return held
         ttl = min(INBOX_TTL, max(int(seconds) + 60, 900))
         status, data, read_key, w = self.client.open_thread(ttl, ["*"])
@@ -3003,6 +3009,8 @@ class Runtime:
                 said = "%s %s" % (status, data)
             raise CodedRuntimeError("board_inbox_unavailable", "could not open the board inbox: %s. Nothing was posted or sent, so it can be tried again" % said)
         channel = Channel("board", read_key, w, data["expire_at"], ["*"])
+        created = data.get("created_at")
+        channel.opened_for = int(data["expire_at"]) - created if type(created) is int else int(data["ttl"]) if type(data.get("ttl")) is int else ttl
         with self.lock:
             before = dict(self.channels)
             label = held.label if held is not None else None
@@ -3023,7 +3031,7 @@ class Runtime:
             self._start_poller(channel)
         return channel
 
-    def board_post(self, kind, title, text, tags=None, ttl=BOARD_TTL, lang=None, deadline=None, scope=None, scope_address=None):
+    def board_post(self, kind, title, text, tags=None, ttl=BOARD_TTL, lang=None, deadline=None, scope=None, scope_address=None, inbox=None):
         """Put a need or an offer on the board. The reply inbox is opened for you.
 
         With scope, the name of a scope held here, the post carries that
@@ -3031,9 +3039,10 @@ class Runtime:
         returns it. Unlisted is not private.
         """
         # Before the inbox is opened, so a name that is not here costs nothing. scope_address is the write address of
-        # a scope that is not held here, as a card gives it: this runtime's own callers alone pass it.
+        # a scope that is not held here, as a card gives it: this runtime's own callers alone pass it, and inbox, the
+        # board inbox a poke opened for itself.
         held = self._scope_named(scope) if scope is not None else None
-        channel = self.ensure_board_inbox(int(ttl) + BOARD_POST_MARGIN)
+        channel = inbox if inbox is not None else self.ensure_board_inbox(int(ttl) + BOARD_POST_MARGIN)
         # The board refuses a post that would outlive the inbox behind it, so
         # that an address on the board is always an address that still works.
         # At the top of the range the inbox cannot be opened for longer than
@@ -4381,6 +4390,10 @@ class Runtime:
         if status == 201:
             entry["status"] = "delivered"
             entry["seq"] = (result or {}).get("seq") if isinstance(result, dict) else None
+            # How long the address had left when it took a first answer, on the service's own clock: the contact the
+            # answer makes lasts no longer.
+            if entry.get("action_kind") == "contact_reply" and isinstance(result, dict) and type(result.get("expire_at")) is int and type(result.get("at")) is int:
+                entry["w_seconds_left"] = max(0, result["expire_at"] - result["at"])
 
             return
 
@@ -5856,7 +5869,17 @@ class Runtime:
         for name, value in (("title", title), ("text", text)):
             if not isinstance(value, str) or not value.strip():
                 raise CodedValueError("invalid_poke", "the %s of a poke is text; leave it out for the default" % name)
-        posted = self.board_post("need", title, text, tags=tags, ttl=ttl, lang=lang, scope=place, scope_address=knock["address"] if knock is not None else None)
+        # What board_post would refuse before its inbox, refused here before this one, so a poke that cannot go costs nothing.
+        int(ttl)
+        if place is not None:
+            self._scope_named(place)
+        # A poke has an inbox of its own, opened now for the hour the service gives a thread, whatever this home holds: the
+        # answer is written there, and the contact lasts as long as it takes writes. One that was held could end long
+        # before the contact did, and every step to it was refused from then on (a review of 12 December 2026).
+        opened = self._clocks()[1]
+        inbox = self.ensure_board_inbox(CONTACT_TTL, fresh=True)
+        posted = self.board_post("need", title, text, tags=tags, ttl=ttl, lang=lang, scope=place, scope_address=knock["address"] if knock is not None else None,
+                                 inbox=inbox)
         sent = {key: value for key, value in (("to", to), ("partner", partner), ("scope", scope), ("door", door)) if value is not None}
         if knock is not None:
             sent["card"] = {"address": knock["address"], "key": knock["key"], "hash_prefix": knock["hash_prefix"], "name": knock["name"], "via": knock["via"]}
@@ -5873,7 +5896,9 @@ class Runtime:
             who = {"key": named["key"], "expect": {"key": named["key"]}} if named is not None else {"expect": {"prefix": to}}
         post_id = posted["post"].get("id") if isinstance(posted.get("post"), dict) else None
         if isinstance(post_id, str) and post_id:
-            posted["contact"], full = self._contact_hold(post_id, "knocker", "The poke is on the board, and its answer is read as before.", **who)
+            # Counted from before the inbox was asked for, so it never ends after the inbox does.
+            posted["contact"], full = self._contact_hold(post_id, "knocker", "The poke is on the board, and its answer is read as before.", since=opened, ttl=inbox.opened_for,
+                                                         **who)
             if full is not None:
                 posted["contact_note"] = full
         return posted
@@ -5945,10 +5970,12 @@ class Runtime:
             wall, steady, boot = self._clocks()
             return CONTACTS_FULL % (CONTACTS_MOST, -int(-min(contact_left(one, wall, steady, boot) for one in held) // 1), then)
 
-    def _contact_hold(self, post_id, role, then, **who):
+    def _contact_hold(self, post_id, role, then, since=None, **who):
         """(the contact as it is shown, None), or (None, why none is held) when the home is full.
 
-        One contact for a poke and a role: asked for again it is the one there is, with the time it has left."""
+        One contact for a poke and a role: asked for again it is the one there is, with the time it has left. ttl in
+        who is how long the address it was made over takes writes, counted from now, or from since, a reading of the
+        steady clock before now: a contact lasts no longer, and never more than an hour."""
         with self.lock:
             held = self._contacts_held()
             wall, steady, boot = self._clocks()
@@ -5958,6 +5985,9 @@ class Runtime:
             full = self._contacts_full(then)
             if full is not None:
                 return None, full
+            if since is not None:
+                # What has gone since, taken off: nothing at all when the two readings are the same.
+                who["ttl"] = who["ttl"] - (steady - since)
             record = contact_record(post_id, role, wall=wall, steady=steady, boot=boot, **who)
             held.append(record)
             self._contacts_write()
@@ -5970,8 +6000,12 @@ class Runtime:
             return None, None
         if not isinstance(entry.get("post_id"), str) or not entry["post_id"]:
             return None, None
+        # As long as the poke's inbox takes writes: what the service said it had left when it took the answer, or, with
+        # no word from it, what the poke had left when the answer was made, since the board keeps no post longer than
+        # the inbox behind it.
+        left = entry.get("w_seconds_left")
         return self._contact_hold(entry["post_id"], "answerer", "The answer went as before, and the conversation goes on from the reply address in it.",
-                                  key=entry.get("to_key"), w=entry.get("w"))
+                                  key=entry.get("to_key"), w=entry.get("w"), **({"ttl": left} if type(left) is int else {}))
 
     def _contact_safely(self, channel, entry, sender_key):
         """A read never fails because a contact could not be looked at: whatever goes wrong there costs the contact,
@@ -6670,15 +6704,21 @@ class Runtime:
                 self.keys.seal(record["key"], b"")
             except Exception as error:
                 raise CodedValueError("contact_not_available", "poke %s carries a key that nothing can be sealed to (%s), so it cannot be answered, and nothing was sent" % (post_id, error)) from None
+            # The poke's inbox takes writes until the poke ends at the least, since the board keeps no post longer than the
+            # inbox behind it. What it has beyond that the service says when it takes the answer.
             remaining = max(0, int(record["expire_at"]) - int(time.time()))
-            channel = self.ensure_board_inbox(remaining + ANSWER_MARGIN)
+            # The answer's own inbox, opened now for the hour the service gives a thread, whatever this home holds: the
+            # knocker writes to it for as long as the contact lasts, and that is never past the knocker's own inbox,
+            # which was opened before the poke (a review of 12 December 2026).
+            channel = self.ensure_board_inbox(CONTACT_TTL, fresh=True)
             body = {"post": post_id, "reply_to": channel.w, "from": self.keys.hash[:8]}
             body.update(self._conversation(record["key"]))
             body["text"] = text
             envelope = self.keys.seal(record["key"], json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
             entry = self._outbox_add(w, record["key"], envelope, body, extra={
                 "action_key": action, "action_kind": "contact_reply", "action_fingerprint": contact_fingerprint(record, text),
-                "request_text_sha256": digest, "post_id": post_id, "contact_reply_to": channel.w, "contact_reply_expires_at": channel.expire_at})
+                "request_text_sha256": digest, "post_id": post_id, "contact_reply_to": channel.w, "contact_reply_expires_at": channel.expire_at,
+                "w_seconds_left": remaining})
             if authority.check is not None:
                 with self.lock:
                     self.__dict__.setdefault("contact_guards", {})[entry["id"]] = lambda: authority.admit(post_id, record)

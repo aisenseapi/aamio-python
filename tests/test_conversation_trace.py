@@ -47,6 +47,11 @@ class Service:
         self.threads = {}
         self.presence = {}
         self.count = 0
+        # The service's own clock: real time, until a test holds it, as the contact tests do.
+        self.now = None
+
+    def time(self):
+        return int(time.time()) if self.now is None else int(self.now)
 
     def client(self):
         return Client(self)
@@ -60,16 +65,17 @@ class Client:
         self.service.count += 1
         # A real address shape: twenty characters of lowercase base32.
         w = base64.b32encode(hashlib.sha256(b"thread-%d" % self.service.count).digest()).decode().lower()[:20]
-        now = int(time.time())
+        now = self.service.time()
         self.service.threads[w] = {"allow": list(allow_keys or []), "messages": [], "created_at": now, "expire_at": now + int(ttl)}
         return 201, {"w": w, "expire_at": now + int(ttl), "created_at": now}, "read-" + w, w
 
     def post(self, w, body_text, key, signature, content_type="text/plain", work=None):
-        thread = self.service.threads.setdefault(w, {"allow": [], "messages": [], "created_at": int(time.time()), "expire_at": int(time.time()) + 600})
+        now = self.service.time()
+        thread = self.service.threads.setdefault(w, {"allow": [], "messages": [], "created_at": now, "expire_at": now + 600})
         seq = len(thread["messages"]) + 1
         digest = hashlib.sha256(body_text.encode("utf-8")).hexdigest()
-        thread["messages"].append({"seq": seq, "at": int(time.time()), "type": "json", "body": body_text, "sha256": digest, "from": key, "sig": signature, "verified": key is not None})
-        return 201, {"w": w, "seq": seq, "at": int(time.time()), "sha256": digest, "verified": key is not None, "sealed": True, "count": seq, "expire_at": thread["expire_at"], "created_at": thread["created_at"]}
+        thread["messages"].append({"seq": seq, "at": now, "type": "json", "body": body_text, "sha256": digest, "from": key, "sig": signature, "verified": key is not None})
+        return 201, {"w": w, "seq": seq, "at": now, "sha256": digest, "verified": key is not None, "sealed": True, "count": seq, "expire_at": thread["expire_at"], "created_at": thread["created_at"]}
 
     def read(self, w, read_key, after, wait, **limits):
         thread = self.service.threads.get(w)

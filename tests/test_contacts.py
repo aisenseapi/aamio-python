@@ -40,16 +40,26 @@ class Clock:
 
     def __init__(self, *runtimes, boot="boot-1"):
         self.wall, self.steady, self.boot = 1797000000.0, 5000.0, boot
+        self.services = []
         for runtime in runtimes:
             self.hold(runtime)
 
     def hold(self, runtime):
         runtime.contact_clock = lambda: (self.wall, self.steady, self.boot)
+        # And the fake service's clock with them, from where it stands: what the service says an address has left moves
+        # as the test's time does, and no second turns over between two of its answers.
+        service = getattr(getattr(runtime, "client", None), "service", None)
+        if service is not None and hasattr(service, "now") and all(service is not one for one in self.services):
+            if service.now is None:
+                service.now = int(time.time())
+            self.services.append(service)
         return runtime
 
     def pass_(self, seconds):
         self.wall += seconds
         self.steady += seconds
+        for service in self.services:
+            service.now += seconds
 
 
 def on_disk(runtime):
@@ -75,9 +85,13 @@ def test_whoever_knocks_holds_a_contact_and_whoever_answers_holds_one_from_the_a
     answer = pair.receiver.poke_answer(post_id, "Hei.")
     assert answer["outcome"] == "delivered" and "contact_note" not in answer and "contact" not in answer
     theirs = {"id": post_id, "role": "answerer", "state": "open", "hash_prefix": pair.sender.keys.hash[:8], "key": pair.sender.keys.public, "w": sent["inbox"], "via": [],
-              "card": False, "ends_in": 3600}
-    assert pair.receiver.contact_list() == [theirs] == pair.receiver.poke_list()["contacts"], "its hour is counted from the answer"
-    assert pair.sender.contact_list() == [dict(sent["contact"], ends_in=3540)], "and the knocker's from the poke, with no answer read yet"
+              "card": False, "ends_in": 3540}
+    assert pair.receiver.contact_list() == [theirs] == pair.receiver.poke_list()["contacts"], "as long as the poke's inbox takes writes"
+    assert pair.sender.contact_list() == [dict(sent["contact"], ends_in=3540)], "and the knocker's from the poke, with no answer read yet: the two end together"
+    # Each was opened for the hour a thread can have: the poke's inbox with the poke, and the answer's with the answer.
+    threads = pair.service.threads
+    assert threads[sent["inbox"]]["expire_at"] - threads[sent["inbox"]]["created_at"] == 3600
+    assert threads[answer["reply_to"]]["expire_at"] == pair.service.time() + 3600
 
     clock.pass_(40)
     assert [entry["body"]["text"] for entry in read_all(pair.sender)] == ["Hei."]
@@ -99,10 +113,10 @@ def test_whoever_knocks_holds_a_contact_and_whoever_answers_holds_one_from_the_a
     pair.sender = again
 
     # Written down in each home, in the fields and the order every runtime writes them. And no partner came of it.
-    for runtime, role in ((pair.sender, "knocker"), (pair.receiver, "answerer")):
+    for runtime, role, ttl in ((pair.sender, "knocker", 3600), (pair.receiver, "answerer", 3540)):
         kept = on_disk(runtime)
         assert list(kept) == ["version", "contacts"] and kept["version"] == 1 and [list(one) for one in kept["contacts"]] == [list(CONTACT_FIELDS)]
-        assert (kept["contacts"][0]["id"], kept["contacts"][0]["role"], kept["contacts"][0]["boot"], kept["contacts"][0]["ttl"]) == (post_id, role, "boot-1", 3600)
+        assert (kept["contacts"][0]["id"], kept["contacts"][0]["role"], kept["contacts"][0]["boot"], kept["contacts"][0]["ttl"]) == (post_id, role, "boot-1", ttl)
         assert runtime.partners == [] and not os.path.exists(os.path.join(runtime.home, "partners.json"))
 
 
@@ -186,9 +200,9 @@ def test_a_home_holds_eight_contacts_and_says_so_when_it_is_full():
     answer = pair.receiver.poke_answer(ninth, "Hei.")
     assert answer["outcome"] == "delivered" and answer["contact_note"] == (
         "8 contacts are live in this home, which is the most it holds, so no contact is held for this one: what needs a contact waits until one of them ends, "
-        "the first in 3600 seconds. The answer went as before, and the conversation goes on from the reply address in it.")
+        "the first in 3520 seconds. The answer went as before, and the conversation goes on from the reply address in it.")
     assert [one["id"] for one in pair.receiver.contact_list()] == ids
-    assert [entry["body"]["post"] for entry in read_all(pair.sender)] == ids + [ninth], "and all nine answers are read"
+    assert sorted(entry["body"]["post"] for entry in read_all(pair.sender)) == sorted(ids + [ninth]), "and all nine answers are read, each from its poke's inbox"
 
     # A poke sent with a card is sent to be in contact: with no room for one, nothing is posted.
     made = pair.receiver.scope_new("door")
@@ -329,7 +343,91 @@ def test_a_retry_that_sends_a_first_answer_makes_the_contact_the_answer_would_ha
     clock.pass_(120)
     assert [row["status"] for row in pair.receiver.outbox_retry(entry["id"])] == ["delivered"]
     assert [(one["id"], one["role"], one["key"], one["w"], one["ends_in"]) for one in pair.receiver.contact_list()] == [
-        (post_id, "answerer", pair.sender.keys.public, sent["inbox"], 3600)], "counted from when it left"
+        (post_id, "answerer", pair.sender.keys.public, sent["inbox"], 3480)], "made when it left, for as long as the poke's inbox takes writes then"
+
+
+def test_a_poke_has_an_inbox_of_its_own_for_the_hour_whatever_the_home_holds():
+    # A held board inbox with fifty minutes left was taken for the poke, and the contact outlived it by ten: every
+    # step to the knocker in those minutes was refused (a review of 12 December 2026).
+    pair = Pair("open")
+    clock = Clock(pair.sender, pair.receiver)
+    held = pair.sender.ensure_board_inbox(3000)
+    assert held.expire_at == pair.service.time() + 3060
+    clock.pass_(60)
+    post_id, sent = pair.invited()
+    threads = pair.service.threads
+    assert sent["inbox"] != held.w and threads[sent["inbox"]]["expire_at"] == pair.service.time() + 3600
+    assert sent["contact"]["ends_in"] == 3600 and sent["inbox_expires_at"] == threads[sent["inbox"]]["expire_at"]
+    assert pair.sender.channels["board"].w == sent["inbox"] and held.label.startswith("board-"), "the one held before is read until it ends"
+    # And a second poke has one of its own as well.
+    clock.pass_(10)
+    other = pair.sender.poke_send(to=pair.receiver.keys.hash[:8], text="Og en til.")
+    assert other["inbox"] not in (held.w, sent["inbox"]) and other["contact"]["ends_in"] == 3600
+
+
+def test_whoever_answers_late_is_in_contact_only_as_long_as_the_pokes_inbox_takes_writes():
+    # Answered after 25 minutes, the contact of the one who answered had an hour from the answer, and its steps to the
+    # knocker were refused once the poke's inbox ended, half an hour before the contact did. And an inbox the answerer
+    # held was given as the reply address, which could end before the knocker's contact.
+    pair = Pair("open")
+    clock = Clock(pair.sender, pair.receiver)
+    held = pair.receiver.ensure_board_inbox(3000)
+    post_id, sent = pair.invited()
+    clock.pass_(1500)
+    answer = pair.receiver.poke_answer(post_id, "Hei.")
+    assert answer["outcome"] == "delivered" and answer["reply_to"] != held.w
+    threads, now = pair.service.threads, pair.service.time()
+    assert threads[answer["reply_to"]]["expire_at"] == now + 3600, "the answer's inbox is opened for the hour"
+    (theirs,) = pair.receiver.contact_list()
+    assert theirs["ends_in"] == 2100 and now + theirs["ends_in"] <= threads[sent["inbox"]]["expire_at"], "no longer than the poke's inbox"
+    read_all(pair.sender)
+    (ours,) = pair.sender.contact_list()
+    assert ours["state"] == "open" and ours["w"] == answer["reply_to"] and ours["ends_in"] == 2100, "and the two end together"
+    assert now + ours["ends_in"] <= threads[answer["reply_to"]]["expire_at"], "no longer than the answer's inbox"
+    (entry,) = pair.receiver.outbox.values()
+    assert entry["w_seconds_left"] == 2100, "what the service said when it took the answer"
+    clock.pass_(2100)
+    assert pair.sender.contact_list() == [] and pair.receiver.contact_list() == []
+
+
+def test_a_pokes_contact_lasts_no_longer_than_the_inbox_the_service_gave_it():
+    # A service that gives a thread less than the hour asked for is believed, and the contact is counted from what it
+    # said, from before the inbox was asked for.
+    pair = Pair("open")
+    clock = Clock(pair.sender, pair.receiver)
+    opened = pair.sender.client.open_thread
+    pair.sender.client.open_thread = lambda ttl, allow_keys=None, gate=None: opened(min(int(ttl), 1800), allow_keys, gate)
+    post_id, sent = pair.invited()
+    threads = pair.service.threads
+    assert threads[sent["inbox"]]["expire_at"] - threads[sent["inbox"]]["created_at"] == 1800 and sent["contact"]["ends_in"] == 1800
+    assert sent["post"]["expire_at"] <= threads[sent["inbox"]]["expire_at"] - 30, "and the poke gives way to it"
+    # Time that passes while the poke is posted is time the inbox has had.
+    pair.sender.client.open_thread = opened
+    posted = pair.sender.client.board_post
+
+    def slow(*args, **kwargs):
+        clock.pass_(5)
+        return posted(*args, **kwargs)
+
+    pair.sender.client.board_post = slow
+    assert pair.sender.poke_send(to=pair.receiver.keys.hash[:8], text="Og en til.")["contact"]["ends_in"] == 3595
+    # A poke asked to live the hour goes with the one inbox it opened.
+    pair.sender.client.board_post = posted
+    before = pair.service.count
+    longest = pair.sender.poke_send(to=pair.receiver.keys.hash[:8], text="En time.", ttl=3600)
+    assert pair.service.count == before + 1 and longest["contact"]["ends_in"] == 3600
+
+
+def test_a_poke_and_its_answer_open_their_own_inbox_also_when_the_machines_clock_is_behind(monkeypatch):
+    # An inbox held with an hour left on the service's clock has more than an hour on a calendar clock that is behind it,
+    # and would have been taken for the poke and the answer as one that would do.
+    pair = Pair("open")
+    Clock(pair.sender, pair.receiver)
+    monkeypatch.setattr("aamio.runtime.time.time", lambda: float(pair.service.now - 10))
+    held = [runtime.ensure_board_inbox(3540) for runtime in (pair.sender, pair.receiver)]
+    post_id, sent = pair.invited()
+    answer = pair.receiver.poke_answer(post_id, "Hei.")
+    assert answer["outcome"] == "delivered" and sent["inbox"] != held[0].w and answer["reply_to"] != held[1].w
 
 
 def test_an_answer_the_inbox_refused_is_no_contact():
@@ -419,17 +517,20 @@ def test_a_readable_message_that_names_the_poke_is_not_the_contacts_answer():
     assert pair.sender.contact_list()[0]["state"] == "open" and len(notes(pair.sender, "contact_open")) == 1
 
 
-def test_an_answer_sent_again_is_the_same_contact_and_its_hour_does_not_begin_again():
+def test_an_answer_sent_again_is_the_same_contact_and_its_hour_does_not_begin_again(monkeypatch):
     pair = Pair("open")
     clock = Clock(pair.sender, pair.receiver)
+    # The home's calendar clock reads what the service's does, as it would on a machine whose clock is set.
+    monkeypatch.setattr("aamio.runtime.time.time", lambda: float(pair.service.now))
     post_id, sent = pair.invited()
     real = pokes.answer_with(pair.receiver, 0, stored=True)
     answer = pair.receiver.poke_answer(post_id, "Hei.")
     pair.receiver.client.post = real
-    assert answer["outcome"] == "unknown" and [one["ends_in"] for one in pair.receiver.contact_list()] == [3600], "it may be with them, so they are in contact"
+    # With no word from the service on how long the poke's inbox has left, it has what the poke has at the least.
+    assert answer["outcome"] == "unknown" and [one["ends_in"] for one in pair.receiver.contact_list()] == [1800], "it may be with them, so they are in contact"
     clock.pass_(100)
     assert [row["status"] for row in pair.receiver.outbox_retry(answer["message_id"])] == ["delivered"]
-    assert [(one["id"], one["ends_in"]) for one in pair.receiver.contact_list()] == [(post_id, 3500)]
+    assert [(one["id"], one["ends_in"]) for one in pair.receiver.contact_list()] == [(post_id, 1700)]
     assert len(on_disk(pair.receiver)["contacts"]) == 1
 
 

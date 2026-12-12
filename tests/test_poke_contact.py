@@ -70,7 +70,7 @@ class BoardClient(Client):
         fields = json.loads(body)
         if not set(fields) <= {"kind", "title", "text", "tags", "w", "deadline", "ttl", "lang", "scope"}:
             return 400, {"error": "unknown field"}
-        now = int(time.time())
+        now = board.time()
         thread = board.threads.get(fields["w"])
         if thread is None or thread["expire_at"] < now + int(fields["ttl"]):
             return 400, {"error": "a post whose address is dead reaches nobody"}
@@ -91,7 +91,7 @@ class BoardClient(Client):
     def board_watch(self, request, wait=0):
         board = self.service
         after = int(request.get("after") or 0)
-        now = int(time.time())
+        now = board.time()
         places = []
         for place in request["places"]:
             scope = scope_address(place["scope_key"]) if "scope_key" in place else None
@@ -501,14 +501,14 @@ class Paged(BoardClient):
 
 
 def kept_by_0_7_8(pair, count):
-    """count pokes from the sender, oldest first, kept by the receiver as 0.7.8 kept them: (post ids, the inbox)."""
+    """count pokes from the sender, oldest first, kept by the receiver as 0.7.8 kept them: (post ids, their inboxes)."""
     sent = [pair.send(text="Poke %d, before the upgrade." % number) for number in range(count)]
-    assert len({one["inbox"] for one in sent}) == 1, "one reply inbox for all of them"
+    assert len({one["inbox"] for one in sent}) == count, "a reply inbox for each of them"
     pair.receive()
     pair.receiver.pokes.taken()
     for one in sent:
         as_0_7_8_kept_it(pair.receiver, one["post"]["id"])
-    return [one["post"]["id"] for one in sent], sent[-1]["inbox"]
+    return [one["post"]["id"] for one in sent], [one["inbox"] for one in sent]
 
 
 def test_old_cache_hydrates_without_another_wake():
@@ -629,38 +629,38 @@ def test_a_read_again_broken_off_after_a_page_goes_on_at_the_next_answer():
     # next answer read nothing and said the poke had left the board, though the answer before asked to ask again (a
     # review of 7 December 2026).
     pair = Pair("open")
-    (first, last), inbox = kept_by_0_7_8(pair, 2)
+    (first, last), inboxes = kept_by_0_7_8(pair, 2)
     pair.receiver.client = Paged(pair.service, size=1, fail=[2])
     with pytest.raises(CodedValueError) as refused:
         pair.receiver.poke_answer(last, "Hei.")
     assert refused.value.error_code == "contact_not_available" and "did not finish" in str(refused.value) and "503" in str(refused.value)
-    assert pair.receiver.pokes.record(first)["w"] == inbox and pair.service.bodies_at(inbox) == []
+    assert pair.receiver.pokes.record(first)["w"] == inboxes[0] and all(pair.service.bodies_at(one) == [] for one in inboxes)
     answer = pair.receiver.poke_answer(last, "Hei.")
-    assert answer["outcome"] == "delivered" and pair.receiver.pokes.record(last)["w"] == inbox
-    assert pair.receiver._load_json("pokes.json", {})["read_again"] is False and len(pair.service.bodies_at(inbox)) == 1
+    assert answer["outcome"] == "delivered" and pair.receiver.pokes.record(last)["w"] == inboxes[1]
+    assert pair.receiver._load_json("pokes.json", {})["read_again"] is False and len(pair.service.bodies_at(inboxes[1])) == 1
 
 
 def test_a_read_again_broken_off_goes_on_in_a_new_process():
     pair = Pair("scope")
-    (first, last), inbox = kept_by_0_7_8(pair, 2)
+    (first, last), inboxes = kept_by_0_7_8(pair, 2)
     pair.receiver.client = Paged(pair.service, size=1, fail=[2])
     with pytest.raises(CodedValueError):
         pair.receiver.poke_answer(last, "Hei.")
     again = restarted(pair.service, pair.receiver)
     assert again.poke_answer(last, "Hei.")["outcome"] == "delivered"
-    assert again.pokes.record(last)["w"] == inbox and len(pair.service.bodies_at(inbox)) == 1
+    assert again.pokes.record(last)["w"] == inboxes[1] and len(pair.service.bodies_at(inboxes[1])) == 1
 
 
 def test_a_read_again_longer_than_ten_pages_goes_on_at_the_next_answer():
     pair = Pair("door")
-    ids, inbox = kept_by_0_7_8(pair, 12)
+    ids, inboxes = kept_by_0_7_8(pair, 12)
     pair.receiver.client = Paged(pair.service, size=1)
     with pytest.raises(CodedValueError) as refused:
         pair.receiver.poke_answer(ids[-1], "Hei.")
-    assert "did not finish" in str(refused.value) and pair.receiver.pokes.record(ids[9])["w"] == inbox
-    assert pair.receiver.pokes.record(ids[10]).get("w") is None and pair.service.bodies_at(inbox) == []
+    assert "did not finish" in str(refused.value) and pair.receiver.pokes.record(ids[9])["w"] == inboxes[9]
+    assert pair.receiver.pokes.record(ids[10]).get("w") is None and all(pair.service.bodies_at(one) == [] for one in inboxes)
     assert pair.receiver.poke_answer(ids[-1], "Hei.")["outcome"] == "delivered"
-    assert all(pair.receiver.pokes.record(one)["w"] == inbox for one in ids) and len(pair.service.bodies_at(inbox)) == 1
+    assert [pair.receiver.pokes.record(one)["w"] for one in ids] == inboxes and len(pair.service.bodies_at(inboxes[-1])) == 1
 
 
 def test_conflicting_duplicate_cannot_change_reply():
