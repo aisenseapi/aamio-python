@@ -368,6 +368,23 @@ def test_contacts_json_that_cannot_be_written_costs_no_poke_and_no_answer():
     assert pair.receiver.poke_answer(post_id, "Hei.")["outcome"] == "delivered" and len(pair.receiver.contact_list()) == 1
 
 
+def test_an_answer_that_opens_a_contact_is_not_taken_while_contacts_json_cannot_be_written():
+    # Opened in memory alone, the contact was lost to the next process, which took the answer's bytes for a replay and
+    # never opened it (a review of 12 December 2026). The read stops before the answer, and the next read takes it.
+    pair = Pair("open")
+    clock = Clock(pair.sender, pair.receiver)
+    post_id, sent = pair.invited()
+    assert pair.receiver.poke_answer(post_id, "Hei.")["outcome"] == "delivered"
+    blocked = os.path.join(pair.sender.home, "contacts.json.tmp")
+    os.mkdir(blocked)
+    held = [read_all(pair.sender), [one["state"] for one in pair.sender.contact_list()], len(notes(pair.sender, "contact_unsaved"))]
+    os.rmdir(blocked)
+    pair.sender = clock.hold(restarted(pair.service, pair.sender))
+    came = read_all(pair.sender)
+    assert held == [[], ["waiting"], 1]
+    assert [entry["body"].get("post") for entry in came] == [post_id] and pair.sender.contact_list()[0]["state"] == "open"
+
+
 def test_over_mcp_a_card_is_knocked_on_and_the_contacts_are_listed():
     pair = Pair("open")
     Clock(pair.sender, pair.receiver)

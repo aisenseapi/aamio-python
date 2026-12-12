@@ -944,6 +944,10 @@ def test_a_door_for_one_invitation_goes_when_the_pairing_is_done_after_its_poke_
     state["pokes"][post_id]["expire_at"] = int(time.time()) - 1
     with open(path, "w", encoding="utf-8") as handle:
         json.dump(state, handle)
+    # A read of the board writes pokes.json again, and an ended poke goes from it unless a contact lives over it.
+    assert pair.receiver.pokes.read_once(0)[0] == 200
+    with open(path, encoding="utf-8") as handle:
+        assert post_id in json.load(handle)["pokes"], "kept while its contact lives"
     through(pair, post_id)
     assert b.scope_list() == [] and b.poke_list()["doors"] == [] and [p["name"] for p in b.partner_list()] == ["ola"]
 
@@ -1328,6 +1332,65 @@ def test_forgetting_a_step_of_which_nothing_was_stored_says_the_next_poke_pair_s
     again = b.poke_pair(post_id)
     assert again["did"] == "sent_again" and again["contact"]["pair"]["state"] == "done"
     assert taken(a) == ["agreed"] and [p["name"] for p in a.partner_list()] == ["kari"] and [p["name"] for p in b.partner_list()] == ["ola"]
+
+
+def test_the_send_a_step_was_given_last_is_the_one_looked_at_when_an_earlier_one_never_left():
+    # The first send of the yes never left, and the second one's answer was lost: the step's state is the second one's.
+    # Looked for by what it is, the first was found, and every poke pair sent the yes again as a new message.
+    pair, clock, post_id, code = to_the_code()
+    a, b = pair.sender, pair.receiver
+    a.poke_pair(post_id, code=code, name="kari")
+    assert taken(b) == ["heard_yes"]
+
+    def stopped(*given, **more):
+        raise KeyboardInterrupt()
+
+    real, b._deliver = b._deliver, stopped
+    with pytest.raises(KeyboardInterrupt):
+        b.poke_pair(post_id, code=code, name="ola")
+    b._deliver = real
+    (never,) = yes_of(b)
+    post = answer_with(b, 0, stored=True)
+    try:
+        with pytest.raises(SendFailed) as failed:
+            b.poke_pair(post_id)
+    finally:
+        b.client.post = post
+    assert yes_of(b) == [never, failed.value.message_id] and kept(b, post_id)["out"] == {"step": "yes", "id": failed.value.message_id}
+    again = b.poke_pair(post_id)
+    assert again["did"] == "sent_again" and again["contact"]["pair"]["state"] == "done" and yes_of(b) == [never, failed.value.message_id]
+    assert taken(a) == ["agreed", "replay"] and [p["name"] for p in a.partner_list()] == ["kari"] and [p["name"] for p in b.partner_list()] == ["ola"]
+
+
+def test_a_step_before_the_yes_that_their_inbox_refuses_for_good_ends_the_pairing_at_the_next_poke_pair():
+    # Only a yes is finished by a read: a number their inbox will not take is found by the next poke pair, which ends
+    # the pairing and sends nothing.
+    pair, clock, post_id = in_contact()
+    a, b = pair.sender, pair.receiver
+    assert a.poke_pair(post_id)["did"] == "asked" and taken(b) == ["asked"]
+    real = answer_with(b, 410, stored=False)
+    try:
+        with pytest.raises(SendFailed):
+            b.poke_pair(post_id)
+    finally:
+        b.client.post = real
+    posts = []
+    b.client.post = lambda *given, **more: posts.append(given[0]) or real(*given, **more)
+    shown = b.poke_pair(post_id)["contact"]["pair"]
+    assert (shown["state"], shown["why"]) == ("over", "unreachable") and posts == [] and taken(a) == []
+
+
+def test_a_step_that_reached_them_is_known_to_have_when_the_outbox_is_moved_away():
+    # What a runtime says to do with an outbox it cannot read: move it away, and start without what was in it. A step
+    # that had reached them is known by the pairing as such, and is not sent again.
+    pair, clock, post_id = in_contact()
+    a, b = pair.sender, pair.receiver
+    assert a.poke_pair(post_id)["did"] == "asked" and taken(b) == ["asked"]
+    assert kept(a, post_id)["out"]["delivered"] is True
+    a.close()
+    os.replace(os.path.join(a.home, "outbox.json"), os.path.join(a.home, "outbox.json.moved"))
+    pair.sender = a = clock.hold(restarted(pair.service, a))
+    assert a.outbox == {} and a.poke_pair(post_id)["did"] == "nothing" and taken(b) == []
 
 
 def test_an_entry_of_the_same_step_to_another_key_is_not_taken_for_the_one_this_side_sent():
