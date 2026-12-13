@@ -1490,6 +1490,16 @@ class Runtime:
         # Whether it reached aamio is unknown, and it stays unknown until
         # somebody looks. Retrying is a decision, not a default.
         for entry in self.outbox.values():
+            # A step of a pairing written to the outbox and never handed to
+            # deliver, which counts the attempt and writes the entry again before
+            # the post: nothing left this machine, as the Node runtime reads it.
+            # Read as unknown, it stood open beside a later try of the same step,
+            # and the pairing could take it for the one to send again, as a new
+            # message (a review of 13 December 2026).
+            if (entry.get("pair_id") and entry.get("status") == "sending" and type(entry.get("attempts")) is int and entry["attempts"] == 0
+                    and not entry.get("posting") and not entry.get("ever_open")):
+                entry["status"] = "stopped"
+                entry["note"] = "the process stopped after the message was written to the outbox and before it was sent, so nothing left this machine"
             # A post that happened is history, and a retry rewrites the status, so
             # the flag carries it instead. Without this an entry that came back as
             # unknown or refused reported never_sent while its retry did the work.
@@ -6196,7 +6206,9 @@ class Runtime:
         file with it. The caller holds the lock."""
         held = self.__dict__.get("contacts")
         if held is None:
-            # No file the home is kept by: one that cannot be read is read as not there, and written over.
+            # No file the home is kept by: one that cannot be read is read as not there, and written over. That it could
+            # not be read is kept, for what must not take that for no contacts.
+            self.__dict__["contacts_unread"] = self._contacts_unreadable()
             kept = self._load_json("contacts.json", {})
             listed = kept.get("contacts") if isinstance(kept, dict) else None
             # What is no record in the list has no time left, and goes out with the ones that are over.
@@ -6208,6 +6220,24 @@ class Runtime:
             held[:] = live
             self._contacts_write()
         return held
+
+    def _contacts_unreadable(self):
+        """Whether contacts.json is there and cannot be read: a file that is not there, or is empty, holds no contacts, and
+        one that cannot be read or holds no list of them says nothing of them."""
+        try:
+            with open(self._path("contacts.json"), "rb") as handle:
+                text = handle.read().decode(storage.HOME_ENCODING)
+        except FileNotFoundError:
+            return False
+        except (OSError, UnicodeDecodeError):
+            return True
+        if not text.strip():
+            return False
+        try:
+            value = json.loads(text)
+        except ValueError:
+            return True
+        return not (isinstance(value, dict) and isinstance(value.get("contacts"), list))
 
     def _contacts_keep(self):
         """contacts.json, written whole, or the reason it could not be: for what a read takes into a contact, which is not
@@ -6473,7 +6503,9 @@ class Runtime:
                 and one.get("pair_step") == out["step"] and digest is not None and one.get("pair_digest") == digest]
         for chosen in ([one for one in same if outbox_outcome(one) == "delivered"], [one for one in same if outbox_open(one) or one.get("status") == "working"]):
             if chosen:
-                return max(chosen, key=lambda one: (one.get("created_at") or 0, one.get("id") == out.get("id")))
+                # The latest by when it was made, and of two made in the same second the one written to the outbox last: a
+                # second is no order, and the id the pairing names may be the earlier try (a review of 13 December 2026).
+                return max(reversed(chosen), key=lambda one: one.get("created_at") or 0)
         if out.get("id") is not None:
             return self.outbox.get(out["id"]) if isinstance(out["id"], str) else None
         return same[0] if same else None
@@ -6545,6 +6577,12 @@ class Runtime:
         forgetting, or None."""
         post_id = entry["pair_id"]
         record = self._contact_record(post_id)
+        if self.__dict__.get("contacts_unread"):
+            # Whether the pairing needs it cannot be told: read as no contacts, it was forgotten, and the next aamio poke
+            # pair sent the step again as a new message (a review of 13 December 2026).
+            raise CodedRuntimeError("state_unreadable", "message %s is a step of the pairing with the contact %s, and contacts.json could not be read, so whether "
+                                    "the pairing still needs it cannot be told, and it was not forgotten. Check that %s can be read, then do it again"
+                                    % (entry.get("id"), post_id, self._path("contacts.json")))
         pair = pair_of(record)
         if pair is None or pair_message(pair, post_id) is None or self._pair_sent(record, post_id, pair) is not entry:
             # Not the step this side sent last, or one that is never sent again: the pairing does not need it.

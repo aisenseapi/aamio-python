@@ -11,6 +11,7 @@ import re
 import sys
 import time
 from types import SimpleNamespace
+from unittest import mock
 
 import pytest
 
@@ -1395,6 +1396,92 @@ def test_a_yes_that_reached_them_after_one_that_never_left_is_found_when_its_id_
     again = b.poke_pair(post_id)
     assert yes_of(b) == went and kept(b, post_id)["out"]["id"] == went[1] and again["contact"]["pair"]["state"] == "done"
     assert taken(a) == ["agreed"] and [p["name"] for p in a.partner_list()] == ["kari"] and [p["name"] for p in b.partner_list()] == ["ola"]
+
+
+@pytest.mark.parametrize("apart", [0, 1])
+def test_a_yes_whose_second_try_was_stored_with_its_answer_lost_goes_on_as_that_try(apart):
+    # The first try of the yes never left, and the second was stored at the service with its answer lost, and the process
+    # stopped before its id was written into the pairing. Opened again, the first was read as open beside the second,
+    # and in the same second the pairing went on with the first: the yes went a third time as a new message, and the
+    # second could be forgotten (a review of 13 December 2026).
+    pair, clock, post_id, code = to_the_code()
+    a, b = pair.sender, pair.receiver
+    a.poke_pair(post_id, code=code, name="kari")
+    assert taken(b) == ["heard_yes"]
+    now = int(time.time())
+
+    def stopped(*given, **more):
+        raise KeyboardInterrupt()
+
+    with mock.patch.object(time, "time", lambda: float(now)):
+        real, b._deliver = b._deliver, stopped
+        try:
+            with pytest.raises(KeyboardInterrupt):
+                b.poke_pair(post_id, code=code, name="ola")
+        finally:
+            b._deliver = real
+    (never,) = yes_of(b)
+    send = b._send
+
+    def stored_then_stopped(*given, **more):
+        try:
+            return send(*given, **more)
+        except SendFailed:
+            raise KeyboardInterrupt() from None
+
+    post = answer_with(b, 0, stored=True)
+    b._send = stored_then_stopped
+    try:
+        with mock.patch.object(time, "time", lambda: float(now + apart)):
+            with pytest.raises(KeyboardInterrupt):
+                b.poke_pair(post_id)
+    finally:
+        b._send = send
+        b.client.post = post
+    first, second = yes_of(b)
+    assert first == never and kept(b, post_id)["out"]["id"] == never
+    pair.receiver = b = clock.hold(restarted(pair.service, b))
+    with pytest.raises(CodedValueError) as held:
+        b.outbox_forget(second)
+    assert held.value.error_code == "pair_step_open", "the second try is the one the pairing needs"
+    again = b.poke_pair(post_id)
+    assert yes_of(b) == [first, second] and kept(b, post_id)["out"]["id"] == second and again["contact"]["pair"]["state"] == "done"
+    assert taken(a) == ["agreed", "replay"] and [p["name"] for p in a.partner_list()] == ["kari"] and [p["name"] for p in b.partner_list()] == ["ola"]
+
+
+def test_a_step_is_not_forgotten_while_contacts_json_cannot_be_read():
+    # The yes was stored at the service with its answer lost. With contacts.json unreadable for the process that forgot
+    # it, the step looked like no pairing's and went, and the next poke pair sent the yes again as a new message (a
+    # review of 13 December 2026).
+    pair, clock, post_id, code = to_the_code()
+    a, b = pair.sender, pair.receiver
+    a.poke_pair(post_id, code=code, name="kari")
+    assert taken(b) == ["heard_yes"]
+    post = answer_with(b, 0, stored=True)
+    try:
+        with pytest.raises(SendFailed) as failed:
+            b.poke_pair(post_id, code=code, name="ola")
+    finally:
+        b.client.post = post
+    message_id = failed.value.message_id
+    path = os.path.join(b.home, "contacts.json")
+    with open(path, "rb") as handle:
+        whole = handle.read()
+    b.close()
+    with open(path, "wb") as handle:
+        handle.write(b"{not json")
+    pair.receiver = b = clock.hold(restarted(pair.service, b))
+    for attempt in range(2):
+        with pytest.raises(CodedRuntimeError) as unread:
+            b.outbox_forget(message_id)
+        assert unread.value.error_code == "state_unreadable" and message_id in b.outbox, "refused, and again from what this process holds"
+    b.close()
+    with open(path, "wb") as handle:
+        handle.write(whole)
+    pair.receiver = b = clock.hold(restarted(pair.service, b))
+    again = b.poke_pair(post_id)
+    assert again["contact"]["pair"]["state"] == "done" and yes_of(b) == [message_id]
+    assert taken(a) == ["agreed", "replay"] and [p["name"] for p in a.partner_list()] == ["kari"] and [p["name"] for p in b.partner_list()] == ["ola"]
 
 
 def test_a_step_before_the_yes_that_their_inbox_refuses_for_good_ends_the_pairing_at_the_next_poke_pair():
