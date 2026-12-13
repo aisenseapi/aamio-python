@@ -580,7 +580,10 @@ print(json.dumps({"result": {"pong": True, "aamio": request.get("aamio"), "name"
 """
 
 
-def manifest_for(name, package, deadline=2, hosts=True, environment=None):
+def manifest_for(name, package, deadline=addon_process.DEADLINE_DEFAULT, hosts=True, environment=None):
+    """The manifest of the test add-on, with the deadline of an add-on that names none: the probe and the calls that
+    answer at once are never meant to reach it, and on a busy machine a process took longer than two seconds to start
+    (12 December 2026). A test of the deadline itself shortens it with deadline_of."""
     data = {
         "aamio_addon": 2,
         "name": name,
@@ -619,6 +622,16 @@ def manifest_for(name, package, deadline=2, hosts=True, environment=None):
         del data["commands"]["check"]
         data["tools"] = [data["tools"][0], data["tools"][2]]
     return data
+
+
+def deadline_of(ran, seconds):
+    """The installed add-on's manifest with a deadline of seconds from the next call on, read again as the core reads it:
+    only the call that is meant to reach its deadline gets a short one."""
+    path = ran.parent / "aamio-addon.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["deadline_seconds"] = seconds
+    path.write_text(json.dumps(data), encoding="utf-8")
+    addons._cache.clear()
 
 
 @pytest.fixture
@@ -739,13 +752,15 @@ def test_contract_two_enable_probes_and_the_commands_go_through_the_process(proc
 
 
 def test_contract_two_timeout_crash_and_garbage_leave_the_server_standing(process_site, monkeypatch, tmp_path):
-    process_site()
+    ran, _ = process_site()
     assert main(["addon", "enable", "demo2"], monkeypatch)[0] == 0
+    deadline_of(ran, 2)
     started = time.monotonic()
     code, out, _ = main(["addon", "demo2", "sleep"], monkeypatch)
     said = json.loads(out)
     assert code == 5 and said["status"] == "unreachable" and said["reason"] == "addon_timeout" and "2 seconds" in said["fix"] and said["addon"] == "demo2"
     assert time.monotonic() - started < 15, "stopped at the deadline, not when it felt like answering"
+    deadline_of(ran, addon_process.DEADLINE_DEFAULT)
     code, out, _ = main(["addon", "demo2", "crash"], monkeypatch)
     said = json.loads(out)
     assert code == 5 and said["reason"] == "addon_failed" and "code 3" in said["fix"]
@@ -755,8 +770,10 @@ def test_contract_two_timeout_crash_and_garbage_leave_the_server_standing(proces
     # at its deadline, and the same server answers the next request.
     runtime = Runtime(home=str(tmp_path / "home"), host="https://fake.test", archive=False)
     try:
+        deadline_of(ran, 2)
         reply = mcp_server.handle(runtime, {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "aamio_addon_demo2_sleep", "arguments": {}}})
         assert reply["result"]["isError"] is True and reply["result"]["structuredContent"]["reason"] == "addon_timeout"
+        deadline_of(ran, addon_process.DEADLINE_DEFAULT)
         listed = mcp_server.handle(runtime, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         assert len(listed["result"]["tools"]) == 33
         pong = mcp_server.handle(runtime, {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "aamio_addon_demo2_ping", "arguments": {}}})
