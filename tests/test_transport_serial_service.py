@@ -219,6 +219,7 @@ def test_an_answer_the_modem_never_gives_stops_the_transport_for_a_while_and_not
         assert [message["body"].get("text") for message in a.read(wait=10)] == ["tre"]
         assert not list((serial_env / "state").rglob("serial-pending-*")), "no answer is owed any more"
     finally:
-        sender.join(60)
+        if sender.ident is not None:
+            sender.join(60)
         a.close()
         b.close()
