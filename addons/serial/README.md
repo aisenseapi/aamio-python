@@ -237,5 +237,8 @@ away and comes back under its name. It has run on Linux, under WSL, with
 Python 3.10. It is written for macOS as well and has not been run there, and
 Windows has no pty.
 
-That is the port code of the operating system, and no hardware: aamio-serial
-has not yet been tried with a physical modem, a cable or a radio module.
+That is the port code of the operating system, and no hardware. With
+hardware, aamio-serial 0.1.2 ran in the field tests of 10 December 2026,
+through a modem on a development board for each medium: LoRa, ESP-NOW and
+Zigbee with the numbers in the table above, and Bluetooth LE. A cable between
+two machines with no modem has not been tried.

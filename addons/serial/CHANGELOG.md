@@ -4,7 +4,7 @@ aamio-serial, the add-on. Dates are the day the version was committed; it is
 tagged on release, and the two are the same day. Every entry says what changed
 for somebody using it.
 
-## 0.1.2 - 2026-12-09
+## 0.1.2 - 2026-12-13
 
 - **Through a modem, the next frame waits for this one's time at the rate.** A
   modem answers `TXOK` when it has the frame, not when the air has carried it,

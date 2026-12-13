@@ -3,12 +3,12 @@
 aamio-files, the add-on. Dates are the day the version was committed. Every
 entry says what changed for somebody using it.
 
-## 0.4.1 - 2026-12-10
+## 0.4.1 - 2026-12-13
 
 What the field test of 9 December 2026 found, over aamio.at, the local network,
 Bluetooth, Zigbee, LoRa and ESP-NOW, the field round of 10 December with a
-build of it over the same media, and the short round of 11 December. Not
-offered for download yet, and it needs aamio 0.7.10 as 0.4.0 does.
+build of it over the same media, and the short round of 11 December. Offered
+for download at aamio.at, as 0.2.1 is, and it needs aamio 0.7.10.
 
 - **An offer that came before the receiver started is passed over, and said.**
   A receiver took an offer left from an earlier round and waited 300 seconds for
@@ -106,8 +106,8 @@ offered for download yet, and it needs aamio 0.7.10 as 0.4.0 does.
 
 ## 0.4.0 - 2026-12-09
 
-Not offered for download yet, and it needs aamio 0.7.10, which brings what it asks of
-the transport service and is not released yet either. The wire format is unchanged.
+Never offered for download: 0.4.1 followed it before it went out. It needs aamio 0.7.10,
+which brings what it asks of the transport service. The wire format is unchanged.
 
 - **A partner bound to a transport gets the file over it.** LoRa and ESP-NOW
   through aamio-serial, Bluetooth, the local network, TCP and sound: whatever
@@ -134,7 +134,7 @@ the transport service and is not released yet either. The wire format is unchang
 
 ## 0.3.0 - 2026-12-09
 
-Not offered for download yet: 0.2.1 is the version at aamio.at. The wire
+Never offered for download: 0.2.1 stayed the version at aamio.at until 0.4.1. The wire
 format is the same as in 0.2.0 and 0.2.1, `body.data.files` version 1.
 
 - **A receiver can take an offer by its owner's rules, with nobody at the

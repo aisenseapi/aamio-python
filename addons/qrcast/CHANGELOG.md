@@ -4,7 +4,7 @@ aamio-qrcast, the add-on. Dates are the day the version was committed; it is
 tagged on release, and the two are the same day. Every entry says what changed
 for somebody using it.
 
-## Unreleased
+## 0.5.0 - 2026-12-13
 
 - **Knocking on a signed card:** a signed card seen gives the card and its proof as text, in `signed`, and says in
   `knock` how whoever made it is knocked on: `aamio poke send --card CARD --proof PROOF` (`aamio_poke_send` with

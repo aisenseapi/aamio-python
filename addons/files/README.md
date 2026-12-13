@@ -4,14 +4,14 @@ Et selvstendig Python-tillegg for å sende en valgt fil til en bekreftet AAMIO-k
 
 ## Last ned
 
-Versjon 0.2.1 ligger på aamio.at, ikke på PyPI: [hjulet](https://aamio.at/downloads/aamio-files/aamio_files-0.2.1-py3-none-any.whl), [kildepakken](https://aamio.at/downloads/aamio-files/aamio_files-0.2.1.tar.gz) og summene for begge i [SHA256SUMS.txt](https://aamio.at/downloads/aamio-files/SHA256SUMS.txt).
+Versjon 0.4.1 ligger på aamio.at, ikke på PyPI: [hjulet](https://aamio.at/downloads/aamio-files/aamio_files-0.4.1-py3-none-any.whl), [kildepakken](https://aamio.at/downloads/aamio-files/aamio_files-0.4.1.tar.gz) og summene for begge i [SHA256SUMS.txt](https://aamio.at/downloads/aamio-files/SHA256SUMS.txt). Den trenger aamio 0.7.10.
 
 ```sh
-python -m pip install https://aamio.at/downloads/aamio-files/aamio_files-0.2.1-py3-none-any.whl
+python -m pip install https://aamio.at/downloads/aamio-files/aamio_files-0.4.1-py3-none-any.whl
 python -m aamio addon enable files
 ```
 
-Kilden i denne mappen er 0.4.1, som ikke er lagt ut ennå. Den trenger aamio 0.7.10, som heller ikke er utgitt.
+Versjon 0.2.1, som trenger aamio 0.7.9, ligger samme sted, med summene i samme fil.
 
 ## Bygg og kontroller
 

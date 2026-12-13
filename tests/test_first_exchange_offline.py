@@ -22,6 +22,7 @@ before it waits. aamio_partner_add is tested in test_partner_add_asks_the_user.p
 """
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -432,7 +433,15 @@ def test_the_readme_counts_what_pip_installs():
     the last release is named apart, and the next version stops here until the words follow."""
     readme = open(os.path.join(os.path.dirname(HERE), "README.md"), encoding="utf-8").read()
 
-    assert "twenty-nine tools" in readme, "the core, whatever is installed beside it"
+    assert "thirty tools" in readme, "the core, whatever is installed beside it"
+    # And the list under it names exactly the tools the server offers, the core alone: the sentences after the list
+    # name what an add-on brings. In the release check of 13 December 2026 the count said twenty-nine and the list
+    # left aamio_poke_pair out as not yet in a package, in the tree that was to be 0.7.10; a count held by its words
+    # alone says nothing of the names.
+    names = sorted(tool["name"] for tool in mcp_server.TOOLS)
+    assert len(names) == 30, "the count in words above is this number"
+    listed = next(line for line in readme.splitlines() if line.startswith("Tools: ")).split(". ", 1)[0]
+    assert sorted(re.findall(r"`(aamio_[a-z0-9_]+)`", listed)) == names
     if mcp_server.__version__ == "0.6.24":
         assert "In the source and not yet in a package: `aamio_addon_domain_check`" in readme
     elif mcp_server.__version__ == "0.7.4":

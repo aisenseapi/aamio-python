@@ -4,10 +4,10 @@ aamio-bt, the add-on. Dates are the day the version was committed; it is
 tagged on release, and the two are the same day. Every entry says what changed
 for somebody using it.
 
-## 0.1.1 - 2026-12-10
+## 0.1.1 - 2026-12-13
 
 What the field test of 9 December 2026 found between a CardputerZero, Linux
-with BlueZ, and a Windows laptop. Not released yet.
+with BlueZ, and a Windows laptop.
 
 - **On Linux, ready names the adapter's own address.** A socket bound to any
   adapter names itself `00:00:00:00:00:00` there, and 0.1.0 said that as where
