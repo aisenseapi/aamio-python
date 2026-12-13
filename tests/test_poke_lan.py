@@ -451,6 +451,156 @@ def test_a_message_that_opens_a_contact_waits_when_the_contact_cannot_be_written
     assert [message["body"]["text"] for message in got] == ["Her er jeg"] and seen[0] == seen[1] and len(seen) == 2
 
 
+def met_on_lan(meet):
+    """Two homes that met on the local network: a knocked on b's card, b heard it and answered over aamio-lan, and a read
+    the answer, so both hold the contact there. Both run as serve does, so a step over aamio-lan reaches them."""
+    a, b, ports = meet
+    card = door_card(b, ports)
+    heard, sent = hear_while(b, lambda: a.poke_send(card=card["card"], proof=card["proof"], over="lan", text="Hei"))
+    post_id = sent["post"]["id"]
+    assert [one["id"] for one in heard["pokes"]] == [post_id]
+    a.start(require_inbox=False)
+    b.start(require_inbox=False)
+    assert b.poke_answer(post_id, "Ja")["outcome"] == "delivered"
+    assert [message["body"]["text"] for message in a.read(wait=10)] == ["Ja"]
+    for runtime in (a, b):
+        runtime.attention_taken()
+    return a, b, ports, post_id
+
+
+def lan_taken(runtime, wait=10):
+    """The steps of a pairing that came over aamio-lan, as a read hands them over."""
+    return [entry["body"]["data"]["aamio_pair"]["taken"] for entry in runtime.read(wait=wait)
+            if isinstance(entry.get("body"), dict) and isinstance(entry["body"].get("data"), dict) and "aamio_pair" in entry["body"]["data"]]
+
+
+def kept_pair(runtime, post_id):
+    with open(os.path.join(runtime.home, "contacts.json"), encoding="utf-8") as handle:
+        return next(one for one in json.load(handle)["contacts"] if one["id"] == post_id).get("pair")
+
+
+def reopened(runtime, ports, mine, theirs):
+    """The same home after its process stopped and started again, with its transport on its own port as before."""
+    runtime.close()
+    again = Runtime(home=runtime.home, host=NOWHERE, archive=True)
+    again.transport_service().environ = dict(os.environ, **lan_variables(ports[mine], ports[theirs]))
+    return again
+
+
+def paired_on(first, second, post_id):
+    """The rest of a pairing over aamio-lan from where first has asked and second has taken it: the number, the digits and
+    both yeses, and the partner written on both sides."""
+    assert second.poke_pair(post_id)["did"] == "joined" and lan_taken(first) == ["answered"]
+    code = first.poke_pair(post_id)["contact"]["pair"]["code"]
+    assert lan_taken(second) == ["code"]
+    assert first.poke_pair(post_id, code=code, name="kari")["did"] == "said_yes" and lan_taken(second) == ["heard_yes"]
+    assert second.poke_pair(post_id, code=code, name="ola")["did"] == "said_yes"
+    assert lan_taken(first) == ["agreed"]
+    assert [p["name"] for p in first.partner_list()] == ["kari"] and [p["name"] for p in second.partner_list()] == ["ola"]
+    assert kept_pair(first, post_id)["state"] == kept_pair(second, post_id)["state"] == "done"
+
+
+@pytest.mark.parametrize("starter", ["knocker", "answerer"])
+def test_two_homes_that_met_on_the_local_network_pair_over_it(meet, starter):
+    """Step 4c: the steps of poke pair go over aamio-lan to a contact with no reply address at the service, the six digits
+    are said on both sides, and both become partners bound to aamio-lan, the one knocked on to where the poke came from.
+    The one knocked on ran as serve before it answered, and what came over the transport after was handed over all the
+    same."""
+    a, b, ports, post_id = met_on_lan(meet)
+    first, second = (a, b) if starter == "knocker" else (b, a)
+    asked = first.poke_pair(post_id)
+    out = kept_pair(first, post_id)["out"]
+    assert asked["did"] == "asked" and "lan" not in asked and "outbox" not in asked
+    assert (out["step"], out["over"], out["delivered"], out["tries"], out["status"]) == ("commit", "lan", True, [out["id"]], "confirmed")
+    assert lan_taken(second) == ["asked"]
+    paired_on(first, second, post_id)
+    for runtime, other, port in ((a, b, ports[1]), (b, a, ports[0])):
+        config = runtime.transport_service().config
+        assert [route["transport"] for route in config.routes(other.keys.public)] == ["lan"]
+        assert config.addresses()[other.keys.public]["lan"]["address"] == "lan:127.0.0.1:%d" % port, "bound to where the other is reached"
+
+
+def test_a_step_the_other_machine_did_not_take_goes_again_at_the_next_poke_pair(meet):
+    """A step over aamio-lan reaches the other side only while its aamio runs: with it stopped, nothing went, the pairing
+    says how to send it again, and the next poke pair sends it once the other machine runs again."""
+    a, b, ports, post_id = met_on_lan(meet)
+    b.close()
+    a.work_budget = 3
+    with pytest.raises(CodedRuntimeError) as failed:
+        a.poke_pair(post_id)
+    assert failed.value.error_code == "carry_not_sent" and "aamio poke pair %s sends it again" % post_id in str(failed.value)
+    assert kept_pair(a, post_id)["out"] == {"step": "commit", "id": None}, "nothing went, and nothing of a try is kept"
+    b = reopened(b, ports, 1, 0)
+    a.work_budget = None
+    try:
+        b.start(require_inbox=False)
+        assert a.poke_pair(post_id)["did"] == "sent_again" and lan_taken(b) == ["asked"]
+        paired_on(a, b, post_id)
+    finally:
+        b.close()
+
+
+@pytest.mark.parametrize("cut", ["before_the_pairing_wrote_it", "while_the_receipt_was_waited_for"])
+def test_a_stop_around_a_step_on_the_local_network_makes_one_partner_on_each_side(meet, cut):
+    """A stop right after the carrier took the step and before the pairing wrote its mark sends the step once more as a
+    new message, which the other side takes as the same; a stop while its receipt was waited for sends nothing more. Each
+    counted: the messages that carried the step, their marks, and the partners (a review of 13 December 2026)."""
+    a, b, ports, post_id = met_on_lan(meet)
+    service = a.transport_service()
+    marks = []
+
+    def stopped(pk, content, wait=30, stretch=False, queued=None):
+        def stop(mark):
+            marks.append(mark)
+            if cut == "while_the_receipt_was_waited_for":
+                queued(mark)
+            raise KeyboardInterrupt()
+
+        return type(service).send(service, pk, content, wait=wait, stretch=stretch, queued=stop)
+
+    service.send = stopped
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            a.poke_pair(post_id)
+    finally:
+        del service.send
+    out = kept_pair(a, post_id)["out"]
+    assert (out["id"] is None) is (cut == "before_the_pairing_wrote_it")
+    # The carrier has the message, and a, which runs as serve, sends it: b takes it.
+    assert lan_taken(b) == ["asked"]
+    a = reopened(a, ports, 0, 1)
+    try:
+        a.start(require_inbox=False)
+        again = a.poke_pair(post_id)
+        out = kept_pair(a, post_id)["out"]
+        if cut == "before_the_pairing_wrote_it":
+            assert again["did"] == "sent_again" and lan_taken(b) == ["same"], "the step went once more, and was taken as the same"
+            assert len(set(marks + out["tries"])) == 2 and out["delivered"] is True
+        else:
+            assert again["did"] == "nothing" and lan_taken(b, wait=2) == [], "its receipt came, and nothing more went"
+            assert out["tries"] == marks and out["delivered"] is True
+        paired_on(a, b, post_id)
+        assert len(a.partner_list()) == len(b.partner_list()) == 1
+    finally:
+        a.close()
+
+
+def test_an_answer_whose_outcome_was_open_is_asked_of_the_carrier_before_a_pairing(meet):
+    """The one knocked on pairs only once its answer has reached them. An answer on the local network whose receipt came
+    after its send returned is asked of the carrier again, and its mark becomes delivered; one the carrier knows nothing
+    of keeps the pairing from starting, and says why."""
+    a, b, ports, post_id = met_on_lan(meet)
+    action, mark = next((key, value) for key, value in b.effects.items() if isinstance(value, dict) and value.get("post_id") == post_id and value.get("over") == "lan")
+    b.effects[action] = dict(mark, outcome="unknown", message_id="00" * 32 + ":" + "00" * 16 + ":1")
+    with pytest.raises(CodedValueError) as held:
+        b.poke_pair(post_id)
+    assert held.value.error_code == "pair_not_open" and "on the local network" in str(held.value) and lan_taken(a, wait=2) == []
+    b.effects[action] = dict(mark, outcome="unknown")
+    assert b.poke_pair(post_id)["did"] == "asked" and b.effects[action]["outcome"] == "delivered"
+    assert lan_taken(a) == ["asked"]
+    paired_on(b, a, post_id)
+
+
 def test_on_the_command_line(meet, tmp_path, capsys):
     a, b, ports = meet
 

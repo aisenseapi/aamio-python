@@ -17,6 +17,13 @@ not what moved in the source.
   home started again before the answer came. A card used on the board opens no way in on the local network. Every
   message to a contact goes sealed, whatever a profile kept here says. The format is held to `tests/knock_vectors.json`,
   the same in the Node runtime and aamio-php.
+- Pairing on the local network: with a contact from a poke on the local network, `poke pair` sends each step over
+  aamio-lan, sealed to the other key, and keeps the mark of every try. A step is delivered once any try has its receipt,
+  goes again only when none is still with the carrier, and goes once more at once when the other side did not store it,
+  as after its aamio started again. Both become partners bound to aamio-lan, the one knocked on to where the poke came
+  from. A step reaches the other side only while its aamio runs.
+- A home that runs as serve hands over what comes over a transport also when the transports were started first by a
+  send, as by the first answer to a poke on the local network: what the contact sent next was never handed over.
 - Pairing: `poke pair ID` (`aamio_poke_pair` over MCP) makes a contact a partner when both owners want it. Called alone
   it does the step that is due and says where the pairing stands, and a read brings the other side's steps in. Both
   sides then show the same six digits, each owner gets the other side's by a way of their own, and `poke pair ID --code

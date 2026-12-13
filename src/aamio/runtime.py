@@ -6471,7 +6471,10 @@ class Runtime:
     def _pair_send(self, post_id, key, w, message):
         """Send one step to the contact, sealed, and keep which message carried it. The outbox entry says which pairing
         and which step it is, so a step whose id was never written back is found again rather than sent as new bytes,
-        and a step that has not reached them goes again at the next aamio poke pair (a review of 12 December 2026)."""
+        and a step that has not reached them goes again at the next aamio poke pair (a review of 12 December 2026).
+        A contact with no reply address at the service is one from the local network: the step goes over aamio-lan."""
+        if w is None:
+            return self._pair_send_lan(post_id, key, message)
         failed = None
         extra = {"pair_id": post_id, "pair_step": message["step"], "pair_digest": pair_digest(message)}
         try:
@@ -6489,6 +6492,136 @@ class Runtime:
                 self._contacts_write()
         if failed is not None:
             raise failed
+
+    def _pair_wait(self):
+        """How long a step over aamio-lan waits for its receipt: as a message to a partner over a transport, held to a
+        work budget where one is set."""
+        from .transports import WAIT_DEFAULT
+
+        budget = getattr(self, "work_budget", None)
+        return WAIT_DEFAULT if budget is None else max(1, min(WAIT_DEFAULT, int(budget)))
+
+    def _pair_send_lan(self, post_id, key, message):
+        """One step to a contact from the local network, over aamio-lan, sealed by the carrier (step 4c of first contact).
+        The mark the carrier gave it is written into the pairing as soon as the message is in the carrier's outbox, before
+        its receipt is waited for, and how far it came once the send returns. A step whose mark was lost to a stop between
+        the two goes again as a new message, which the other side takes as the same step. What the transport refused before
+        anything went leaves the pairing as it was, and aamio poke pair sends the step again."""
+        service = self.transport_service()
+        if service is None or service.lan_transport() is None:
+            raise CodedRuntimeError("lan_not_here", "the contact %s is on the local network, and this home has no transport there, so the step was not sent. "
+                                    "aamio addon enable lan" % post_id)
+        body = {"from": self.keys.hash[:8], "text": PAIR_TEXT, "data": {"aamio_pair": message}}
+        body.update(self._conversation(key))
+        content = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+        def write(change):
+            with self.lock:
+                record = self._contact_record(post_id)
+                pair = pair_of(record)
+                if pair is not None and isinstance(pair["out"], dict) and pair["out"].get("step") == message["step"]:
+                    out = change(pair["out"])
+                    if out is not None and out != pair["out"]:
+                        record["pair"] = dict(pair, out=out)
+                        self._contacts_write()
+
+        def tried(out, mark, status):
+            # Every try of the step is kept: a receipt for any of them is the step delivered, a late one for an earlier
+            # try as well (a review of 13 December 2026).
+            tries = [one for one in out.get("tries") or [] if isinstance(one, str)] if out.get("over") == "lan" else []
+            return dict(out, id=mark, over="lan", tries=tries + ([mark] if mark not in tries else []), status=status)
+
+        def queued(mark):
+            # Called by the transport once the message is in the carrier's outbox: it goes from here on, also after a
+            # restart, so the pairing knows which one carries its step before the receipt is waited for.
+            try:
+                write(lambda out: tried(out, mark, "queued"))
+            except Exception as error:
+                self.log("contacts: the step %s of the pairing with %s is in the carrier's outbox as %s, and that could not be written down: %s"
+                         % (message["step"], post_id, mark, error))
+
+        try:
+            result = service.send(unb64url(key), content, wait=self._pair_wait(), stretch=getattr(self, "work_budget", None) is None, queued=queued)
+            if result["status"] == "unknown" and result.get("ended") is not None:
+                # The other side said it did not store it, as when its aamio started again after the session was opened:
+                # the carrier asks for it to go again as a new message, in a new session, and so it does here, once.
+                write(lambda out: tried(out, result["mark"], "unknown"))
+                result = service.send(unb64url(key), content, wait=self._pair_wait(), stretch=getattr(self, "work_budget", None) is None, queued=queued)
+        except (CodedRuntimeError, CodedValueError, CodedLookupError) as error:
+            # Each of these is raised before the bytes are in the carrier's outbox: nothing went.
+            code = getattr(error, "error_code", "carry_not_sent")
+            raise CodedRuntimeError(code, "%s The step of the pairing with the contact %s did not go. Their aamio has to run on the local network, as aamio serve, "
+                                    "aamio read --wait or aamio listen, and aamio poke pair %s sends it again." % (str(error).rstrip(), post_id, post_id)) from None
+        status = result["status"]
+        write(lambda out: dict(tried(out, result["mark"], status), **({"delivered": True} if status == "confirmed" else {}))
+              if out.get("id") in (None, result["mark"]) or out.get("over") == "lan" else None)
+        return None
+
+    def _pair_lan_refresh(self, post_id, push=False):
+        """How far the step this side sent last on the local network has come, asked of the carrier with no lock of the
+        home held and written into the pairing: a carrier pumped under the transport's lock tells the home under the
+        home's lock. With push, a step still in the carrier's outbox goes again with the transports running here, and its
+        receipt is waited for, since a message in the outbox goes only while a carrier runs. The caller holds the
+        pairing's lock."""
+        with self.lock:
+            record = self._contact_record(post_id)
+            pair = pair_of(record)
+            out = pair["out"] if pair is not None else None
+            if not isinstance(out, dict) or out.get("over") != "lan" or out.get("delivered") is True:
+                return
+            tries = [one for one in out.get("tries") or [out.get("id")] if isinstance(one, str)]
+            if not tries:
+                return
+        service = self.transport_service()
+        if service is None:
+            return
+        said = {mark: service.outcome(mark)["status"] for mark in tries}
+        waiting = [mark for mark in tries if said[mark] in ("handed_over", "queued")]
+        if push and "confirmed" not in said.values() and waiting:
+            said[waiting[-1]] = service.settle(waiting[-1], self._pair_wait())["status"]
+            waiting = [mark for mark in tries if said[mark] in ("handed_over", "queued")]
+        # Delivered once any try has its receipt; under way while any is still with the carrier, which sends it again
+        # itself; else every try is used up or was not stored, and the step goes again as a new message.
+        status = "confirmed" if "confirmed" in said.values() else said[waiting[-1]] if waiting else "unknown"
+        with self.lock:
+            record = self._contact_record(post_id)
+            pair = pair_of(record)
+            if pair is None or not isinstance(pair["out"], dict) or pair["out"].get("over") != "lan" or [one for one in pair["out"].get("tries") or [pair["out"].get("id")] if isinstance(one, str)] != tries:
+                return
+            out = dict(pair["out"], status=status)
+            if status == "confirmed":
+                out["delivered"] = True
+            if out != pair["out"]:
+                record["pair"] = dict(pair, out=out)
+                self._contacts_write()
+
+    def _lan_answer_refresh(self, post_id):
+        """The first answer from here to a poke heard on the local network, when how it went was open when it was sent:
+        asked of the carrier again with no lock of the home held, and pushed with the transports running when it is
+        still in the carrier's outbox. Its mark becomes delivered once the receipt has come. A pairing waits for that
+        answer, and over aamio-lan a receipt can come long after the answer was sent. The caller holds the pairing's
+        lock."""
+        with self.lock:
+            record = self._contact_record(post_id)
+            if record is None or record.get("role") != "answerer":
+                return
+            action = contact_action_key(self.keys.hash, self._board_identity(), post_id)
+            mark = self._contact_action(action)
+            if (not isinstance(mark, dict) or "envelope" in mark or mark.get("over") != "lan" or mark.get("outcome") not in ("unknown", "attempted")
+                    or not isinstance(mark.get("message_id"), str)):
+                return
+            mark = dict(mark)
+        service = self.transport_service()
+        if service is None:
+            return
+        said = service.outcome(mark["message_id"])
+        if said["status"] in ("handed_over", "queued"):
+            said = service.settle(mark["message_id"], self._pair_wait())
+        if said["status"] == "confirmed":
+            try:
+                self._lan_mark(action, dict(mark, outcome="delivered", at=int(time.time())))
+            except CodedRuntimeError as error:
+                self.log("contacts: %s" % error)
 
     def _pair_sent(self, record, post_id, pair):
         """The outbox entry that carries the step this side sent last: a try of it that reached them, or else one whose
@@ -6525,6 +6658,17 @@ class Runtime:
             return "delivered", None
         if "refused" in out:
             return "refused", None
+        if out.get("over") == "lan":
+            # Over aamio-lan the carrier keeps the message: how far it came is what the pairing last heard of it, which
+            # _pair_lan_refresh asks the carrier for with no lock of the home held. The carrier sends it again itself
+            # while its outcome is open; used up or not stored, the step goes again as a new message.
+            if not isinstance(out.get("id"), str):
+                return "unsent", None
+            if out.get("status") == "confirmed":
+                record["pair"] = dict(pair, out=dict(out, delivered=True))
+                self._contacts_write()
+                return "delivered", None
+            return ("sending", None) if out.get("status") in ("handed_over", "queued") else ("unsent", None)
         entry = self._pair_sent(record, post_id, pair)
         if entry is None:
             # Never added, or forgotten when nothing of it was stored. An entry gone with no mark, which only an outbox
@@ -6614,7 +6758,9 @@ class Runtime:
     def _pair_deliver_pending(self, post_id):
         """The step this side sent last, when it has not reached them, goes again before anything else is done: the
         same bytes while its outcome is open or worth another try, new ones when it never left. One the other side's
-        inbox will not take ends the pairing. The caller holds the pairing's lock. What this did, or None."""
+        inbox will not take ends the pairing. Over aamio-lan, one still in the carrier's outbox goes with the transports
+        running here and its receipt is waited for. The caller holds the pairing's lock. What this did, or None."""
+        self._pair_lan_refresh(post_id, push=True)
         with self.lock:
             record = self._contact_record(post_id)
             pair = pair_of(record)
@@ -6628,10 +6774,11 @@ class Runtime:
                     self._pair_unreachable(record, post_id, entry)
                 return None
             key, w = record.get("key"), contact_reply_address(record.get("w"))
+            lan = lan_reach(record.get("lan")) if w is None else None
             message = pair_message(pair_of(record), post_id) if state == "unsent" else None
         if state == "retry":
             self.outbox_retry(entry["id"])
-        elif message is not None and isinstance(key, str) and key and w is not None:
+        elif message is not None and isinstance(key, str) and key and (w is not None or lan is not None):
             self._pair_send(post_id, key, w, message)
         else:
             return None
@@ -6655,6 +6802,10 @@ class Runtime:
         outcome = outbox_outcome(entry) if "envelope" in entry else entry.get("outcome")
         if outcome == "delivered":
             return
+        if "envelope" not in entry and entry.get("over") == "lan":
+            raise CodedValueError("pair_not_open", "your answer to poke %s has not reached them on the local network yet (its outcome is %s), and a step of the pairing "
+                                  "must not reach them before it, so nothing was sent. Their aamio has to run there, as aamio serve, aamio read --wait or aamio listen, "
+                                  "and aamio poke pair %s asks again" % (post_id, outcome, post_id))
         message_id = entry.get("id") if "envelope" in entry else entry.get("message_id")
         retry = "aamio outbox retry --id %s sends it again." % message_id if "envelope" in entry and outbox_retryable(entry) else "A new pairing needs a new poke."
         raise CodedValueError("pair_not_open", "your answer to poke %s has not been delivered yet (its outcome is %s), and a step of the pairing must not reach them "
@@ -6720,6 +6871,7 @@ class Runtime:
             raise CodedValueError("invalid_name", NEW_PARTNER_NAME)
         self._pairs_finish()
         with self._pair_lock(post_id):
+            self._lan_answer_refresh(post_id)
             again = None if refuse else self._pair_deliver_pending(post_id)
             with self.lock:
                 record = self._contact_record(post_id)
@@ -6729,9 +6881,10 @@ class Runtime:
                 pair = pair_of(record)
                 todo = pair_next(pair)
                 key, w = record.get("key"), contact_reply_address(record.get("w"))
+                lan = lan_reach(record.get("lan")) if w is None else None
                 message, did = None, again or "nothing"
                 if todo not in ("done", "over"):
-                    if not isinstance(key, str) or not key or w is None:
+                    if not isinstance(key, str) or not key or (w is None and lan is None):
                         raise CodedValueError("pair_not_open", "poke %s has not been answered yet, so there is nobody to pair with. A read brings the answer in when it has come" % post_id)
                     if not is_pair_id(post_id):
                         raise CodedValueError("pair_not_possible", "the id of this contact is not one a pairing can be made over, so nothing was sent. aamio partner add NAME KEY adds them by hand")
@@ -6794,6 +6947,14 @@ class Runtime:
             yes = self._pair_yes(record, post_id)
             shown = contact_summary(record, contact_left(record, wall, steady, boot))
         answer = {"contact": shown, "did": did, "note": pair_said(post_id, shown.get("pair"), yes)}
+        out = (pair or {}).get("out") if pair is not None else None
+        if isinstance(out, dict) and out.get("over") == "lan" and state in ("sending", "unsent"):
+            # The step this side sent last on the local network has not reached them: nothing goes on until it has.
+            answer["lan"] = {"marks": [one for one in out.get("tries") or [out.get("id")] if isinstance(one, str)], "status": out.get("status"),
+                             "note": ("The last step from this side is in the carrier's outbox and goes again while a transport runs here: aamio poke pair %s waits for "
+                                      "its receipt." if state == "sending" else
+                                      "The last step from this side has not reached them on the local network. Their aamio has to run there, as aamio serve, aamio "
+                                      "read --wait or aamio listen, and aamio poke pair %s sends it again.") % post_id}
         if entry is not None and state in ("retry", "sending", "unsent"):
             # The step this side sent last has not reached them: nothing goes on until it has.
             answer["outbox"] = {"message_id": entry["id"], "outcome": outbox_outcome(entry),
@@ -6893,6 +7054,7 @@ class Runtime:
         changes nothing, so a finish that stopped halfway is finished by the next. waiting or sending while this
         side's yes has not reached them, else None."""
         with self._pair_lock(post_id):
+            self._pair_lan_refresh(post_id)
             with self.lock:
                 record = self._contact_record(post_id)
                 pair = pair_of(record)
@@ -6909,6 +7071,7 @@ class Runtime:
                     return "sending" if state == "sending" else "waiting"
                 pair = pair_of(record)
                 key, role, card_via = record["key"], record.get("role"), [one for one in record.get("via") or [] if isinstance(one, str)]
+                lan_at = lan_reach(record.get("lan"))
                 held = self.partner_by_key(key)
                 wanted = pair["name"]
                 taken = [p for p in self.partners if p["key"] != key and p["name"].lower() == wanted.lower()]
@@ -6929,8 +7092,12 @@ class Runtime:
             if medium is not None:
                 transport = next((mine for carried, mine in self._media_here() if carried == medium), None)
                 # Where the card said its owner is reached on that medium, for the one who knocked on it. The other
-                # side learns where the knocker is from the first envelope that comes over the transport.
-                address = next((entry for entry in card_via if entry.split(":", 1)[0] == medium and ":" in entry), None) if role == "knocker" else None
+                # side learns where the knocker is from the first envelope that comes over the transport, or, met on the
+                # local network, from the place the poke came from, which the contact holds (step 4c of first contact).
+                if role == "knocker":
+                    address = next((entry for entry in card_via if entry.split(":", 1)[0] == medium and ":" in entry), None)
+                else:
+                    address = lan_at if medium == "lan" else None
                 try:
                     if transport is not None:
                         from . import transports

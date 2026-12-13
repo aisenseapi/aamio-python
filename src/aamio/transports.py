@@ -504,6 +504,12 @@ class Service:
                 return self
             if offer is not None:
                 self.offer = offer
+            elif self.offer is None and getattr(self.runtime, "listener", None) is not None:
+                # A runtime with a listener hands over what comes over a transport where read takes it, also when the
+                # transports were started first by a send. Started so with nothing bound, as by the first answer to a poke
+                # on the local network from a home that ran as serve before it, what the contact sent was never handed
+                # over (step 4c of first contact).
+                self.offer = getattr(self.runtime, "_offer_carried", None)
             self._add(self.wanted())
             self._start_due()
             if self.offer is not None:
@@ -956,7 +962,7 @@ class Service:
         profile = self.profile_for(pk)
         return carrier.usable_session(pk, profile["lifetime"] - profile["challenge_window"])
 
-    def send(self, pk, content, wait=WAIT_DEFAULT, stretch=False):
+    def send(self, pk, content, wait=WAIT_DEFAULT, stretch=False, queued=None):
         """content to pk over its first transport, in an open session or in a new one: its mark, the sha256 of its
         envelope and how far it came, and for the trace its size and whether it went sealed.
 
@@ -972,6 +978,11 @@ class Service:
         queued when the message waits in the outbox for room, and unknown when
         its tries are used without a receipt. A partner that gives no
         challenge within wait gets nothing: carry_not_sent.
+
+        queued, when given, is told the mark as soon as the message is in the
+        outbox, before its receipt is waited for, with no lock of the service
+        held: a caller that keeps which message carried what writes it down
+        then, and a stop while the receipt is waited for loses nothing of it.
         """
         route = self.route_of(pk)
         if route is None:
@@ -1019,6 +1030,10 @@ class Service:
             # What went, as the outbox keeps it: the envelope, and its sha256.
             written = self.carry().durable["outbox"][key]
             envelope = bytes.fromhex(written["envelope"])
+        if queued is not None:
+            # Outside the lock: the caller writes down where the message is under a lock of its own, which a carrier
+            # pumped under this one may be waiting for.
+            queued(key)
         state = self.carry()
         self._wait(lambda: state.outcome(key) != "waiting", until)
         with self.lock:
@@ -1086,6 +1101,15 @@ class Service:
         if status == "waiting":
             status = "handed_over" if handed else "queued"
         return {"status": status, "ended": ended}
+
+    def settle(self, mark, wait=WAIT_DEFAULT):
+        """How far a message sent over a transport has come, as outcome says it, after up to wait seconds with the
+        transports running: a message in the outbox goes again only while its carrier runs, as after the process that
+        sent it stopped, so a caller that goes on with it later starts them here and waits for its receipt."""
+        self.start()
+        state = self.carry()
+        self._wait(lambda: state.outcome(mark) != "waiting", time.monotonic() + wait)
+        return self.outcome(mark)
 
     def refused(self, pk):
         """What this process turned away of what a partner sent over a transport, each once: session, code, and
