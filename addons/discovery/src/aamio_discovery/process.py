@@ -195,11 +195,14 @@ def _heard_card(text, proof, sources, kind, now, core):
             # On a machine whose clock is not trusted, the poke goes over the local network when the card names a place
             # there: the machine that made the card judges its end, and through the board it would be judged here.
             lan = untrusted and any(isinstance(one, str) and one.startswith("lan:") for one in found.get("via") or [])
-            item["knock"] = _by(kind,
-                                ("aamio poke send --card \"%s\" --proof %s --over lan knocks on whoever made the card, on the local network: they see your poke and may "
-                                 "answer once, sealed to your key." if lan else
-                                 "aamio poke send --card \"%s\" --proof %s knocks on whoever made the card: they see your poke and may answer once, sealed to your key.") % (text, proof),
-                                "aamio_poke_send with the card and the proof in signed knocks on whoever made the card: they see your poke and may answer once, sealed to your key.")
+            there = ("aamio poke send --card \"%s\" --proof %s --over lan knocks on whoever made the card, on the local network: they see your poke and may "
+                     "answer once, sealed to your key." % (text, proof))
+            if lan:
+                item["knock"] = _by(kind, there, "A poke on the local network goes from the command line only: " + there)
+            else:
+                item["knock"] = _by(kind,
+                                    "aamio poke send --card \"%s\" --proof %s knocks on whoever made the card: they see your poke and may answer once, sealed to your key." % (text, proof),
+                                    "aamio_poke_send with the card and the proof in signed knocks on whoever made the card: they see your poke and may answer once, sealed to your key.")
     return item
 
 
@@ -227,13 +230,20 @@ def listen(arguments, kind, clock, receive=datagrams.listen, core=None):
     def passed_over(reason):
         reasons[reason] = reasons.get(reason, 0) + 1
 
-    knocks, knock_order = {}, []
-    for source, data in got["heard"]:
+    knocks, knock_order, first = {}, [], {}
+    # When each came, from the start of the listening: the core counts a poke's time from it where its clock is not
+    # trusted. A receiver that does not say it gives none.
+    after = got.get("after_ms")
+    after = after if isinstance(after, list) and len(after) == len(got["heard"]) else None
+    for index, (source, data) in enumerate(got["heard"]):
         text = datagrams.knock_of(data)
         if text is not None:
             if text not in knocks:
                 knocks[text] = []
                 knock_order.append(text)
+                at = after[index] if after is not None else None
+                if type(at) is int and at >= 0:
+                    first[text] = at
             if source not in knocks[text]:
                 knocks[text].append(source)
             continue
@@ -262,7 +272,7 @@ def listen(arguments, kind, clock, receive=datagrams.listen, core=None):
     result = {"status": "heard" if heard or knock_order else "nothing_heard", "cards": heard, "bound": got["bound"], "seconds": seconds,
               "received_datagrams": got["received"], "ignored_datagrams": sum(reasons.values()), "ignored_reasons": reasons}
     if knock_order:
-        result["knocks"] = [{"knock": text, "heard_from": knocks[text]} for text in knock_order]
+        result["knocks"] = [dict({"knock": text, "heard_from": knocks[text]}, **({"heard_after_ms": first[text]} if text in first else {})) for text in knock_order]
         result["knocks_note"] = KNOCKS
     if not heard and not knock_order:
         result["note"] = ("No card was heard in %d seconds. Whoever announces sends to this machine's address and port %d, or to the "

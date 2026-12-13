@@ -82,4 +82,6 @@ link-local, and a card that ended more than two minutes ago unless the core says
 A poke on the local network is `AK1`, a newline, its body, a newline and its signature, made and signed by the core with
 `aamio poke send --over lan`: at most 2048 bytes of UTF-8. This add-on sends it as it is and checks nothing in it but
 its start, its size and that it is text, and `listen` gives the ones it hears under `knocks`, as text and once each, for
-`aamio poke hear` to check and take in. It holds no key and writes nothing to the home.
+`aamio poke hear` to check and take in, each with `heard_after_ms`, the milliseconds from the start of the listening to
+when it was first heard: a core whose clock is not trusted counts the poke's time from it. It holds no key and writes
+nothing to the home.

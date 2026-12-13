@@ -41,8 +41,10 @@ def medium_of(entry):
 
 
 def text(address, key, expires, name=None, via=None):
-    """The card's text, in the order aamio-earshot and aamio-qrcast make it: n, t, v and k."""
-    parts = (["n=" + name] if name else []) + ["t=%d" % expires] + (["v=" + ",".join(via)] if via else []) + ["k=" + key]
+    """The card's text, in the order aamio-earshot and aamio-qrcast make it: n, t, v and k. t has nine digits at least:
+    every reader takes 9 to 11, and a machine with no clock that starts at 1970 makes a card that ends at a time of a few
+    digits (a review of 13 December 2026)."""
+    parts = (["n=" + name] if name else []) + ["t=%09d" % expires] + (["v=" + ",".join(via)] if via else []) + ["k=" + key]
     return PREFIX + address + "?" + "&".join(parts)
 
 

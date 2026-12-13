@@ -9,6 +9,7 @@ import os
 import socket
 import sys
 import threading
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -39,11 +40,12 @@ def request(kind, call, core=None, **arguments):
 class Network:
     """The network as the process sees it: what was sent, and what a listening hears."""
 
-    def __init__(self, heard=(), error=None):
+    def __init__(self, heard=(), error=None, after_ms=None):
         self.sent = []
         self.listened = []
         self.heard = list(heard)
         self.error = error
+        self.after_ms = after_ms
 
     def send(self, data, host, port, source=None, broadcast=False, repeat=1, interval=1.0):
         if self.error:
@@ -55,7 +57,10 @@ class Network:
         if self.error:
             raise self.error
         self.listened.append((bind, port, seconds, str(network) if network is not None else None))
-        return {"bound": ["%s:%d" % (bind, port)], "heard": list(self.heard), "received": len(self.heard), "ignored": 0, "reasons": {}}
+        got = {"bound": ["%s:%d" % (bind, port)], "heard": list(self.heard), "received": len(self.heard), "ignored": 0, "reasons": {}}
+        if self.after_ms is not None:
+            got["after_ms"] = list(self.after_ms)
+        return got
 
 
 def run(asked, network=None, now=NOW):
@@ -238,6 +243,18 @@ def test_knocks_heard_come_back_as_text_for_the_core_and_count_as_heard():
     assert "knocks" not in plain and "knocks_note" not in plain
 
 
+def test_the_add_on_says_when_each_poke_was_first_heard_counted_from_the_start_of_the_listening():
+    """A core whose clock is not trusted counts a poke's time from when it came, so the add-on says it: the milliseconds
+    from the start of the listening to the first time each poke was heard. A receiver that gives no times gives none, and
+    neither does one whose times do not fit what it heard (a review of 13 December 2026)."""
+    heard = [("192.168.1.31:51000", KNOCK.encode()), ("192.168.1.40:52000", KNOCK.encode()), ("192.168.1.31:51000", card_datagram())]
+    timed = run(request("command", "listen", bind="192.168.1.20"), Network(heard, after_ms=[1250, 4000, 4100]))["result"]
+    assert timed["knocks"] == [{"knock": KNOCK, "heard_from": ["192.168.1.31:51000", "192.168.1.40:52000"], "heard_after_ms": 1250}]
+    for times in (None, [1250, 4000], [-1, 4000, 4100], ["1250", 4000, 4100], [True, 4000, 4100]):
+        untimed = run(request("command", "listen", bind="192.168.1.20"), Network(heard, after_ms=times))["result"]
+        assert untimed["knocks"] == [{"knock": KNOCK, "heard_from": ["192.168.1.31:51000", "192.168.1.40:52000"]}], times
+
+
 # ----------------------------------------------------------------- real sockets on the loopback
 
 def listening_on(port, seconds, **arguments):
@@ -268,6 +285,24 @@ def test_a_card_announced_on_the_loopback_is_heard_and_a_second_listener_cannot_
     result = heard["result"]
     assert heard["exit_code"] == 0 and result["bound"] == ["127.0.0.1:%d" % port] and len(result["cards"]) == 1 and result["received_datagrams"] == 2
     assert result["cards"][0]["signature"] == "verified" and result["cards"][0]["heard_from"][0].startswith("127.0.0.1:") and "knock" in result["cards"][0]
+
+
+def test_a_listening_says_when_each_datagram_came():
+    """The milliseconds from the start of the listening to each datagram it keeps, in the order they came."""
+    port = free_udp_port()
+    bound, got = threading.Event(), {}
+    thread = threading.Thread(target=lambda: got.update(datagrams.listen("127.0.0.1", port, 2, ready=bound.set)))
+    thread.start()
+    try:
+        assert bound.wait(10)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.sendto(KNOCK.encode(), ("127.0.0.1", port))
+            time.sleep(0.3)
+            sock.sendto(KNOCK.encode(), ("127.0.0.1", port))
+    finally:
+        thread.join(10)
+    after = got["after_ms"]
+    assert len(got["heard"]) == len(after) == 2 and all(type(one) is int and 0 <= one <= 2500 for one in after) and after[1] >= after[0] + 200, after
 
 
 def test_a_datagram_larger_than_the_most_is_counted_and_passed_over():
@@ -313,7 +348,8 @@ def test_a_card_heard_by_a_machine_whose_clock_is_not_trusted_is_shown_and_offer
 
 def test_on_a_machine_whose_clock_is_not_trusted_the_advice_knocks_over_the_local_network_where_the_card_names_a_place():
     """Through the board the end of a card is judged by this clock, so the advice for a card shown whatever its end goes over
-    the local network, where the machine that made the card judges it. Over MCP a poke goes through the board."""
+    the local network, where the machine that made the card judges it, on the command line also when the card was heard
+    over MCP (a review of 13 December 2026)."""
     keys = Keys(bytes(range(64, 96)))
     text = core_cards.text("k7rq2m4xw5tbz3yd6ena", keys.public, NOW + 600, "field", ["lan:192.168.1.31:47476"])
     proof = core_cards.proof(keys, text)
@@ -324,7 +360,9 @@ def test_on_a_machine_whose_clock_is_not_trusted_the_advice_knocks_over_the_loca
     (trusted,) = run(request("command", "listen", core=KNOCKS, bind="192.168.1.20"), network, now=NOW)["result"]["cards"]
     assert trusted["knock"].startswith('aamio poke send --card "%s" --proof %s knocks' % (text, proof)), "a clock that is trusted keeps the advice it had"
     (tool,) = run(request("tool", "aamio_addon_discovery_listen", core=untrusted, bind="192.168.1.20"), network, now=NOW + 10 ** 6)["result"]["cards"]
-    assert tool["knock"].startswith("aamio_poke_send") and "--over lan" not in tool["knock"]
+    assert tool["knock"] == "A poke on the local network goes from the command line only: " + heard["knock"], "over MCP the board would judge the card here"
+    (board,) = run(request("tool", "aamio_addon_discovery_listen", core=KNOCKS, bind="192.168.1.20"), network, now=NOW)["result"]["cards"]
+    assert board["knock"].startswith("aamio_poke_send"), "a clock that is trusted keeps the board's advice over MCP"
     (plain,) = run(request("command", "listen", core=untrusted, bind="192.168.1.20"), Network([("192.168.1.31:51000", card_datagram())]), now=NOW)["result"]["cards"]
     assert "--over lan" not in plain["knock"], "a card that names no place on the local network keeps the board's advice"
 

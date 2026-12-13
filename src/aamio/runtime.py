@@ -436,6 +436,14 @@ def refuse_pair_step(data):
                               "so nothing was sent")
 
 
+def _pair_step_in(entry):
+    """Whether a message carries a step of a pairing: one from a key that is a partner now is a late one, and is looked at
+    as a step, so it is said as such and is no ordinary message (a review of 13 December 2026)."""
+    body = entry.get("body")
+    data = body.get("data") if isinstance(body, dict) else None
+    return isinstance(data, dict) and "aamio_pair" in data
+
+
 class ContactsNotKept(Exception):
     """What a message does to a contact could not be written down: the read takes it again at its next round."""
 
@@ -6091,6 +6099,7 @@ class Runtime:
         for name, value in (("seconds", seconds), ("broadcast", broadcast)):
             if value is not None:
                 arguments[name] = str(value)
+        started = int(time.time())
         result = self._discovery_call("listen", arguments)
         now = int(time.time())
         trusted = self.pokes.clock_trusted()
@@ -6107,8 +6116,15 @@ class Runtime:
                 refused[why.error_code] = refused.get(why.error_code, 0) + 1
                 continue
             if not trusted:
-                # Its time from when it came: the time it carries is the sender's clock, judged by none here.
-                made = dict(made, expire_at=now + made["ttl"])
+                # Its time from when it came: the time it carries is the sender's clock, judged by none here. When it came
+                # is what the add-on heard, counted from before the listening began, so a poke never lives longer than it
+                # asked; one the add-on gives no time for counts from then (a review of 13 December 2026).
+                after = one.get("heard_after_ms")
+                came = started + (max(0, min(after // 1000, now - started)) if type(after) is int and after >= 0 else 0)
+                if came + made["ttl"] <= now:
+                    refused["knock_expired"] = refused.get("knock_expired", 0) + 1
+                    continue
+                made = dict(made, expire_at=came + made["ttl"])
             if self.pokes.take_knock(made, door, address, now):
                 kept.append(made["id"])
         shown = []
@@ -6237,11 +6253,9 @@ class Runtime:
         if held is None:
             # No file the home is kept by: one that cannot be read is read as not there, and written over. That it could
             # not be read is kept, for what must not take that for no contacts.
-            self.__dict__["contacts_unread"] = self._contacts_unreadable()
-            kept = self._load_json("contacts.json", {})
-            listed = kept.get("contacts") if isinstance(kept, dict) else None
+            listed, self.__dict__["contacts_unread"] = self._contacts_read()
             # What is no record in the list has no time left, and goes out with the ones that are over.
-            held = self.contacts = list(listed) if isinstance(listed, list) else []
+            held = self.contacts = listed
             self._lan_routes_held()
         wall, steady, boot = self._clocks()
         live = [one for one in held if contact_left(one, wall, steady, boot) > 0]
@@ -6250,23 +6264,28 @@ class Runtime:
             self._contacts_write()
         return held
 
-    def _contacts_unreadable(self):
-        """Whether contacts.json is there and cannot be read: a file that is not there, or is empty, holds no contacts, and
-        one that cannot be read or holds no list of them says nothing of them."""
+    def _contacts_read(self):
+        """contacts.json read once: what it lists, and whether it says nothing sure of the contacts. A file that is not
+        there, or is empty, holds none. One that cannot be read, holds no list of them, or lists something that is no
+        record says nothing sure of them, and what it lists is read as far as it goes. Both come from the same bytes: a
+        second read that failed alone was taken for no contacts (a review of 13 December 2026)."""
         try:
             with open(self._path("contacts.json"), "rb") as handle:
                 text = handle.read().decode(storage.HOME_ENCODING)
         except FileNotFoundError:
-            return False
+            return [], False
         except (OSError, UnicodeDecodeError):
-            return True
+            return [], True
         if not text.strip():
-            return False
+            return [], False
         try:
             value = json.loads(text)
         except ValueError:
-            return True
-        return not (isinstance(value, dict) and isinstance(value.get("contacts"), list))
+            return [], True
+        listed = value.get("contacts") if isinstance(value, dict) else None
+        if not isinstance(listed, list):
+            return [], True
+        return list(listed), any(not isinstance(one, dict) for one in listed)
 
     def _contacts_keep(self):
         """contacts.json, written whole, or the reason it could not be: for what a read takes into a contact, which is not
@@ -7601,11 +7620,12 @@ class Runtime:
             if self._withheld_since(entry):
                 self._release_receipt(entry)
                 continue
-            if entry.get("mark") is not None and self.partner_by_key(entry["from_key"]) is None:
-                if entry["from_key"] not in self.lan_routes_now():
+            if entry.get("mark") is not None:
+                partner = self.partner_by_key(entry["from_key"]) is not None
+                if not partner and entry["from_key"] not in self.lan_routes_now():
                     self._carried_withheld(entry)
                     continue
-                if not self._carried_contact(entry):
+                if (not partner or _pair_step_in(entry)) and not self._carried_contact(entry):
                     # contacts.json could not be written: the message waits, first, for the next read, and nothing after
                     # it goes before it. The transport offered it once and does not again, so it is never let go here.
                     waiting.insert(0, entry)
@@ -8031,7 +8051,8 @@ class Runtime:
         ready = []
         for entry in entries:
             if self.partner_by_key(entry["from_key"]) is not None:
-                ready.append(entry)
+                if not _pair_step_in(entry) or self._carried_contact(entry):
+                    ready.append(entry)
             elif entry["from_key"] in self.lan_routes_now():
                 if self._carried_contact(entry):
                     ready.append(entry)

@@ -709,3 +709,84 @@ def test_poke_hear_tells_the_add_on_whether_the_clock_is_trusted(meet, monkeypat
     b.poke_clock("untrusted")
     b.poke_hear("127.0.0.1")
     assert told == [("listen", False), ("listen", True)]
+
+
+def test_two_machines_whose_clocks_stand_near_1970_meet_on_the_local_network(meet, monkeypatch):
+    """A machine with no clock starts at 1970, and its card ends at a time of a few digits, written as nine, which every
+    reader takes. With the clock not trusted on both, a poke goes from one to the other on the local network and is kept
+    (a review of 13 December 2026)."""
+    a, b, ports = meet
+    sent = []
+    monkeypatch.setattr(a, "_discovery_call", lambda name, arguments: sent.append(arguments["knock"]) or {"status": "sent", "to": "127.0.0.1:%d" % ports[2], "datagrams": 3})
+    monkeypatch.setattr(b, "_discovery_call", heard_as(b, ports, sent))
+    with mock.patch.object(time, "time", return_value=5.0):
+        card = door_card(b, ports)
+        assert "t=000003605" in card["card"] and cards.read(card["card"])["expires_at"] == 3605, card["card"]
+        assert cards.check(card["card"], card["proof"], None) == "verified" and cards.check(card["card"], card["proof"], 3605) == "expired"
+        for runtime in (a, b):
+            runtime.poke_clock("untrusted")
+        a.poke_send(card=card["card"], proof=card["proof"], over="lan", text="Hei")
+        said = b.poke_hear("127.0.0.1")
+    assert len(sent) == 1 and said["refused"] == {} and len(said["pokes"]) == 1, said
+
+
+def test_on_a_machine_whose_clock_is_not_trusted_a_poke_counts_from_when_the_add_on_heard_it(meet, monkeypatch):
+    """A poke heard at the start of a long listening is not given the time the listening ended: it counts from when the
+    add-on heard it, from before the listening began, and one the add-on gives no time for counts from then. One whose
+    time ran out while the listening went on is turned down (a review of 13 December 2026)."""
+    a, b, ports = meet
+    card = door_card(b, ports)
+    b.poke_clock("untrusted")
+    clock = [float(int(time.time()))]
+    start = int(clock[0])
+
+    def made(words, ttl):
+        return knock.make(a.keys, card["card"], "lan:127.0.0.1:%d" % ports[0], "Hei", words, start, ttl).decode("utf-8")
+
+    knocks = [(made("tidlig", 60), 2000), (made("sent", 60), 30500), (made("uten tid", 600), None)]
+
+    def listened(name, arguments):
+        clock[0] += 65
+        return {"status": "heard", "cards": [], "bound": ["127.0.0.1:%d" % ports[2]], "seconds": 60,
+                "knocks": [dict({"knock": text, "heard_from": ["127.0.0.1:1"]}, **({"heard_after_ms": after} if after is not None else {})) for text, after in knocks]}
+
+    monkeypatch.setattr(b, "_discovery_call", listened)
+    with mock.patch.object(time, "time", lambda: clock[0]):
+        said = b.poke_hear("127.0.0.1")
+        kept = {b.pokes.record(one["id"])["text"]: b.pokes.record(one["id"])["expire_at"] for one in said["pokes"]}
+    assert said["refused"] == {"knock_expired": 1} and kept == {"sent": start + 30 + 60, "uten tid": start + 600}, (said["refused"], kept, start)
+
+
+def test_a_late_yes_after_a_stop_is_said_as_a_step_of_a_pairing_that_is_over(meet):
+    """A stop right after the carrier took the last yes, before the pairing wrote its mark: the other side became a partner
+    on that yes, and the yes that goes again at the next poke pair comes from a partner. It is looked at as a step, said as
+    one of a pairing that is over, and is no ordinary message (a review of 13 December 2026)."""
+    a, b, ports, post_id = met_on_lan(meet)
+    assert a.poke_pair(post_id)["did"] == "asked" and lan_taken(b) == ["asked"]
+    assert b.poke_pair(post_id)["did"] == "joined" and lan_taken(a) == ["answered"]
+    code = a.poke_pair(post_id)["contact"]["pair"]["code"]
+    assert lan_taken(b) == ["code"]
+    assert a.poke_pair(post_id, code=code, name="kari")["did"] == "said_yes" and lan_taken(b) == ["heard_yes"]
+    service = b.transport_service()
+
+    def stopped(pk, content, wait=30, stretch=False, queued=None):
+        def stop(mark):
+            raise KeyboardInterrupt()
+
+        return type(service).send(service, pk, content, wait=wait, stretch=stretch, queued=stop)
+
+    service.send = stopped
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            b.poke_pair(post_id, code=code, name="ola")
+    finally:
+        del service.send
+    assert lan_taken(a) == ["agreed"] and [p["name"] for p in a.partner_list()] == ["kari"]
+    b = reopened(b, ports, 1, 0)
+    try:
+        b.start(require_inbox=False)
+        assert b.poke_pair(post_id)["did"] == "sent_again"
+        assert lan_taken(a) == ["over"], "the yes that went again is a step of a pairing that is over"
+        assert [p["name"] for p in a.partner_list()] == ["kari"] and [p["name"] for p in b.partner_list()] == ["ola"]
+    finally:
+        b.close()

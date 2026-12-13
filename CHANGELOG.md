@@ -26,6 +26,8 @@ not what moved in the source.
   it came, leaves the end of a card heard or knocked on there to the machine that made it, and says so to an add-on as
   `clock` in what a request says of aamio. The card a poke knocks on still has to be good by this clock, which made it.
   `poke clock trusted` takes it back, and `poke clock` says which it is.
+- A card's end is written with nine digits at least. Every reader takes 9 to 11, and a machine whose clock stands near
+  1970, as one with no clock does when it starts, made a card that ends at a time of a few digits, which no reader took.
 - A home that runs as serve hands over what comes over a transport also when the transports were started first by a
   send, as by the first answer to a poke on the local network: what the contact sent next was never handed over.
 - Pairing: `poke pair ID` (`aamio_poke_pair` over MCP) makes a contact a partner when both owners want it. Called alone

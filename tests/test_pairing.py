@@ -5,6 +5,8 @@ keeps the pairing with its contact, sends and reads the steps, takes each owner'
 against the fake service and board the poke tests use.
 """
 
+import builtins
+import errno
 import json
 import os
 import re
@@ -1449,10 +1451,12 @@ def test_a_yes_whose_second_try_was_stored_with_its_answer_lost_goes_on_as_that_
     assert taken(a) == ["agreed", "replay"] and [p["name"] for p in a.partner_list()] == ["kari"] and [p["name"] for p in b.partner_list()] == ["ola"]
 
 
-def test_a_step_is_not_forgotten_while_contacts_json_cannot_be_read():
+@pytest.mark.parametrize("damaged", [b"{not json", b'{"version": 1, "contacts": {}}', b'{"version": 1, "contacts": [null]}'], ids=["not_json", "no_list", "no_record"])
+def test_a_step_is_not_forgotten_while_contacts_json_cannot_be_read(damaged):
     # The yes was stored at the service with its answer lost. With contacts.json unreadable for the process that forgot
     # it, the step looked like no pairing's and went, and the next poke pair sent the yes again as a new message (a
-    # review of 13 December 2026).
+    # review of 13 December 2026). A file that holds no list of contacts, or lists something that is no record, says
+    # nothing sure of them either.
     pair, clock, post_id, code = to_the_code()
     a, b = pair.sender, pair.receiver
     a.poke_pair(post_id, code=code, name="kari")
@@ -1469,7 +1473,7 @@ def test_a_step_is_not_forgotten_while_contacts_json_cannot_be_read():
         whole = handle.read()
     b.close()
     with open(path, "wb") as handle:
-        handle.write(b"{not json")
+        handle.write(damaged)
     pair.receiver = b = clock.hold(restarted(pair.service, b))
     for attempt in range(2):
         with pytest.raises(CodedRuntimeError) as unread:
@@ -1479,6 +1483,43 @@ def test_a_step_is_not_forgotten_while_contacts_json_cannot_be_read():
     with open(path, "wb") as handle:
         handle.write(whole)
     pair.receiver = b = clock.hold(restarted(pair.service, b))
+    again = b.poke_pair(post_id)
+    assert again["contact"]["pair"]["state"] == "done" and yes_of(b) == [message_id]
+    assert taken(a) == ["agreed", "replay"] and [p["name"] for p in a.partner_list()] == ["kari"] and [p["name"] for p in b.partner_list()] == ["ola"]
+
+
+def test_a_step_is_not_forgotten_when_one_read_of_contacts_json_fails(monkeypatch):
+    # What contacts.json lists and whether it can be trusted come from one read: a read that failed alone, after one that
+    # did not, was taken for no contacts, and let the open step be forgotten (a review of 13 December 2026).
+    pair, clock, post_id, code = to_the_code()
+    a, b = pair.sender, pair.receiver
+    a.poke_pair(post_id, code=code, name="kari")
+    assert taken(b) == ["heard_yes"]
+    post = answer_with(b, 0, stored=True)
+    try:
+        with pytest.raises(SendFailed) as failed:
+            b.poke_pair(post_id, code=code, name="ola")
+    finally:
+        b.client.post = post
+    message_id = failed.value.message_id
+    b.close()
+    real_open, reads = builtins.open, []
+
+    def flaky(path, mode="r", *args, **kwargs):
+        if os.path.basename(str(path)) == "contacts.json" and "r" in mode and not set("wax+") & set(mode):
+            reads.append(path)
+            if len(reads) == 2:
+                raise OSError(errno.EIO, "the disk did not answer (test)")
+        return real_open(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "open", flaky)
+    try:
+        pair.receiver = b = clock.hold(restarted(pair.service, b))
+        with pytest.raises((CodedValueError, CodedRuntimeError)) as kept:
+            b.outbox_forget(message_id)
+    finally:
+        monkeypatch.setattr(builtins, "open", real_open)
+    assert kept.value.error_code in ("pair_step_open", "state_unreadable") and message_id in b.outbox, (kept.value.error_code, reads)
     again = b.poke_pair(post_id)
     assert again["contact"]["pair"]["state"] == "done" and yes_of(b) == [message_id]
     assert taken(a) == ["agreed", "replay"] and [p["name"] for p in a.partner_list()] == ["kari"] and [p["name"] for p in b.partner_list()] == ["ola"]

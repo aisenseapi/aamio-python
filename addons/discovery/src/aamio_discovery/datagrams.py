@@ -163,12 +163,13 @@ def own_broadcast_socket():
 
 def listen(bind, port, seconds, network=None, clock=time.monotonic, ready=None):
     """What came to bind:port for seconds, and to the broadcast address of network as well when it is given:
-    {"bound", "heard": [(source, data)], "received", "ignored", "reasons"}. OSError when a socket cannot be bound.
+    {"bound", "heard": [(source, data)], "after_ms", "received", "ignored", "reasons"}, where after_ms has, for each one
+    heard, the milliseconds from the start of the listening to when it came. OSError when a socket cannot be bound.
     ready, when given, is called once every socket is bound, and never when one could not be."""
     addresses = [(bind, port)]
     if network is not None and own_broadcast_socket():
         addresses.append((str(network.broadcast_address), port))
-    heard, received, reasons = [], 0, {}
+    heard, after, received, reasons = [], [], 0, {}
 
     def passed_over(reason):
         reasons[reason] = reasons.get(reason, 0) + 1
@@ -183,7 +184,8 @@ def listen(bind, port, seconds, network=None, clock=time.monotonic, ready=None):
             sockets.append(sock)
         if ready is not None:
             ready()
-        until = clock() + seconds
+        start = clock()
+        until = start + seconds
         while True:
             left = until - clock()
             if left <= 0:
@@ -212,5 +214,6 @@ def listen(bind, port, seconds, network=None, clock=time.monotonic, ready=None):
                     passed_over("too_many")
                     continue
                 heard.append(("%s:%d" % source, data))
-    return {"bound": ["%s:%d" % address for address in addresses], "heard": heard, "received": received,
+                after.append(max(0, int((clock() - start) * 1000)))
+    return {"bound": ["%s:%d" % address for address in addresses], "heard": heard, "after_ms": after, "received": received,
             "ignored": sum(reasons.values()), "reasons": reasons}

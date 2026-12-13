@@ -299,6 +299,16 @@
    }
   },
   {
+   "about": "an end written as nine digits, as a machine whose clock stands near 1970 makes it",
+   "text": "aamio:scope/k7rq2m4xw5tbz3yd6ena?t=000003600",
+   "card": {
+    "kind": "scope",
+    "address": "k7rq2m4xw5tbz3yd6ena",
+    "name": null,
+    "expires_at": 3600
+   }
+  },
+  {
    "about": "a Bluetooth address and the key",
    "text": "aamio:scope/k7rq2m4xw5tbz3yd6ena?t=1794153600&v=bt:00:00:5E:00:53:01&k=ebVWLo_mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ",
    "card": {
