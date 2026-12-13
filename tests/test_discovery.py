@@ -333,16 +333,27 @@ def test_a_card_heard_after_its_end_is_shown_without_a_way_to_knock_on_it():
         assert heard["signature"] == "verified" and "knock" not in heard and "It has ended" in heard["note"] and "good until" not in heard["note"], now
 
 
-def test_a_card_heard_by_a_machine_whose_clock_is_not_trusted_is_shown_and_offered_whatever_its_end():
-    """A core whose owner does not trust its clock says so, and the end of a card heard is left to the machine that made
-    it, which checks a poke sent with it (step 4d of first contact)."""
-    network = Network([("192.168.1.31:51000", card_datagram())])
-    expires = card.read(SIGNED["card"])["expires_at"]
+def test_a_card_heard_by_a_machine_whose_clock_is_not_trusted_is_shown_and_offered_whatever_its_end_where_it_names_a_place_there():
+    """A core whose owner does not trust its clock says so. The end of a card with a place on the local network is left to
+    the machine that made it, which checks a poke sent with it there (step 4d of first contact). One with no place there
+    goes through the board, where the core judges its end by this clock, so once it has ended by it, it is shown with no way
+    to knock and what to do instead (a review of 13 December 2026)."""
+    keys = Keys(bytes(range(64, 96)))
+    placed_text = core_cards.text("k7rq2m4xw5tbz3yd6ena", keys.public, NOW + 600, "field", ["lan:192.168.1.31:47476"])
+    placed = Network([("192.168.1.31:51000", card_datagram(placed_text, core_cards.proof(keys, placed_text)))])
+    plain = Network([("192.168.1.31:51000", card_datagram())])
     untrusted = dict(KNOCKS, clock="untrusted")
-    for now in (expires - 1, expires, expires + 121, expires + 10 ** 6):
-        (heard,) = run(request("command", "listen", core=untrusted, bind="192.168.1.20"), network, now=now)["result"]["cards"]
-        assert "knock" in heard and "not trusted" in heard["note"] and "good until" not in heard["note"] and "It has ended" not in heard["note"], now
-    passed = run(request("command", "listen", core=KNOCKS, bind="192.168.1.20"), network, now=expires + 121)["result"]
+    for now in (NOW + 599, NOW + 600, NOW + 721, NOW + 10 ** 6):
+        (heard,) = run(request("command", "listen", core=untrusted, bind="192.168.1.20"), placed, now=now)["result"]["cards"]
+        assert "--over lan" in heard["knock"] and "not trusted" in heard["note"] and "good until" not in heard["note"] and "It has ended" not in heard["note"], now
+    expires = card.read(SIGNED["card"])["expires_at"]
+    (before,) = run(request("command", "listen", core=untrusted, bind="192.168.1.20"), plain, now=expires - 1)["result"]["cards"]
+    assert before["knock"].startswith("aamio poke send") and "--over lan" not in before["knock"] and "good until" in before["note"]
+    for now in (expires, expires + 121, expires + 10 ** 6):
+        for kind, call in (("command", "listen"), ("tool", "aamio_addon_discovery_listen")):
+            (heard,) = run(request(kind, call, core=untrusted, bind="192.168.1.20"), plain, now=now)["result"]["cards"]
+            assert "knock" not in heard and "ended by this machine's clock, which is not trusted" in heard["note"] and "set the clock" in heard["note"], (now, kind)
+    passed = run(request("command", "listen", core=KNOCKS, bind="192.168.1.20"), plain, now=expires + 121)["result"]
     assert passed["cards"] == [] and passed["ignored_reasons"] == {"card_expired": 1}, "a clock that is trusted passes over a card long ended"
 
 

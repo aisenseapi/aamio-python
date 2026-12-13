@@ -1451,12 +1451,14 @@ def test_a_yes_whose_second_try_was_stored_with_its_answer_lost_goes_on_as_that_
     assert taken(a) == ["agreed", "replay"] and [p["name"] for p in a.partner_list()] == ["kari"] and [p["name"] for p in b.partner_list()] == ["ola"]
 
 
-@pytest.mark.parametrize("damaged", [b"{not json", b'{"version": 1, "contacts": {}}', b'{"version": 1, "contacts": [null]}'], ids=["not_json", "no_list", "no_record"])
+@pytest.mark.parametrize("damaged", [b"{not json", b'{"version": 1, "contacts": {}}', b'{"version": 1, "contacts": [null]}', b'{"version": 1, "contacts": [{}]}', b""],
+                         ids=["not_json", "no_list", "no_record", "no_contact", "empty"])
 def test_a_step_is_not_forgotten_while_contacts_json_cannot_be_read(damaged):
     # The yes was stored at the service with its answer lost. With contacts.json unreadable for the process that forgot
     # it, the step looked like no pairing's and went, and the next poke pair sent the yes again as a new message (a
-    # review of 13 December 2026). A file that holds no list of contacts, or lists something that is no record, says
-    # nothing sure of them either.
+    # review of 13 December 2026). A file that holds no list of contacts, lists a row that is no contact as one is written,
+    # or is empty, which this home never writes, says nothing sure of them either; and the file is not cleaned while it
+    # does, so the next process refuses as well (the second review that day).
     pair, clock, post_id, code = to_the_code()
     a, b = pair.sender, pair.receiver
     a.poke_pair(post_id, code=code, name="kari")
@@ -1474,12 +1476,15 @@ def test_a_step_is_not_forgotten_while_contacts_json_cannot_be_read(damaged):
     b.close()
     with open(path, "wb") as handle:
         handle.write(damaged)
-    pair.receiver = b = clock.hold(restarted(pair.service, b))
     for attempt in range(2):
-        with pytest.raises(CodedRuntimeError) as unread:
-            b.outbox_forget(message_id)
-        assert unread.value.error_code == "state_unreadable" and message_id in b.outbox, "refused, and again from what this process holds"
-    b.close()
+        pair.receiver = b = clock.hold(restarted(pair.service, b))
+        for again in range(2):
+            with pytest.raises(CodedRuntimeError) as unread:
+                b.outbox_forget(message_id)
+            assert unread.value.error_code == "state_unreadable" and message_id in b.outbox, "refused, again from what this process holds, and in the next process"
+        b.close()
+        with open(path, "rb") as handle:
+            assert handle.read() == damaged, "the file is as it was: nothing cleaned it while it said nothing sure"
     with open(path, "wb") as handle:
         handle.write(whole)
     pair.receiver = b = clock.hold(restarted(pair.service, b))

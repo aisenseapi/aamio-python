@@ -436,6 +436,14 @@ def refuse_pair_step(data):
                               "so nothing was sent")
 
 
+def _contact_well_formed(row):
+    """Whether a row of contacts.json is a contact as one is written, whatever its time left: a row that is no record, or a
+    record without what a contact has, says nothing sure of the contacts (a review of 13 December 2026)."""
+    if not isinstance(row, dict) or type(row.get("made_at")) is not int or type(row.get("steady")) not in (int, float):
+        return False
+    return contact_left(row, row["made_at"], row["steady"], row.get("boot")) > 0
+
+
 def _pair_step_in(entry):
     """Whether a message carries a step of a pairing: one from a key that is a partner now is a late one, and is looked at
     as a step, so it is said as such and is no ordinary message (a review of 13 December 2026)."""
@@ -6037,22 +6045,27 @@ class Runtime:
             raise CodedValueError("invalid_poke", "a poke on the local network has a title of 1 to %d characters and words of 1 to %d, and fits in %d bytes, "
                                   "so nothing was sent (%s)" % (lan_knock.TITLE_MOST, lan_knock.TEXT_MOST, lan_knock.MAX_BYTES, why.reason)) from None
         made = lan_knock.read(data)
-        # Held before the poke goes: an answer comes over the transport only from a contact's key, and may come at once.
-        with self.lock:
-            before = any(one.get("id") == made["id"] and one.get("role") == "knocker" for one in self._contacts_held())
-        held, full = self._contact_hold(made["id"], "knocker", "A poke on the local network is answered over it, and only to a contact, so nothing was sent.",
-                                        key=knock["key"], expect={"key": knock["key"]}, pending_lan=target, via=knock["via"], name=knock["name"], card=True)
-        if held is None:
-            raise CodedRuntimeError("contacts_full", full)
-        try:
-            # Three times, a second apart: a datagram goes without a receipt, and the one heard first is kept, the rest by id.
-            sent = self._discovery_call("knock", {"knock": data.decode("utf-8"), "to": target.split(":")[1], "port": str(self.discovery_port()), "repeat": "3", "interval": "1"})
-        except CodedRuntimeError as error:
-            # Only what surely went nowhere takes the contact out again, and only the one made here now: a knock that may
-            # have gone keeps the way its answer comes back for as long as the contact lives (a review of 12 December 2026).
-            if getattr(error, "nothing_went", False) and not before:
-                self._contact_drop(made["id"], "knocker")
-            raise
+        # One knock at a time for the same id, from before its contact is looked for to after it is taken out again: one
+        # that failed must not take out the contact an identical one sent at the same moment holds (a review of 13 December
+        # 2026). A lock for each first two characters of the id keeps them at 256 for the process's life, and none of them
+        # is the runtime's own, which a send must not hold across the network.
+        with self._contact_lock("lan-knock:" + made["id"][:2]):
+            # Held before the poke goes: an answer comes over the transport only from a contact's key, and may come at once.
+            with self.lock:
+                before = any(one.get("id") == made["id"] and one.get("role") == "knocker" for one in self._contacts_held())
+            held, full = self._contact_hold(made["id"], "knocker", "A poke on the local network is answered over it, and only to a contact, so nothing was sent.",
+                                            key=knock["key"], expect={"key": knock["key"]}, pending_lan=target, via=knock["via"], name=knock["name"], card=True)
+            if held is None:
+                raise CodedRuntimeError("contacts_full", full)
+            try:
+                # Three times, a second apart: a datagram goes without a receipt, and the one heard first is kept, the rest by id.
+                sent = self._discovery_call("knock", {"knock": data.decode("utf-8"), "to": target.split(":")[1], "port": str(self.discovery_port()), "repeat": "3", "interval": "1"})
+            except CodedRuntimeError as error:
+                # Only what surely went nowhere takes the contact out again, and only the one made here now: a knock that may
+                # have gone keeps the way its answer comes back for as long as the contact lives (a review of 12 December 2026).
+                if getattr(error, "nothing_went", False) and not before:
+                    self._contact_drop(made["id"], "knocker")
+                raise
         return {"post": {"id": made["id"], "over": "lan", "to": sent.get("to"), "made_at": made["made_at"], "expire_at": made["expire_at"]},
                 "poke": {"card": {"address": knock["address"], "key": knock["key"], "hash_prefix": knock["hash_prefix"], "name": knock["name"], "via": knock["via"]},
                          "over": "lan", "reach": reach,
@@ -6099,9 +6112,12 @@ class Runtime:
         for name, value in (("seconds", seconds), ("broadcast", broadcast)):
             if value is not None:
                 arguments[name] = str(value)
-        started = int(time.time())
+        begun = time.monotonic()
         result = self._discovery_call("listen", arguments)
         now = int(time.time())
+        # How long the call took, by the steady clock and rounded up: a calendar clock set while it went on moves nothing
+        # here (a review of 13 December 2026).
+        elapsed = max(0, -int(-(time.monotonic() - begun) // 1))
         trusted = self.pokes.clock_trusted()
         kept, refused = [], {}
         for one in result.get("knocks") or []:
@@ -6117,14 +6133,15 @@ class Runtime:
                 continue
             if not trusted:
                 # Its time from when it came: the time it carries is the sender's clock, judged by none here. When it came
-                # is what the add-on heard, counted from before the listening began, so a poke never lives longer than it
-                # asked; one the add-on gives no time for counts from then (a review of 13 December 2026).
+                # is what the add-on heard, counted back from the end of the call by the steady clock to before the
+                # listening began, so a poke never lives longer than it asked; one the add-on gives no time for counts from
+                # the start (a review of 13 December 2026). It is kept with the poke as when it came.
                 after = one.get("heard_after_ms")
-                came = started + (max(0, min(after // 1000, now - started)) if type(after) is int and after >= 0 else 0)
+                came = now - elapsed + (min(after // 1000, elapsed) if type(after) is int and after >= 0 else 0)
                 if came + made["ttl"] <= now:
                     refused["knock_expired"] = refused.get("knock_expired", 0) + 1
                     continue
-                made = dict(made, expire_at=came + made["ttl"])
+                made = dict(made, came=came, expire_at=came + made["ttl"])
             if self.pokes.take_knock(made, door, address, now):
                 kept.append(made["id"])
         shown = []
@@ -6188,7 +6205,8 @@ class Runtime:
                                     "was sent. aamio addon enable lan" % post_id)
         now = int(time.time())
         # No longer than the one who knocked holds its contact: an hour from its knock, which is when the poke came here.
-        left = max(0, int(record.get("came") or now) + CONTACT_TTL - now)
+        came = record.get("came")
+        left = max(0, (came if type(came) is int else now) + CONTACT_TTL - now)
         held, full = self._contact_hold(post_id, "answerer", "An answer on the local network goes to a contact, so nothing was sent.", key=key, lan=reach, ttl=left)
         if held is None:
             raise CodedRuntimeError("contacts_full", full)
@@ -6261,14 +6279,18 @@ class Runtime:
         live = [one for one in held if contact_left(one, wall, steady, boot) > 0]
         if len(live) != len(held):
             held[:] = live
-            self._contacts_write()
+            # Not written back while the file says nothing sure: it stays as it was for the next process to find, and a
+            # step this process would not forget is not forgotten by the next one (a review of 13 December 2026).
+            if not self.__dict__.get("contacts_unread"):
+                self._contacts_write()
         return held
 
     def _contacts_read(self):
         """contacts.json read once: what it lists, and whether it says nothing sure of the contacts. A file that is not
-        there, or is empty, holds none. One that cannot be read, holds no list of them, or lists something that is no
-        record says nothing sure of them, and what it lists is read as far as it goes. Both come from the same bytes: a
-        second read that failed alone was taken for no contacts (a review of 13 December 2026)."""
+        there holds none. One that is empty, which this home never writes, cannot be read, holds no list of them, or lists
+        a row that is no contact as one is written says nothing sure of them, and what it lists is read as far as it goes.
+        Both come from the same bytes: a second read that failed alone was taken for no contacts (a review of 13 December
+        2026)."""
         try:
             with open(self._path("contacts.json"), "rb") as handle:
                 text = handle.read().decode(storage.HOME_ENCODING)
@@ -6277,7 +6299,7 @@ class Runtime:
         except (OSError, UnicodeDecodeError):
             return [], True
         if not text.strip():
-            return [], False
+            return [], True
         try:
             value = json.loads(text)
         except ValueError:
@@ -6285,7 +6307,7 @@ class Runtime:
         listed = value.get("contacts") if isinstance(value, dict) else None
         if not isinstance(listed, list):
             return [], True
-        return list(listed), any(not isinstance(one, dict) for one in listed)
+        return list(listed), any(not _contact_well_formed(one) for one in listed)
 
     def _contacts_keep(self):
         """contacts.json, written whole, or the reason it could not be: for what a read takes into a contact, which is not

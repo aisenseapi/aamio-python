@@ -651,7 +651,8 @@ def test_a_machine_whose_clock_is_not_trusted_counts_a_poke_from_when_it_came(me
     said = b.poke_hear("127.0.0.1")
     assert said["refused"] == {} and len(said["pokes"]) == 2 and "since this machine's clock is not trusted" in said["note"], said
     for one in said["pokes"]:
-        assert now + 600 <= b.pokes.record(one["id"])["expire_at"] <= int(time.time()) + 600, "its time counted from when it came"
+        # The listening's length is rounded up, so a poke never lives longer than it asked: a second less at most.
+        assert now + 599 <= b.pokes.record(one["id"])["expire_at"] <= int(time.time()) + 600, "its time counted from when it came"
 
     # Every write of pokes.json keeps what the owner said.
     b.poke_listen(False)
@@ -730,15 +731,17 @@ def test_two_machines_whose_clocks_stand_near_1970_meet_on_the_local_network(mee
     assert len(sent) == 1 and said["refused"] == {} and len(said["pokes"]) == 1, said
 
 
-def test_on_a_machine_whose_clock_is_not_trusted_a_poke_counts_from_when_the_add_on_heard_it(meet, monkeypatch):
+@pytest.mark.parametrize("jump", [0, -600, 600], ids=["steady", "set_back", "set_forward"])
+def test_on_a_machine_whose_clock_is_not_trusted_a_poke_counts_from_when_the_add_on_heard_it(meet, monkeypatch, jump):
     """A poke heard at the start of a long listening is not given the time the listening ended: it counts from when the
-    add-on heard it, from before the listening began, and one the add-on gives no time for counts from then. One whose
-    time ran out while the listening went on is turned down (a review of 13 December 2026)."""
+    add-on heard it, counted back from the end by the steady clock to before the listening began, and one the add-on gives
+    no time for counts from the start. One whose time ran out while the listening went on is turned down. A calendar clock
+    set while the listening went on moves nothing, and when it came is kept with the poke (a review of 13 December 2026)."""
     a, b, ports = meet
     card = door_card(b, ports)
     b.poke_clock("untrusted")
-    clock = [float(int(time.time()))]
-    start = int(clock[0])
+    wall, steady = [float(int(time.time()))], [5000.0]
+    start = int(wall[0])
 
     def made(words, ttl):
         return knock.make(a.keys, card["card"], "lan:127.0.0.1:%d" % ports[0], "Hei", words, start, ttl).decode("utf-8")
@@ -746,15 +749,20 @@ def test_on_a_machine_whose_clock_is_not_trusted_a_poke_counts_from_when_the_add
     knocks = [(made("tidlig", 60), 2000), (made("sent", 60), 30500), (made("uten tid", 600), None)]
 
     def listened(name, arguments):
-        clock[0] += 65
+        steady[0] += 65
+        wall[0] += 65 + jump
         return {"status": "heard", "cards": [], "bound": ["127.0.0.1:%d" % ports[2]], "seconds": 60,
                 "knocks": [dict({"knock": text, "heard_from": ["127.0.0.1:1"]}, **({"heard_after_ms": after} if after is not None else {})) for text, after in knocks]}
 
     monkeypatch.setattr(b, "_discovery_call", listened)
-    with mock.patch.object(time, "time", lambda: clock[0]):
+    with mock.patch.object(time, "time", lambda: wall[0]), mock.patch.object(time, "monotonic", lambda: steady[0]):
         said = b.poke_hear("127.0.0.1")
-        kept = {b.pokes.record(one["id"])["text"]: b.pokes.record(one["id"])["expire_at"] for one in said["pokes"]}
-    assert said["refused"] == {"knock_expired": 1} and kept == {"sent": start + 30 + 60, "uten tid": start + 600}, (said["refused"], kept, start)
+        kept = {}
+        for one in said["pokes"]:
+            record = b.pokes.record(one["id"])
+            kept[record["text"]] = (record["came"], record["expire_at"])
+    now = start + 65 + jump
+    assert said["refused"] == {"knock_expired": 1} and kept == {"sent": (now - 35, now + 25), "uten tid": (now - 65, now + 535)}, (said["refused"], kept, now)
 
 
 def test_a_late_yes_after_a_stop_is_said_as_a_step_of_a_pairing_that_is_over(meet):
@@ -790,3 +798,43 @@ def test_a_late_yes_after_a_stop_is_said_as_a_step_of_a_pairing_that_is_over(mee
         assert [p["name"] for p in a.partner_list()] == ["kari"] and [p["name"] for p in b.partner_list()] == ["ola"]
     finally:
         b.close()
+
+
+def test_two_identical_knocks_at_once_keep_the_way_back_of_the_one_that_went(meet, monkeypatch):
+    """Two calls at once with the same card and words in the same second make the same knock, with the same id. The one
+    that failed with nothing sent must not take out the contact the other holds for the answer its knock brings (a review
+    of 13 December 2026)."""
+    a, b, ports = meet
+    card = door_card(b, ports)
+    went, calls, results = threading.Event(), [], {}
+
+    def knock_call(name, arguments):
+        first = not calls
+        calls.append(name)
+        if first:
+            # The first stops before its datagram goes, until the second has sent, or as long as a turn keeps the second
+            # from starting, and then nothing went.
+            went.wait(3)
+            failed = CodedRuntimeError("not_sent", "no datagram left this machine (test)")
+            failed.nothing_went = True
+            raise failed
+        went.set()
+        return {"status": "sent", "to": "127.0.0.1:%d" % ports[2], "datagrams": 3}
+
+    def send(which):
+        try:
+            results[which] = a.poke_send(card=card["card"], proof=card["proof"], over="lan", text="Hei")
+        except CodedRuntimeError as error:
+            results[which] = error.error_code
+
+    monkeypatch.setattr(a, "_discovery_call", knock_call)
+    with mock.patch.object(time, "time", return_value=float(int(time.time()))):
+        threads = [threading.Thread(target=send, args=(which,)) for which in ("one", "two")]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(30)
+    sent = [one for one in results.values() if isinstance(one, dict)]
+    assert sorted(str(type(one).__name__) for one in results.values()) == ["dict", "str"] and len(sent) == 1 and len(calls) == 2, results
+    held = [(one["role"], one["state"]) for one in a.contact_list() if one["id"] == sent[0]["post"]["id"]]
+    assert held == [("knocker", "waiting")], "the knock that went keeps its way back"

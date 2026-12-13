@@ -21,9 +21,10 @@ for somebody using it.
 - A send that stops partway says how many datagrams went (`partial_send`, or `not_sent` when none did), datagrams that
   would still wait their turn when the call's time is up are refused before the first one goes (`too_long`), and a card
   heard after its end is shown without a way to knock on it.
-- A core that says its clock cannot be trusted, with `clock` in what a request says of aamio, gets a card shown and
-  offered whatever this machine's clock says of its end, and none passed over for it; the advice sends the poke with
-  `--over lan` when the card names a place on the local network.
+- A core that says its clock cannot be trusted, with `clock` in what a request says of aamio, gets a card with a place
+  on the local network shown and offered whatever this machine's clock says of its end, with `--over lan` in the advice,
+  and no card passed over for its end. One with no place there goes through the board, where this clock judges its end,
+  and is judged so here as well.
 - `listen` gives, for each poke it hears, when it was first heard, as `heard_after_ms` from the start of the listening,
   and over MCP the advice for such a card names the command line, since a poke on the local network goes from there
   only.

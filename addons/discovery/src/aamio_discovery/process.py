@@ -179,12 +179,19 @@ def _heard_card(text, proof, sources, kind, now, core):
     signature = card.signature(text, proof)
     item = {"card": found, "signature": signature, "heard_from": sources, "note": TRUST[signature] + HEARD}
     # Heard within the skew after its end: shown, and never offered to knock on, since the core turns that down. A core
-    # whose clock is not trusted judges no end, and neither does this.
+    # whose clock is not trusted judges no end of a card with a place on the local network, which is knocked on there and
+    # judged by the machine that made it, and neither does this. One with no place there goes through the board, where the
+    # core judges its end by this clock, trusted or not (a review of 13 December 2026).
     untrusted = _clock_untrusted(core)
-    ended = not untrusted and found["expires_at"] is not None and now >= found["expires_at"]
-    if ended:
+    lan = any(isinstance(one, str) and one.startswith("lan:") for one in found.get("via") or [])
+    judged = not (untrusted and lan)
+    ended = judged and found["expires_at"] is not None and now >= found["expires_at"]
+    if ended and untrusted:
+        item["note"] += (" It has ended by this machine's clock, which is not trusted, and with no place on the local network a poke with it goes"
+                         " through the board, where that clock turns it down: set the clock, or ask for a card with a place on the local network.")
+    elif ended:
         item["note"] += " It has ended, so a poke sent with it is turned down."
-    elif found["expires_at"] is not None and untrusted:
+    elif found["expires_at"] is not None and not judged:
         item["note"] += " This machine's clock is not trusted, so whether it has ended is left to the machine that made it."
     elif found["expires_at"] is not None:
         item["note"] += " It is good until %s." % _when(found["expires_at"])
@@ -194,10 +201,9 @@ def _heard_card(text, proof, sources, kind, now, core):
         if not ended and _knocks(core):
             # On a machine whose clock is not trusted, the poke goes over the local network when the card names a place
             # there: the machine that made the card judges its end, and through the board it would be judged here.
-            lan = untrusted and any(isinstance(one, str) and one.startswith("lan:") for one in found.get("via") or [])
             there = ("aamio poke send --card \"%s\" --proof %s --over lan knocks on whoever made the card, on the local network: they see your poke and may "
                      "answer once, sealed to your key." % (text, proof))
-            if lan:
+            if untrusted and lan:
                 item["knock"] = _by(kind, there, "A poke on the local network goes from the command line only: " + there)
             else:
                 item["knock"] = _by(kind,

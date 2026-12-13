@@ -41,9 +41,11 @@ aamio addon discovery listen --bind 192.168.1.31 --broadcast 192.168.1.31/24 --s
 A card heard with a proof that fits it says in `knock` how whoever made it is knocked on, with `aamio poke send --card`
 and `--proof`, to a core that knocks on a signed card. A card heard after its end, within the two minutes a clock may be
 behind, is shown without it, since a poke sent with it is turned down.
-A core whose owner says its clock cannot be trusted says so in the request, and then a card is shown and offered
-whatever this machine's clock says of its end: the machine that made it checks a poke sent with it on the local
-network, and the advice sends it there, with `--over lan`, when the card names a place there.
+A core whose owner says its clock cannot be trusted says so in the request. A card with a place on the local network
+is then shown and offered whatever this machine's clock says of its end: the machine that made it checks a poke sent
+with it there, and the advice sends it there, with `--over lan`, on the command line also when the card was heard over
+MCP. A card with no place there goes through the board, where its end is judged by this clock, so one that has ended
+by it is shown with no advice but to set the clock.
 
 ## Addresses
 
