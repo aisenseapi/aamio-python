@@ -25,7 +25,8 @@ not what moved in the source.
 - A machine whose clock cannot be trusted: `poke clock untrusted` measures a poke heard on the local network from when
   it came, leaves the end of a card heard or knocked on there to the machine that made it, and says so to an add-on as
   `clock` in what a request says of aamio. The card a poke knocks on still has to be good by this clock, which made it.
-  `poke clock trusted` takes it back, and `poke clock` says which it is.
+  `poke clock trusted` takes it back, and `poke clock` says which it is. An aamio-python older than 0.7.10 does not know
+  the setting, and takes it out when it writes the pokes of the same home: say it again after one has run there.
 - A poke heard on the local network while the clock is not trusted lives its time on the steady clock of this start of
   the machine, kept with `steady` and `boot` in `pokes.json`, as a contact is: setting the clock neither ends it nor
   brings it back, an answer counts the contact's time from when it came, and a new start of the machine ends it. Where
