@@ -1482,6 +1482,13 @@ def test_a_step_is_not_forgotten_while_contacts_json_cannot_be_read(damaged):
             with pytest.raises(CodedRuntimeError) as unread:
                 b.outbox_forget(message_id)
             assert unread.value.error_code == "state_unreadable" and message_id in b.outbox, "refused, again from what this process holds, and in the next process"
+        # A different poke between attempts must not replace the damaged file with an unrelated contact.
+        if attempt == 0:
+            sent = b.poke_send(to=a.keys.hash[:8], text="Separate invitation")
+            assert sent["contact"] is None and "contacts.json" in sent["contact_note"]
+            with pytest.raises(CodedRuntimeError) as blocked:
+                b.poke_pair(post_id)
+            assert blocked.value.error_code == "state_unreadable" and yes_of(b) == [message_id]
         b.close()
         with open(path, "rb") as handle:
             assert handle.read() == damaged, "the file is as it was: nothing cleaned it while it said nothing sure"

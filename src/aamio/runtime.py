@@ -5913,7 +5913,9 @@ class Runtime:
             # to the machine that made it, which checks the poke against its own clock (step 4d of first contact).
             judged = over != "lan" or self.pokes.clock_trusted()
             knock = card_knock(card, proof, time.time() if judged else None, self.keys.public)
-            full = self._contacts_full("Nothing was posted: a poke sent with a card is sent to be in contact.")
+            with self.lock:
+                full = self._contacts_full("Nothing was posted: a poke sent with a card is sent to be in contact.")
+                self._contacts_require_read()
             if full is not None:
                 raise CodedRuntimeError("contacts_full", full)
             tags, place = [knock["tag"]], None
@@ -6282,8 +6284,7 @@ class Runtime:
         file with it. The caller holds the lock."""
         held = self.__dict__.get("contacts")
         if held is None:
-            # No file the home is kept by: one that cannot be read is read as not there, and written over. That it could
-            # not be read is kept, for what must not take that for no contacts.
+            # An incomplete list may be shown, but must never replace the file or restart a pending pairing.
             listed, self.__dict__["contacts_unread"] = self._contacts_read()
             # What is no record in the list has no time left, and goes out with the ones that are over.
             held = self.contacts = listed
@@ -6322,15 +6323,22 @@ class Runtime:
             return [], True
         return list(listed), any(not _contact_well_formed(one) for one in listed)
 
+    def _contacts_require_read(self):
+        """The caller has loaded the contacts under the lock. No new step may replace an unreadable file."""
+        if self.__dict__.get("contacts_unread"):
+            raise CodedRuntimeError("state_unreadable", "contacts.json could not be read completely. Recover the file and reopen the home before trying again.")
+
     def _contacts_keep(self):
         """contacts.json, written whole, or the reason it could not be: for what a read takes into a contact, which is not
         taken when it cannot be kept."""
+        self._contacts_require_read()
         self._save_json("contacts.json", {"version": 1, "contacts": self.contacts})
         self._lan_routes_held()
 
     def _contacts_write(self):
         """contacts.json, written whole. One that cannot be written costs the contacts their life past this process,
         and never the poke or the answer that made them."""
+        self._contacts_require_read()
         self._lan_routes_held()
         try:
             self._save_json("contacts.json", {"version": 1, "contacts": self.contacts})
@@ -6419,6 +6427,10 @@ class Runtime:
         steady clock before now: a contact lasts no longer, and never more than an hour."""
         with self.lock:
             held = self._contacts_held()
+            if self.__dict__.get("contacts_unread"):
+                if who.get("lan") or who.get("pending_lan"):
+                    self._contacts_require_read()
+                return None, "contacts.json could not be read completely, so no contact was added. " + then
             wall, steady, boot = self._clocks()
             for one in held:
                 if one.get("id") == post_id and one.get("role") == role:
@@ -6537,6 +6549,7 @@ class Runtime:
         """Write a pairing down with its contact before its step is sent. One that cannot be written is not begun:
         on the command line the next command is another process, which would know nothing of a number this one
         locked. The caller holds the lock."""
+        self._contacts_require_read()
         absent = "pair" not in record
         before = record.get("pair")
         record["pair"] = pair
@@ -6952,6 +6965,9 @@ class Runtime:
             raise CodedValueError("invalid_pair", "a name is given with the code: it is what the partner is called here once both of you have said yes")
         if name is not None and (not isinstance(name, str) or PARTNER_NAME.fullmatch(name) is None):
             raise CodedValueError("invalid_name", NEW_PARTNER_NAME)
+        with self.lock:
+            self._contacts_held()
+            self._contacts_require_read()
         self._pairs_finish()
         with self._pair_lock(post_id):
             self._lan_answer_refresh(post_id)
@@ -7115,7 +7131,10 @@ class Runtime:
             return
         try:
             with self.lock:
-                due = [one["id"] for one in self._contacts_held() if (pair_of(one) or {}).get("state") == "agreed"]
+                held = self._contacts_held()
+                if self.__dict__.get("contacts_unread"):
+                    return
+                due = [one["id"] for one in held if (pair_of(one) or {}).get("state") == "agreed"]
         except Exception as error:
             self._note_trouble("contacts", "pair_failed", "The contacts of this home could not be looked at for pairings to finish (%s)." % error.__class__.__name__)
             return

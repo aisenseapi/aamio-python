@@ -928,3 +928,46 @@ def test_a_poke_heard_while_the_clock_is_not_trusted_ends_with_a_new_start_of_th
                                                                        "knocks": [{"knock": text, "heard_from": ["127.0.0.1:1"]}]})
     (trusted,) = b.poke_hear("127.0.0.1")["pokes"]
     assert "steady" not in b.pokes.record(trusted["id"]), "kept by the calendar clock while it is trusted"
+
+
+def test_pokes_from_two_listenings_keep_their_order_when_the_calendar_goes_back(meet, monkeypatch):
+    a, b, ports = meet
+    card = door_card(b, ports)
+    b.poke_clock("untrusted")
+    wall, steady, boot = [float(int(time.time()))], [5000.0], ["boot-one"]
+    with mock.patch.object(time, "time", lambda: wall[0]):
+        first = heard_waiting(a, b, ports, card, wall, steady, boot, monkeypatch)
+        wall[0] -= 600
+        steady[0] += 5
+        second = heard_waiting(a, b, ports, card, wall, steady, boot, monkeypatch)
+        order = [first["id"], second["id"]]
+        assert [p["id"] for p in b.pokes.live()] == order
+        assert [p["id"] for p in b.pokes.taken()] == order
+        assert b.pokes.taken() == []
+
+
+def test_a_knock_that_expires_during_the_save_does_not_stop_the_next_one(meet, monkeypatch):
+    a, b, ports = meet
+    now = int(time.time())
+    steady = [5000.0]
+    b.__dict__["contact_clock"] = lambda: (now, steady[0], "boot-one")
+    card = door_card(b, ports)
+    reach = "lan:127.0.0.1:%d" % ports[0]
+
+    def knock_at(text, ttl):
+        read = knock.read(knock.make(a.keys, card["card"], reach, "Hei", text, now, ttl))
+        return dict(read, came=now, steady=steady[0], boot="boot-one")
+
+    first, second = knock_at("First", 60), knock_at("Second", 600)
+    saved = b.pokes._save
+    def delayed(state, when):
+        steady[0] = 5060.0
+        saved(state, when)
+
+    monkeypatch.setattr(b.pokes, "_save", delayed)
+    seen = []
+    assert not b.pokes.take_knock(first, "hall", reach, now, seen.append)
+    assert b.pokes.take_knock(second, "hall", reach, now, seen.append)
+    assert [p["id"] for p in seen] == [second["id"]]
+    assert [p["id"] for p in b.pokes.taken()] == [second["id"]]
+    assert b.pokes.taken() == []

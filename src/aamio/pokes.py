@@ -445,11 +445,17 @@ class Pokes:
             return None
         return dict(record)
 
+    def _by_arrival(self, records, now):
+        """Compare arrivals on one time scale. A clock correction cannot reorder two steady arrivals."""
+        clocks = getattr(self.rt, "_clocks", None)
+        steady = clocks()[1] if clocks is not None else time.monotonic()
+        return sorted(records, key=lambda one: (now - poke_age(one, now, steady) if "steady" in one else one.get("came", 0), one["id"]))
+
     def live(self):
         now = int(time.time())
         with self.rt.lock:
             found = [one for one in self._state()["pokes"].values() if self._left(one, now) > 0]
-        return [self.view(one) for one in sorted(found, key=lambda one: (one.get("came", 0), one["id"]))]
+        return [self.view(one) for one in self._by_arrival(found, now)]
 
     def show(self, post_id):
         now = int(time.time())
@@ -469,7 +475,7 @@ class Pokes:
                 return []
             state["told"] += [one["id"] for one in new]
             self._save(state, now)
-        return [self.view(one) for one in sorted(new, key=lambda one: (one.get("came", 0), one["id"]))]
+        return [self.view(one) for one in self._by_arrival(new, now)]
 
     def take_knock(self, read, door, address, now, on_poke=None):
         """A poke heard on the local network, its signature, card and time checked by the caller (aamio poke hear): kept
@@ -499,7 +505,10 @@ class Pokes:
                 # it came, and the name of the start, so it is measured as a contact is (step 4d of first contact, A).
                 state["pokes"][read["id"]].update(steady=read["steady"], boot=read.get("boot"))
             self._save(state, now)
-            record = state["pokes"][read["id"]]
+            # Saving can take the last of its time. A record kept only for a contact is not a live invitation either.
+            record = state["pokes"].get(read["id"])
+            if record is None or self._left(record, now) <= 0:
+                return False
         self._told(record, on_poke)
         return True
 

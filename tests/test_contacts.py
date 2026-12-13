@@ -439,7 +439,7 @@ def test_an_answer_the_inbox_refused_is_no_contact():
     assert pair.receiver.contact_list() == []
 
 
-def test_contacts_json_that_cannot_be_read_is_no_contacts_and_stops_nothing():
+def test_unreadable_contacts_allow_an_ordinary_board_poke_but_never_overwrite_the_file():
     pair = Pair("open")
     clock = Clock(pair.sender, pair.receiver)
     post_id, sent = pair.invited()
@@ -453,7 +453,16 @@ def test_contacts_json_that_cannot_be_read_is_no_contacts_and_stops_nothing():
         pair.sender = clock.hold(runtime_for(pair.service, "sender", home=pair.sender.home))
         assert pair.sender.contact_list() == [] and pair.sender.poke_list()["contacts"] == []
     again = pair.sender.poke_send(to=pair.receiver.keys.hash[:8], text="once more")
-    assert again["contact"]["id"] == again["post"]["id"] and [one["id"] for one in on_disk(pair.sender)["contacts"]] == [again["post"]["id"]]
+    assert again["contact"] is None and "contacts.json" in again["contact_note"]
+    assert len(pair.service.posts) == 2
+    pair.receiver.scope_new("door")
+    pair.receiver.poke_door("door", True)
+    card = pair.receiver.scope_card("door")
+    with pytest.raises(CodedRuntimeError) as unread:
+        pair.sender.poke_send(card=card["card"], proof=card["proof"])
+    assert unread.value.error_code == "state_unreadable" and len(pair.service.posts) == 2
+    with open(path, "rb") as handle:
+        assert handle.read() == broken
 
 
 def test_contacts_json_that_cannot_be_written_costs_no_poke_and_no_answer():
