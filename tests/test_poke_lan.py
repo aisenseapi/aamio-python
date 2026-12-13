@@ -800,6 +800,25 @@ def test_a_late_yes_after_a_stop_is_said_as_a_step_of_a_pairing_that_is_over(mee
         b.close()
 
 
+def test_an_answer_from_a_key_that_is_a_partner_already_opens_the_contact_of_its_poke(meet):
+    """Two that are partners already, bound to aamio-lan, meet over a poke on the local network once more. The answer
+    comes over the transport bound to the partner, and is looked at for the contact as an answer over the service is. It
+    came as any message from that partner, the contact of the poke waited, and poke pair said it had not been answered
+    (the field test of 13 December 2026)."""
+    a, b, ports, post_id = met_on_lan(meet)
+    assert a.poke_pair(post_id)["did"] == "asked" and lan_taken(b) == ["asked"]
+    paired_on(a, b, post_id)
+    card = b.scope_card("hall", via=["lan"])
+    heard, sent = hear_while(b, lambda: a.poke_send(card=card["card"], proof=card["proof"], over="lan", text="Igjen"))
+    again = sent["post"]["id"]
+    assert [one["id"] for one in heard["pokes"]] == [again]
+    assert b.poke_answer(again, "Ja igjen")["outcome"] == "delivered"
+    assert [message["body"]["text"] for message in a.read(wait=10)] == ["Ja igjen"]
+    held = [(one["role"], one["state"]) for one in a.contact_list() if one["id"] == again]
+    assert held == [("knocker", "open")], "the answer from a partner opens the contact of the poke it answers"
+    assert any(one.get("what", "").startswith("Poke %s was answered" % again) for one in a.attention_taken())
+
+
 def test_two_identical_knocks_at_once_keep_the_way_back_of_the_one_that_went(meet, monkeypatch):
     """Two calls at once with the same card and words in the same second make the same knock, with the same id. The one
     that failed with nothing sent must not take out the contact the other holds for the answer its knock brings (a review

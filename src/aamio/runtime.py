@@ -452,6 +452,16 @@ def _pair_step_in(entry):
     return isinstance(data, dict) and "aamio_pair" in data
 
 
+def _contact_step_in(entry):
+    """Whether a message from a partner that came over a transport is looked at for a contact too: a step of a pairing, or
+    one that names a poke, as the answer to it does. Over the service every message is. An answer from a key that was a
+    partner already came over the transport bound to it, was handed over as any message from that partner, and the
+    contact of the poke it answered waited on, so poke pair said it had not been answered (the field test of 13 December
+    2026)."""
+    body = entry.get("body")
+    return _pair_step_in(entry) or (isinstance(body, dict) and isinstance(body.get("post"), str))
+
+
 class ContactsNotKept(Exception):
     """What a message does to a contact could not be written down: the read takes it again at its next round."""
 
@@ -7650,7 +7660,7 @@ class Runtime:
                 if not partner and entry["from_key"] not in self.lan_routes_now():
                     self._carried_withheld(entry)
                     continue
-                if (not partner or _pair_step_in(entry)) and not self._carried_contact(entry):
+                if (not partner or _contact_step_in(entry)) and not self._carried_contact(entry):
                     # contacts.json could not be written: the message waits, first, for the next read, and nothing after
                     # it goes before it. The transport offered it once and does not again, so it is never let go here.
                     waiting.insert(0, entry)
@@ -8076,7 +8086,7 @@ class Runtime:
         ready = []
         for entry in entries:
             if self.partner_by_key(entry["from_key"]) is not None:
-                if not _pair_step_in(entry) or self._carried_contact(entry):
+                if not _contact_step_in(entry) or self._carried_contact(entry):
                     ready.append(entry)
             elif entry["from_key"] in self.lan_routes_now():
                 if self._carried_contact(entry):
