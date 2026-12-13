@@ -398,7 +398,11 @@ class Pokes:
         # A key that is no key has no prefix, in all three runtimes: what a lenient decoder made of other text was
         # hashed here, and no two libraries make the same bytes of it.
         prefix = key_hash(record["key"])[:8] if is_key(record["key"]) else None
-        shown = {"id": record["id"], "from": "partner" if partner else "stranger", "hash_prefix": prefix, "places": record.get("places") or [], "expire_at": self._ends(record)}
+        # The end as it stands now, for the poke and for its contact alike, as the Node runtime and aamio-php give it. The
+        # contact took the end kept when the poke came, and a field test with the clock set 26 hours forward while the poke
+        # waited showed it a day in the past (13 December 2026).
+        record = dict(record, expire_at=self._ends(record))
+        shown = {"id": record["id"], "from": "partner" if partner else "stranger", "hash_prefix": prefix, "places": record.get("places") or [], "expire_at": record["expire_at"]}
         if partner:
             shown["partner"] = partner["name"]
         if partner or full:

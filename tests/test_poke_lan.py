@@ -868,6 +868,10 @@ def test_a_poke_heard_while_the_clock_is_not_trusted_lives_its_time_on_the_stead
         wall[0] += 100 + set_by
         (listed,) = b.poke_list()["pokes"]
         assert (listed["id"], listed["expire_at"]) == (poke["id"], int(wall[0]) + 500), "the clock set: 500 seconds left on the steady clock"
+        # The contact in the view ends where the poke does. It kept the end by the clock as it stood when the poke came,
+        # and a field test with the clock set 26 hours forward showed it a day in the past (13 December 2026).
+        assert listed["contact"]["expires_at"] == listed["expire_at"]
+        assert b.poke_show(poke["id"])["contact"]["expires_at"] == int(wall[0]) + 500
         held = []
 
         def hold(post_id, role, then, since=None, **who):
