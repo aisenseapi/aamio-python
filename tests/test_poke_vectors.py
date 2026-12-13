@@ -161,6 +161,11 @@ def test_view(case):
     assert record == case["record"], "a view changes nothing of what is kept"
 
 
+@cases("left")
+def test_left(case):
+    assert pokes.poke_left(case["record"], case["wall"], case["steady"], case["boot"]) == case["left"]
+
+
 @cases("events")
 def test_events(case):
     reader = pokes.Events()

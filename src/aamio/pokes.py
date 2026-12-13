@@ -20,6 +20,7 @@ otherwise write straight into the agent's conversation (decided on 6 December 20
 
 import hashlib
 import json
+import math
 import os
 import socket
 import threading
@@ -111,6 +112,50 @@ class Events:
         return None
 
 
+# How far the calendar clock and the steady clock may have gone apart since a poke heard on the local network came, on a
+# machine that gives no name to this start of itself, before the poke is taken to be from another start: as for a contact.
+POKE_SLACK = 60
+
+
+def _number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def poke_left(record, wall, steady, boot):
+    """The seconds a kept poke has left, or 0 when it is over or cannot be told.
+
+    One heard on the local network on a machine whose clock is not trusted carries steady and boot, and is measured as a
+    contact is: on the steady clock of this start of the machine, from when it came, for the time it asked. A calendar
+    clock set while it waits then neither ends it nor brings it back, and a new start of the machine ends it. Where this
+    machine or the record names no start, the calendar and the steady clock may not have gone apart by more than
+    POKE_SLACK, as for a contact. Any other poke is measured by the calendar clock (step 4d of first contact, A)."""
+    if not isinstance(record, dict):
+        return 0
+    if "steady" in record:
+        then, came, ends = record.get("steady"), record.get("came"), record.get("expire_at")
+        if not _number(then) or type(came) is not int or type(ends) is not int or ends <= came or not _number(steady) or not _number(wall):
+            return 0
+        ttl, age = ends - came, steady - then
+        if not 0 <= age < ttl:
+            return 0
+        known = isinstance(record.get("boot"), str) and isinstance(boot, str)
+        if known and record["boot"] != boot:
+            return 0
+        if not known and abs((wall - came) - age) > POKE_SLACK:
+            return 0
+        return ttl - age
+    ends = record.get("expire_at")
+    return max(0, ends - wall) if type(ends) is int and _number(wall) else 0
+
+
+def poke_age(record, wall, steady):
+    """The seconds since a kept poke came: on the steady clock for one measured on it, else by the calendar clock."""
+    if "steady" in record and _number(record.get("steady")) and _number(steady):
+        return max(0, steady - record["steady"])
+    came = record.get("came")
+    return max(0, wall - came) if type(came) is int else 0
+
+
 def clock_said(trusted):
     """What aamio poke clock answers: whether this machine's clock is trusted, and what that does."""
     if trusted:
@@ -170,7 +215,7 @@ class Pokes:
         if getattr(self.rt, "home_released", False) is True:
             return
         held = self.rt._contact_ids() if hasattr(self.rt, "_contact_ids") else set()
-        state["pokes"] = {pid: one for pid, one in state["pokes"].items() if one["expire_at"] > now or pid in held}
+        state["pokes"] = {pid: one for pid, one in state["pokes"].items() if self._left(one, now) > 0 or pid in held}
         state["told"] = [pid for pid in state["told"] if pid in state["pokes"]]
         wake = self.rt.__dict__.get("_wake_service")
         if wake is not None:
@@ -353,7 +398,7 @@ class Pokes:
         # A key that is no key has no prefix, in all three runtimes: what a lenient decoder made of other text was
         # hashed here, and no two libraries make the same bytes of it.
         prefix = key_hash(record["key"])[:8] if is_key(record["key"]) else None
-        shown = {"id": record["id"], "from": "partner" if partner else "stranger", "hash_prefix": prefix, "places": record.get("places") or [], "expire_at": record["expire_at"]}
+        shown = {"id": record["id"], "from": "partner" if partner else "stranger", "hash_prefix": prefix, "places": record.get("places") or [], "expire_at": self._ends(record)}
         if partner:
             shown["partner"] = partner["name"]
         if partner or full:
@@ -371,27 +416,42 @@ class Pokes:
         shown["contact"] = contact_view(record, own_prefix=self.rt.keys.hash[:8], partner=partner["name"] if partner else None, full=full)
         return shown
 
+    def _left(self, record, now):
+        """The time a kept poke has left: by the calendar clock as now gives it, or on the steady clock of this start of
+        the machine for one measured on it."""
+        clocks = getattr(self.rt, "_clocks", None)
+        _, steady, boot = clocks() if clocks is not None else (now, time.monotonic(), None)
+        return poke_left(record, now, steady, boot)
+
+    def _ends(self, record):
+        """When a kept poke ends, by the calendar clock as it stands now: for one measured on the steady clock, from the
+        time it has left, so a clock set while it waits shows where its end is now."""
+        if "steady" not in record:
+            return record["expire_at"]
+        now = int(time.time())
+        return now + int(self._left(record, now))
+
     def record(self, post_id, live=True):
         """The kept poke itself, live, or None: what an answer is built from, never a view of it. With live false, one kept
         past its end as well, for what it came through."""
         now = int(time.time())
         with self.rt.lock:
             record = self._state()["pokes"].get(post_id)
-        if record is None or (live and record["expire_at"] <= now):
+        if record is None or (live and self._left(record, now) <= 0):
             return None
         return dict(record)
 
     def live(self):
         now = int(time.time())
         with self.rt.lock:
-            found = [one for one in self._state()["pokes"].values() if one["expire_at"] > now]
+            found = [one for one in self._state()["pokes"].values() if self._left(one, now) > 0]
         return [self.view(one) for one in sorted(found, key=lambda one: (one.get("came", 0), one["id"]))]
 
     def show(self, post_id):
         now = int(time.time())
         with self.rt.lock:
             record = self._state()["pokes"].get(post_id)
-        if record is None or record["expire_at"] <= now:
+        if record is None or self._left(record, now) <= 0:
             raise CodedLookupError("poke_not_found", "no live poke with id %s here. aamio poke list shows the ones there are" % post_id)
         return self.view(record, full=True)
 
@@ -400,7 +460,7 @@ class Pokes:
         now = int(time.time())
         with self.rt.lock:
             state = self._state()
-            new = [one for one in state["pokes"].values() if one["id"] not in state["told"] and one["expire_at"] > now]
+            new = [one for one in state["pokes"].values() if one["id"] not in state["told"] and self._left(one, now) > 0]
             if not new:
                 return []
             state["told"] += [one["id"] for one in new]
@@ -430,6 +490,10 @@ class Pokes:
                 # of the listening; else when it was taken in.
                 "came": read["came"] if type(read.get("came")) is int else now,
             }
+            if "steady" in read:
+                # On a machine whose clock is not trusted: where the steady clock of this start of the machine stood when
+                # it came, and the name of the start, so it is measured as a contact is (step 4d of first contact, A).
+                state["pokes"][read["id"]].update(steady=read["steady"], boot=read.get("boot"))
             self._save(state, now)
             record = state["pokes"][read["id"]]
         self._told(record, on_poke)

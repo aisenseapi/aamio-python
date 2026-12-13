@@ -311,6 +311,32 @@ def view_cases():
     return made
 
 
+def left_cases():
+    """The time a kept poke has left: by the calendar clock, or on the steady clock of this start of the machine for one
+    heard on the local network on a machine whose clock is not trusted (step 4d of first contact, A)."""
+    lan = record(came=NOW, expire_at=NOW + 600, steady=5000, boot="boot-one")
+    cases = [
+        ("one kept by the calendar clock, with time left", record(expire_at=NOW + 600), NOW + 100, 9000, "boot-one"),
+        ("one kept by the calendar clock, at its end", record(expire_at=NOW + 600), NOW + 600, 9000, "boot-one"),
+        ("on the steady clock, with time left", lan, NOW + 100, 5100, "boot-one"),
+        ("on the steady clock, with the calendar clock set a day on", lan, NOW + 100 + 86400, 5100, "boot-one"),
+        ("on the steady clock, with the calendar clock set an hour back", lan, NOW + 100 - 3600, 5100, "boot-one"),
+        ("on the steady clock, at its end, with the calendar clock set back", lan, NOW - 3000, 5600, "boot-one"),
+        ("on the steady clock, after a new start of the machine", lan, NOW + 100, 100, "boot-two"),
+        ("on the steady clock, with the steady clock behind where it stood", lan, NOW + 100, 4900, "boot-one"),
+        ("no start named here, the clocks together", dict(lan, boot=None), NOW + 100, 5100, None),
+        ("no start named here, the calendar clock set past the slack", dict(lan, boot=None), NOW + 161, 5100, None),
+        ("no start named here, the calendar clock set within the slack", dict(lan, boot=None), NOW + 160, 5100, None),
+        ("a start named in the record and none here", lan, NOW + 100 + 86400, 5100, None),
+        ("a steady clock that is no number", dict(lan, steady="5000"), NOW + 100, 5100, "boot-one"),
+        ("a steady clock of true", dict(lan, steady=True), NOW + 100, 5100, "boot-one"),
+        ("an end before it came", dict(lan, expire_at=NOW), NOW, 5000, "boot-one"),
+        ("no time it came", {name: value for name, value in lan.items() if name != "came"}, NOW + 100, 5100, "boot-one"),
+    ]
+    return [{"about": about, "record": one, "wall": wall, "steady": steady, "boot": boot, "left": pokes.poke_left(one, wall, steady, boot)}
+            for about, one, wall, steady, boot in cases]
+
+
 def events_cases():
     cases = [
         ("one event with a name, an id and data", ["event: post", "id: 12", "data: {\"a\":1}", ""]),
@@ -354,7 +380,8 @@ def clean(value):
 vectors = {
     "about": ("Pokes, the same in aamio-python, aamio-php and aamio-js: what counts as a poke for a key and what is kept of it, the contact "
               "object it is told as, the key and the fingerprint of the one first answer with the exact text each is the SHA-256 of, the "
-              "signature a cursor belongs to, and how a stream of events is read. Made from the reference in aamio-python; every edition "
+              "signature a cursor belongs to, the time a kept poke has left, and how a stream of events is read. Made from the reference "
+              "in aamio-python; every edition "
               "is tested against this file. A number written with a fraction, as 1.5, is never a whole number here."),
     "contact_version": contact.CONTACT_VERSION,
     "kept": pokes.KEPT,
@@ -372,6 +399,7 @@ vectors = {
     "signature": signature_cases(),
     "consider": consider_cases(),
     "view": view_cases(),
+    "left": left_cases(),
     "events": events_cases(),
 }
 vectors = clean(vectors)

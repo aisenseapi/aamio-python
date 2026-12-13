@@ -25,7 +25,7 @@ sys.path.insert(0, str(SRC))
 
 from aamio import addon_process, addons, cards, cli, knock  # noqa: E402
 from aamio.crypto import Keys, unb64url  # noqa: E402
-from aamio.errors import CodedRuntimeError, CodedValueError  # noqa: E402
+from aamio.errors import CodedLookupError, CodedRuntimeError, CodedValueError  # noqa: E402
 from aamio.runtime import Runtime  # noqa: E402
 from aamio.transports import profile_record  # noqa: E402
 
@@ -838,3 +838,70 @@ def test_two_identical_knocks_at_once_keep_the_way_back_of_the_one_that_went(mee
     assert sorted(str(type(one).__name__) for one in results.values()) == ["dict", "str"] and len(sent) == 1 and len(calls) == 2, results
     held = [(one["role"], one["state"]) for one in a.contact_list() if one["id"] == sent[0]["post"]["id"]]
     assert held == [("knocker", "waiting")], "the knock that went keeps its way back"
+
+
+def heard_waiting(a, b, ports, card, wall, steady, boot, monkeypatch):
+    """b hears one poke from a on the local network, with the clocks in the test's hands, and keeps it."""
+    b.__dict__["contact_clock"] = lambda: (wall[0], steady[0], boot[0])
+    text = knock.make(a.keys, card["card"], "lan:127.0.0.1:%d" % ports[0], "Hei", "Venter", int(wall[0]), 600).decode("utf-8")
+    monkeypatch.setattr(b, "_discovery_call", lambda name, arguments: {"status": "heard", "cards": [], "bound": ["127.0.0.1:%d" % ports[2]], "seconds": 1,
+                                                                       "knocks": [{"knock": text, "heard_from": ["127.0.0.1:1"], "heard_after_ms": 0}]})
+    (poke,) = b.poke_hear("127.0.0.1")["pokes"]
+    return poke
+
+
+@pytest.mark.parametrize("set_by", [95400, -3600], ids=["set_forward", "set_back"])
+def test_a_poke_heard_while_the_clock_is_not_trusted_lives_its_time_on_the_steady_clock(meet, monkeypatch, set_by):
+    """Step 4d, A: a poke heard on the local network on a machine whose clock is not trusted is kept with where the steady
+    clock stood when it came and the name of this start of the machine, and lives its time on that clock. The calendar clock
+    set while it waits neither ends it nor brings it back, and an answer counts the contact's time from when it came (13
+    December 2026)."""
+    a, b, ports = meet
+    card = door_card(b, ports)
+    b.poke_clock("untrusted")
+    wall, steady, boot = [float(int(time.time()))], [5000.0], ["boot-one"]
+    with mock.patch.object(time, "time", lambda: wall[0]):
+        poke = heard_waiting(a, b, ports, card, wall, steady, boot, monkeypatch)
+        record = b.pokes.record(poke["id"])
+        assert (record["steady"], record["boot"]) == (5000.0, "boot-one")
+        steady[0] += 100
+        wall[0] += 100 + set_by
+        (listed,) = b.poke_list()["pokes"]
+        assert (listed["id"], listed["expire_at"]) == (poke["id"], int(wall[0]) + 500), "the clock set: 500 seconds left on the steady clock"
+        held = []
+
+        def hold(post_id, role, then, since=None, **who):
+            held.append(who.get("ttl"))
+            raise Stopped()
+
+        monkeypatch.setattr(b, "_contact_hold", hold)
+        with pytest.raises(Stopped):
+            b.poke_answer(poke["id"], "Ja")
+        assert held == [3500], "the contact's time counts from when the poke came, on the steady clock"
+        steady[0] += 500
+        wall[0] -= 7200
+        assert b.poke_list()["pokes"] == [], "its time on the steady clock is over, whatever the calendar clock says"
+        with pytest.raises(CodedLookupError):
+            b.poke_show(poke["id"])
+
+
+def test_a_poke_heard_while_the_clock_is_not_trusted_ends_with_a_new_start_of_the_machine(meet, monkeypatch):
+    """A new start of the machine ends a poke kept on the steady clock, as it ends a contact: how long the machine was off
+    cannot be told by a clock that is not trusted. One heard while the clock is trusted is kept by the calendar clock, as
+    before (13 December 2026)."""
+    a, b, ports = meet
+    card = door_card(b, ports)
+    b.poke_clock("untrusted")
+    wall, steady, boot = [float(int(time.time()))], [5000.0], ["boot-one"]
+    with mock.patch.object(time, "time", lambda: wall[0]):
+        poke = heard_waiting(a, b, ports, card, wall, steady, boot, monkeypatch)
+        boot[0], steady[0] = "boot-two", 150.0
+        wall[0] += 60
+        assert b.poke_list()["pokes"] == [] and b.pokes.record(poke["id"]) is None, "a new start of the machine ends it"
+    b.poke_clock("trusted")
+    del b.__dict__["contact_clock"]
+    text = knock.make(a.keys, card["card"], "lan:127.0.0.1:%d" % ports[0], "Hei", "Klokken stemmer", int(time.time()), 600).decode("utf-8")
+    monkeypatch.setattr(b, "_discovery_call", lambda name, arguments: {"status": "heard", "cards": [], "bound": ["127.0.0.1:%d" % ports[2]], "seconds": 1,
+                                                                       "knocks": [{"knock": text, "heard_from": ["127.0.0.1:1"]}]})
+    (trusted,) = b.poke_hear("127.0.0.1")["pokes"]
+    assert "steady" not in b.pokes.record(trusted["id"]), "kept by the calendar clock while it is trusted"

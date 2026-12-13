@@ -34,7 +34,7 @@ from .client import AamioClient, DEFAULT_HOST, is_scope_address, is_scope_key, m
 from .gate import GateStop, board_advised_bits, describe as describe_seconds, plan as gate_plan, solve as gate_solve, solve_board
 from .errors import CodedLookupError, CodedRuntimeError, CodedValueError, SecretInReadable
 from .carry import CarryRefused
-from .pokes import Pokes, poke_tag
+from .pokes import Pokes, poke_age, poke_tag
 from .contact import ContactAuthority, DEFAULT_TEXT as CONTACT_TEXT, DEFAULT_TITLE as CONTACT_TITLE, PREFIX as CONTACT_PREFIX
 from .contact import action_key as contact_action_key, fingerprint as contact_fingerprint, reply_address as contact_reply_address, text_digest as contact_text_digest
 from .contact import CONTACT_TTL, CONTACTS_MOST, card_knock, contact_fits, contact_left, contact_record, contact_summary
@@ -6112,12 +6112,13 @@ class Runtime:
         for name, value in (("seconds", seconds), ("broadcast", broadcast)):
             if value is not None:
                 arguments[name] = str(value)
-        begun = time.monotonic()
+        begun = self._clocks()[1]
         result = self._discovery_call("listen", arguments)
         now = int(time.time())
+        _, steady, boot = self._clocks()
         # How long the call took, by the steady clock and rounded up: a calendar clock set while it went on moves nothing
         # here (a review of 13 December 2026).
-        elapsed = max(0, -int(-(time.monotonic() - begun) // 1))
+        elapsed = max(0, -int(-(steady - begun) // 1))
         trusted = self.pokes.clock_trusted()
         kept, refused = [], {}
         for one in result.get("knocks") or []:
@@ -6141,7 +6142,9 @@ class Runtime:
                 if came + made["ttl"] <= now:
                     refused["knock_expired"] = refused.get("knock_expired", 0) + 1
                     continue
-                made = dict(made, came=came, expire_at=came + made["ttl"])
+                # Kept with where the steady clock stood when it came, and the name of this start of the machine, so it
+                # lives its time on that clock (step 4d of first contact, A).
+                made = dict(made, came=came, expire_at=came + made["ttl"], steady=steady - (now - came), boot=boot)
             if self.pokes.take_knock(made, door, address, now):
                 kept.append(made["id"])
         shown = []
@@ -6205,8 +6208,8 @@ class Runtime:
                                     "was sent. aamio addon enable lan" % post_id)
         now = int(time.time())
         # No longer than the one who knocked holds its contact: an hour from its knock, which is when the poke came here.
-        came = record.get("came")
-        left = max(0, (came if type(came) is int else now) + CONTACT_TTL - now)
+        # From when it came, on the steady clock for one measured on it, so a clock set while it waited moves nothing.
+        left = max(0, int(CONTACT_TTL - poke_age(record, now, self._clocks()[1])))
         held, full = self._contact_hold(post_id, "answerer", "An answer on the local network goes to a contact, so nothing was sent.", key=key, lan=reach, ttl=left)
         if held is None:
             raise CodedRuntimeError("contacts_full", full)

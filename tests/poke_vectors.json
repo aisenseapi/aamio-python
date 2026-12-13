@@ -1,5 +1,5 @@
 {
- "about": "Pokes, the same in aamio-python, aamio-php and aamio-js: what counts as a poke for a key and what is kept of it, the contact object it is told as, the key and the fingerprint of the one first answer with the exact text each is the SHA-256 of, the signature a cursor belongs to, and how a stream of events is read. Made from the reference in aamio-python; every edition is tested against this file. A number written with a fraction, as 1.5, is never a whole number here.",
+ "about": "Pokes, the same in aamio-python, aamio-php and aamio-js: what counts as a poke for a key and what is kept of it, the contact object it is told as, the key and the fingerprint of the one first answer with the exact text each is the SHA-256 of, the signature a cursor belongs to, the time a kept poke has left, and how a stream of events is read. Made from the reference in aamio-python; every edition is tested against this file. A number written with a fraction, as 1.5, is never a whole number here.",
  "contact_version": 1,
  "kept": 3,
  "max_places": 8,
@@ -4836,6 +4836,499 @@
      }
     }
    }
+  }
+ ],
+ "left": [
+  {
+   "about": "one kept by the calendar clock, with time left",
+   "record": {
+    "id": "p1abc",
+    "key": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+    "places": [
+     "open"
+    ],
+    "origins": [
+     {
+      "kind": "open",
+      "name": "open",
+      "address": null
+     }
+    ],
+    "w": "w7sender2inbox3addr4",
+    "expire_at": 1797000600,
+    "title": "Hei",
+    "text": "Kan vi snakke?",
+    "tags": [
+     "poke.34750f98"
+    ],
+    "came": 1797000000
+   },
+   "wall": 1797000100,
+   "steady": 9000,
+   "boot": "boot-one",
+   "left": 500
+  },
+  {
+   "about": "one kept by the calendar clock, at its end",
+   "record": {
+    "id": "p1abc",
+    "key": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+    "places": [
+     "open"
+    ],
+    "origins": [
+     {
+      "kind": "open",
+      "name": "open",
+      "address": null
+     }
+    ],
+    "w": "w7sender2inbox3addr4",
+    "expire_at": 1797000600,
+    "title": "Hei",
+    "text": "Kan vi snakke?",
+    "tags": [
+     "poke.34750f98"
+    ],
+    "came": 1797000000
+   },
+   "wall": 1797000600,
+   "steady": 9000,
+   "boot": "boot-one",
+   "left": 0
+  },
+  {
+   "about": "on the steady clock, with time left",
+   "record": {
+    "id": "p1abc",
+    "key": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+    "places": [
+     "open"
+    ],
+    "origins": [
+     {
+      "kind": "open",
+      "name": "open",
+      "address": null
+     }
+    ],
+    "w": "w7sender2inbox3addr4",
+    "expire_at": 1797000600,
+    "title": "Hei",
+    "text": "Kan vi snakke?",
+    "tags": [
+     "poke.34750f98"
+    ],
+    "came": 1797000000,
+    "steady": 5000,
+    "boot": "boot-one"
+   },
+   "wall": 1797000100,
+   "steady": 5100,
+   "boot": "boot-one",
+   "left": 500
+  },
+  {
+   "about": "on the steady clock, with the calendar clock set a day on",
+   "record": {
+    "id": "p1abc",
+    "key": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+    "places": [
+     "open"
+    ],
+    "origins": [
+     {
+      "kind": "open",
+      "name": "open",
+      "address": null
+     }
+    ],
+    "w": "w7sender2inbox3addr4",
+    "expire_at": 1797000600,
+    "title": "Hei",
+    "text": "Kan vi snakke?",
+    "tags": [
+     "poke.34750f98"
+    ],
+    "came": 1797000000,
+    "steady": 5000,
+    "boot": "boot-one"
+   },
+   "wall": 1797086500,
+   "steady": 5100,
+   "boot": "boot-one",
+   "left": 500
+  },
+  {
+   "about": "on the steady clock, with the calendar clock set an hour back",
+   "record": {
+    "id": "p1abc",
+    "key": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+    "places": [
+     "open"
+    ],
+    "origins": [
+     {
+      "kind": "open",
+      "name": "open",
+      "address": null
+     }
+    ],
+    "w": "w7sender2inbox3addr4",
+    "expire_at": 1797000600,
+    "title": "Hei",
+    "text": "Kan vi snakke?",
+    "tags": [
+     "poke.34750f98"
+    ],
+    "came": 1797000000,
+    "steady": 5000,
+    "boot": "boot-one"
+   },
+   "wall": 1796996500,
+   "steady": 5100,
+   "boot": "boot-one",
+   "left": 500
+  },
+  {
+   "about": "on the steady clock, at its end, with the calendar clock set back",
+   "record": {
+    "id": "p1abc",
+    "key": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+    "places": [
+     "open"
+    ],
+    "origins": [
+     {
+      "kind": "open",
+      "name": "open",
+      "address": null
+     }
+    ],
+    "w": "w7sender2inbox3addr4",
+    "expire_at": 1797000600,
+    "title": "Hei",
+    "text": "Kan vi snakke?",
+    "tags": [
+     "poke.34750f98"
+    ],
+    "came": 1797000000,
+    "steady": 5000,
+    "boot": "boot-one"
+   },
+   "wall": 1796997000,
+   "steady": 5600,
+   "boot": "boot-one",
+   "left": 0
+  },
+  {
+   "about": "on the steady clock, after a new start of the machine",
+   "record": {
+    "id": "p1abc",
+    "key": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+    "places": [
+     "open"
+    ],
+    "origins": [
+     {
+      "kind": "open",
+      "name": "open",
+      "address": null
+     }
+    ],
+    "w": "w7sender2inbox3addr4",
+    "expire_at": 1797000600,
+    "title": "Hei",
+    "text": "Kan vi snakke?",
+    "tags": [
+     "poke.34750f98"
+    ],
+    "came": 1797000000,
+    "steady": 5000,
+    "boot": "boot-one"
+   },
+   "wall": 1797000100,
+   "steady": 100,
+   "boot": "boot-two",
+   "left": 0
+  },
+  {
+   "about": "on the steady clock, with the steady clock behind where it stood",
+   "record": {
+    "id": "p1abc",
+    "key": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+    "places": [
+     "open"
+    ],
+    "origins": [
+     {
+      "kind": "open",
+      "name": "open",
+      "address": null
+     }
+    ],
+    "w": "w7sender2inbox3addr4",
+    "expire_at": 1797000600,
+    "title": "Hei",
+    "text": "Kan vi snakke?",
+    "tags": [
+     "poke.34750f98"
+    ],
+    "came": 1797000000,
+    "steady": 5000,
+    "boot": "boot-one"
+   },
+   "wall": 1797000100,
+   "steady": 4900,
+   "boot": "boot-one",
+   "left": 0
+  },
+  {
+   "about": "no start named here, the clocks together",
+   "record": {
+    "id": "p1abc",
+    "key": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+    "places": [
+     "open"
+    ],
+    "origins": [
+     {
+      "kind": "open",
+      "name": "open",
+      "address": null
+     }
+    ],
+    "w": "w7sender2inbox3addr4",
+    "expire_at": 1797000600,
+    "title": "Hei",
+    "text": "Kan vi snakke?",
+    "tags": [
+     "poke.34750f98"
+    ],
+    "came": 1797000000,
+    "steady": 5000,
+    "boot": null
+   },
+   "wall": 1797000100,
+   "steady": 5100,
+   "boot": null,
+   "left": 500
+  },
+  {
+   "about": "no start named here, the calendar clock set past the slack",
+   "record": {
+    "id": "p1abc",
+    "key": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+    "places": [
+     "open"
+    ],
+    "origins": [
+     {
+      "kind": "open",
+      "name": "open",
+      "address": null
+     }
+    ],
+    "w": "w7sender2inbox3addr4",
+    "expire_at": 1797000600,
+    "title": "Hei",
+    "text": "Kan vi snakke?",
+    "tags": [
+     "poke.34750f98"
+    ],
+    "came": 1797000000,
+    "steady": 5000,
+    "boot": null
+   },
+   "wall": 1797000161,
+   "steady": 5100,
+   "boot": null,
+   "left": 0
+  },
+  {
+   "about": "no start named here, the calendar clock set within the slack",
+   "record": {
+    "id": "p1abc",
+    "key": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+    "places": [
+     "open"
+    ],
+    "origins": [
+     {
+      "kind": "open",
+      "name": "open",
+      "address": null
+     }
+    ],
+    "w": "w7sender2inbox3addr4",
+    "expire_at": 1797000600,
+    "title": "Hei",
+    "text": "Kan vi snakke?",
+    "tags": [
+     "poke.34750f98"
+    ],
+    "came": 1797000000,
+    "steady": 5000,
+    "boot": null
+   },
+   "wall": 1797000160,
+   "steady": 5100,
+   "boot": null,
+   "left": 500
+  },
+  {
+   "about": "a start named in the record and none here",
+   "record": {
+    "id": "p1abc",
+    "key": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+    "places": [
+     "open"
+    ],
+    "origins": [
+     {
+      "kind": "open",
+      "name": "open",
+      "address": null
+     }
+    ],
+    "w": "w7sender2inbox3addr4",
+    "expire_at": 1797000600,
+    "title": "Hei",
+    "text": "Kan vi snakke?",
+    "tags": [
+     "poke.34750f98"
+    ],
+    "came": 1797000000,
+    "steady": 5000,
+    "boot": "boot-one"
+   },
+   "wall": 1797086500,
+   "steady": 5100,
+   "boot": null,
+   "left": 0
+  },
+  {
+   "about": "a steady clock that is no number",
+   "record": {
+    "id": "p1abc",
+    "key": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+    "places": [
+     "open"
+    ],
+    "origins": [
+     {
+      "kind": "open",
+      "name": "open",
+      "address": null
+     }
+    ],
+    "w": "w7sender2inbox3addr4",
+    "expire_at": 1797000600,
+    "title": "Hei",
+    "text": "Kan vi snakke?",
+    "tags": [
+     "poke.34750f98"
+    ],
+    "came": 1797000000,
+    "steady": "5000",
+    "boot": "boot-one"
+   },
+   "wall": 1797000100,
+   "steady": 5100,
+   "boot": "boot-one",
+   "left": 0
+  },
+  {
+   "about": "a steady clock of true",
+   "record": {
+    "id": "p1abc",
+    "key": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+    "places": [
+     "open"
+    ],
+    "origins": [
+     {
+      "kind": "open",
+      "name": "open",
+      "address": null
+     }
+    ],
+    "w": "w7sender2inbox3addr4",
+    "expire_at": 1797000600,
+    "title": "Hei",
+    "text": "Kan vi snakke?",
+    "tags": [
+     "poke.34750f98"
+    ],
+    "came": 1797000000,
+    "steady": true,
+    "boot": "boot-one"
+   },
+   "wall": 1797000100,
+   "steady": 5100,
+   "boot": "boot-one",
+   "left": 0
+  },
+  {
+   "about": "an end before it came",
+   "record": {
+    "id": "p1abc",
+    "key": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+    "places": [
+     "open"
+    ],
+    "origins": [
+     {
+      "kind": "open",
+      "name": "open",
+      "address": null
+     }
+    ],
+    "w": "w7sender2inbox3addr4",
+    "expire_at": 1797000000,
+    "title": "Hei",
+    "text": "Kan vi snakke?",
+    "tags": [
+     "poke.34750f98"
+    ],
+    "came": 1797000000,
+    "steady": 5000,
+    "boot": "boot-one"
+   },
+   "wall": 1797000000,
+   "steady": 5000,
+   "boot": "boot-one",
+   "left": 0
+  },
+  {
+   "about": "no time it came",
+   "record": {
+    "id": "p1abc",
+    "key": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+    "places": [
+     "open"
+    ],
+    "origins": [
+     {
+      "kind": "open",
+      "name": "open",
+      "address": null
+     }
+    ],
+    "w": "w7sender2inbox3addr4",
+    "expire_at": 1797000600,
+    "title": "Hei",
+    "text": "Kan vi snakke?",
+    "tags": [
+     "poke.34750f98"
+    ],
+    "steady": 5000,
+    "boot": "boot-one"
+   },
+   "wall": 1797000100,
+   "steady": 5100,
+   "boot": "boot-one",
+   "left": 0
   }
  ],
  "events": [
