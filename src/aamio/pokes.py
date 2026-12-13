@@ -20,6 +20,7 @@ otherwise write straight into the agent's conversation (decided on 6 December 20
 
 import hashlib
 import json
+import os
 import socket
 import threading
 import time
@@ -110,6 +111,28 @@ class Events:
         return None
 
 
+def clock_said(trusted):
+    """What aamio poke clock answers: whether this machine's clock is trusted, and what that does."""
+    if trusted:
+        return {"clock": "trusted", "note": "This machine's clock is trusted: the time a poke heard on the local network was made, and the end of a card heard "
+                                            "there, are checked against it. aamio poke clock untrusted on a machine whose date is wrong, until it is set."}
+    return {"clock": "untrusted", "note": "This machine's clock is not trusted: a poke heard on the local network lives its time from when it came, and a card "
+                                          "heard there is shown and may be knocked on whatever this clock says of its end, which the machine that made it "
+                                          "checks. A poke sent from here carries this clock's time, so a machine that trusts its own clock takes it only when "
+                                          "the two agree. aamio poke clock trusted when the clock is right."}
+
+
+def clock_untrusted_in(home):
+    """Whether the owner of the home in this directory said its clock is not trusted. Read without the home's lock, for an
+    add-on's command that runs beside a running server: a file that is not there or cannot be read says nothing was said."""
+    try:
+        with open(os.path.join(home, FILE), "rb") as handle:
+            raw = json.loads(handle.read().decode("utf-8-sig"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(raw, dict) and raw.get("clock") == "untrusted"
+
+
 class Pokes:
     """The pokes of one home: where they are listened for, what has come, and what the agent has been told of."""
 
@@ -127,6 +150,9 @@ class Pokes:
         pokes = raw.get("pokes") if isinstance(raw.get("pokes"), dict) else {}
         return {
             "listen": raw.get("listen") is not False,
+            # Whether this machine's clock is trusted, as its owner says with aamio poke clock: what comes over the local
+            # network to a machine whose clock is not is measured from when it came (step 4d of first contact).
+            "clock": "untrusted" if raw.get("clock") == "untrusted" else "trusted",
             "doors": [name for name in raw.get("doors") or [] if isinstance(name, str)] if isinstance(raw.get("doors"), list) else [],
             "places": raw.get("places") if isinstance(raw.get("places"), str) else "",
             "cursor": cursor if type(cursor) is int and cursor >= 0 else 0,
@@ -168,6 +194,18 @@ class Pokes:
         if on:
             return {"listening": True, "note": "serve listens for pokes from its next start."}
         return {"listening": False, "note": "serve no longer listens for pokes from its next start. aamio poke list and aamio_pokes still read them when asked."}
+
+    def clock_trusted(self):
+        """Whether this machine's clock is trusted: yes unless its owner said with aamio poke clock untrusted that it is not."""
+        with self.rt.lock:
+            return self._state()["clock"] != "untrusted"
+
+    def set_clock(self, trusted):
+        with self.rt.lock:
+            state = self._state()
+            state["clock"] = "trusted" if trusted else "untrusted"
+            self._save(state, int(time.time()))
+        return clock_said(trusted)
 
     def set_door(self, name, on):
         entry = self.rt._scope_named(name)

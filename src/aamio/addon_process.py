@@ -745,7 +745,8 @@ def _failure(manifest, reason, fix):
     return {"result": {"status": "unreachable", "reason": reason, "fix": fix, "addon": manifest.NAME}, "exit_code": 5, "is_error": True}
 
 
-def run(manifest, kind, name, arguments, subject=None, own_key=None, state_dir=None, stderr=None, deadline=None, declared=True, here=None, media=None):
+def run(manifest, kind, name, arguments, subject=None, own_key=None, state_dir=None, stderr=None, deadline=None, declared=True, here=None, media=None,
+        clock_untrusted=False):
     """One call to the add-on's process: the request on its standard input, its answer from standard output, within the deadline.
 
     stderr is a callable given what the process wrote to standard error, or None
@@ -754,9 +755,15 @@ def run(manifest, kind, name, arguments, subject=None, own_key=None, state_dir=N
     names in aamio addon list. The answer is always a dict with result or raw,
     exit_code and is_error; a process that cannot be started, answers nothing
     this aamio can read or runs past the deadline becomes an unreachable result
-    with the reason, and the deadline kills it.
+    with the reason, and the deadline kills it. clock_untrusted says that the
+    owner of the home does not trust this machine's clock.
     """
     deadline = manifest.deadline if deadline is None else deadline
+    core = {"version": CORE_VERSION, "runtime": "python", "contact": CONTACT_MODEL}
+    if clock_untrusted:
+        # clock is there only when the owner said with aamio poke clock untrusted that this machine's clock is not to be
+        # trusted: an add-on then leaves the end of a card it hears on the local network to the machine that made it.
+        core["clock"] = "untrusted"
     request = {
         "aamio_addon": 2,
         "kind": kind,
@@ -771,7 +778,7 @@ def run(manifest, kind, name, arguments, subject=None, own_key=None, state_dir=N
         # contact says what this core does with a card: 1 from the version that knocks on a signed one (aamio poke send
         # --card) and pairs a contact (aamio poke pair). An add-on that reads cards names those two only to a core
         # that says it, so its advice never names a command the core beside it does not have.
-        "aamio": {"version": CORE_VERSION, "runtime": "python", "contact": CONTACT_MODEL},
+        "aamio": core,
     }
     # What the process gets of the environment: the short list, and what its
     # manifest declared it reads, when set and when this is a call and not the
@@ -947,6 +954,17 @@ def add_commands(manifest, parser):
         sub.add_parser("list", help="the websites this runtime may read for this add-on")
 
 
+def _clock_untrusted(runtime, args=None):
+    """Whether the owner of the home said its clock is not trusted: read from the file, without the home's lock, also for a
+    command that runs with no runtime, beside a running server."""
+    from .pokes import clock_untrusted_in
+    from .runtime import home_dir
+
+    if runtime is not None:
+        return clock_untrusted_in(runtime.home)
+    return clock_untrusted_in(getattr(args, "home", None) or home_dir())
+
+
 def _chosen(manifest, args):
     return getattr(args, manifest.NAME + "_command")
 
@@ -1015,7 +1033,8 @@ def _run_command(manifest, name, spec, args, runtime):
         out(refusal(Refused(busy, "At most %d calls of the add-on %s run at once and %d start per minute here. Nothing was done. Try again shortly." % (MAX_AT_ONCE, manifest.NAME, MAX_PER_WINDOW), status="unreachable"), host=host))
         return 5
     try:
-        answer = run(manifest, "command", name, arguments, subject, own_key, directory, stderr=lambda text: (sys.stderr.write(text), sys.stderr.flush()), here=here, media=media)
+        answer = run(manifest, "command", name, arguments, subject, own_key, directory, stderr=lambda text: (sys.stderr.write(text), sys.stderr.flush()), here=here, media=media,
+                     clock_untrusted=_clock_untrusted(runtime, args))
     finally:
         limits.give_back()
     if "raw" in answer:
@@ -1104,7 +1123,7 @@ def dispatch(manifest, runtime, name, arguments, ask):
     if busy is not None:
         return result_of(refusal(Refused(busy, "At most %d calls of the add-on %s run at once and %d start per minute here. Nothing was done. Try again shortly." % (MAX_AT_ONCE, manifest.NAME, MAX_PER_WINDOW), status="unreachable"), host=host), True)
     try:
-        answer = run(manifest, "tool", name, arguments, subject, own_key, directory, here=here, media=media)
+        answer = run(manifest, "tool", name, arguments, subject, own_key, directory, here=here, media=media, clock_untrusted=_clock_untrusted(runtime))
     finally:
         limits.give_back()
     if "raw" in answer:

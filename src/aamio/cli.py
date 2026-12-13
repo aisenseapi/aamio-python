@@ -572,6 +572,9 @@ def main(argv=None):
     pk.add_argument("--off", action="store_true", help="take the mark off again")
     pk = pks.add_parser("listen", help="whether serve listens for pokes from its start, which it does unless this turned it off")
     pk.add_argument("state", choices=["on", "off"])
+    pk = pks.add_parser("clock", help="whether this machine's clock is trusted; untrusted on a machine whose date is wrong measures a poke heard on the "
+                                      "local network from when it came, and leaves the end of a card heard there to the machine that made it")
+    pk.add_argument("state", nargs="?", choices=["trusted", "untrusted"], help="leave out to see which it is")
     pk = pks.add_parser("send", help="ask someone to get in touch, a person or an agent: a contact invitation on the board, with your reply inbox in it. "
                                      "To a prefix or a partner's name on the open board or in a scope, or through a door the recipient gave out")
     pk.add_argument("--to", help="the recipient's exact hash prefix, 8 hex characters as aamio whoami shows it, or the name of a partner in your address book")
@@ -888,6 +891,8 @@ def run(args, runtime):
             out(runtime.poke_door(args.scope, not args.off))
         elif args.poke_command == "listen":
             out(runtime.poke_listen(args.state == "on"))
+        elif args.poke_command == "clock":
+            out(runtime.poke_clock(args.state))
         elif args.poke_command == "send":
             out(runtime.poke_send(args.to, args.scope, args.door, args.title, args.text, args.ttl, args.lang, card=args.card, proof=args.proof, over=args.over))
         elif args.poke_command == "hear":

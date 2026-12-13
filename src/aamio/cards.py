@@ -195,7 +195,8 @@ def signature(card, given):
 def check(card, given, now):
     """What a card and the proof beside it are in format 1, the first that applies: invalid_card, unverified when given
     is None, invalid_proof, expired when now is at or past t, or verified. Verified says that whoever holds the key on
-    the card made this card. It does not say whose key that is."""
+    the card made this card. It does not say whose key that is. now None leaves the end unjudged: a machine whose clock is
+    not trusted leaves it to the machine that made the card."""
     if not isinstance(card, str) or len(card) > MAX_BYTES or PRINTABLE.fullmatch(card) is None:
         return "invalid_card"
     try:
@@ -206,6 +207,6 @@ def check(card, given, now):
         return "unverified"
     if signature(card, given) != "verified":
         return "invalid_proof"
-    if found["expires_at"] is not None and now >= found["expires_at"]:
+    if now is not None and found["expires_at"] is not None and now >= found["expires_at"]:
         return "expired"
     return "verified"

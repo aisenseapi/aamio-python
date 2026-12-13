@@ -7,8 +7,9 @@ State lives under AAMIO_HOME (default ~/.aamio):
     scopes.json      [{"name": ..., "key": ..., "address": ...}], mode 600. Scope keys stay here.
                      A scope made here also has "made_here": true, and only its card is signed.
     state.json       open channels (read keys, mode 600), learned peers, tags.
-    pokes.json       the pokes for this key while they live, the board's cursor, the doors and
-                     whether serve listens, mode 600. No scope key; see pokes.py.
+    pokes.json       the pokes for this key while they live, the board's cursor, the doors,
+                     whether serve listens and whether this machine's clock is trusted, mode 600.
+                     No scope key; see pokes.py.
     contacts.json    the contacts held, at most eight and each for at most an hour, mode 600; see contact.py.
     archive/*.jsonl  decrypted messages and receipts, per channel. The party's own record.
 
@@ -5839,6 +5840,17 @@ class Runtime:
     def poke_listen(self, on):
         return self.pokes.set_listen(on)
 
+    def poke_clock(self, state=None):
+        """Whether this machine's clock is trusted, or, given trusted or untrusted, its owner saying so (step 4d of first
+        contact): on a machine whose clock is not, what comes over the local network is measured from when it came."""
+        from .pokes import clock_said
+
+        if state is None:
+            return clock_said(self.pokes.clock_trusted())
+        if state not in ("trusted", "untrusted"):
+            raise CodedValueError("invalid_clock", "the clock is trusted or untrusted")
+        return self.pokes.set_clock(state == "trusted")
+
     def poke_send(self, to=None, scope=None, door=None, title=None, text=None, ttl=BOARD_TTL, lang=None, card=None, proof=None, over=None):
         """Ask someone to get in touch: a contact invitation, which on the board is a need as it always was.
 
@@ -5871,7 +5883,10 @@ class Runtime:
         if card is not None:
             if to is not None or scope is not None or door is not None:
                 raise CodedValueError("invalid_poke", "a poke sent with a card goes through the door on the card: give card and proof alone, with no to, scope or door")
-            knock = card_knock(card, proof, time.time(), self.keys.public)
+            # On a machine whose clock its owner does not trust, the end of a card a poke goes to on the local network is left
+            # to the machine that made it, which checks the poke against its own clock (step 4d of first contact).
+            judged = over != "lan" or self.pokes.clock_trusted()
+            knock = card_knock(card, proof, time.time() if judged else None, self.keys.public)
             full = self._contacts_full("Nothing was posted: a poke sent with a card is sent to be in contact.")
             if full is not None:
                 raise CodedRuntimeError("contacts_full", full)
@@ -5982,7 +5997,8 @@ class Runtime:
             stopped.nothing_went = True
             raise stopped
         try:
-            said = addon_process.run(manifest, "command", name, arguments, stderr=lambda text: self.log("discovery: %s" % text.strip()))
+            said = addon_process.run(manifest, "command", name, arguments, stderr=lambda text: self.log("discovery: %s" % text.strip()),
+                                     clock_untrusted=not self.pokes.clock_trusted())
         finally:
             limits.give_back()
         result = said.get("result") if isinstance(said.get("result"), dict) else {}
@@ -6033,12 +6049,15 @@ class Runtime:
                 "poke": {"card": {"address": knock["address"], "key": knock["key"], "hash_prefix": knock["hash_prefix"], "name": knock["name"], "via": knock["via"]},
                          "over": "lan", "reach": reach,
                          "note": "A contact invitation on the local network. Whoever made the card hears it with aamio poke hear and may answer once, over the local "
-                                 "network; the answer comes to this home's transport there, and read shows it."},
+                                 "network; the answer comes to this home's transport there, and read shows it." + ("" if self.pokes.clock_trusted() else
+                                 " This machine's clock is not trusted, and the poke carries its time: a machine that trusts its own clock takes it only when the two agree.")},
                 "contact": held}
 
-    def _knock_door(self, made, now):
+    def _knock_door(self, made, now, trusted=True):
         """The door a knock heard here is for, (name, address), or a CodedValueError: its card is one this home made, for a
-        scope that is a door here, and the knock is good now and was made while the card was."""
+        scope that is a door here, and the knock is good now and was made while the card was. On a machine whose clock is
+        not trusted, the time the knock carries is not judged, and the card, made here by this clock, must not have ended
+        by it."""
         try:
             found = cards.read(made["card"])
         except cards.NotUnderstood:
@@ -6052,6 +6071,10 @@ class Runtime:
             raise CodedValueError("not_a_door", "it knocks on a card for a scope that is no door here")
         if made["key"] == self.keys.public:
             raise CodedValueError("own_knock", "it is this home's own")
+        if not trusted:
+            if found["expires_at"] is not None and now >= found["expires_at"]:
+                raise CodedValueError("card_expired", "the card it knocks on has ended, by this machine's clock, which made it")
+            return entry["name"], entry["address"]
         if made["expire_at"] <= now:
             raise CodedValueError("knock_expired", "it has ended")
         if made["made_at"] > now + lan_knock.SKEW:
@@ -6070,18 +6093,22 @@ class Runtime:
                 arguments[name] = str(value)
         result = self._discovery_call("listen", arguments)
         now = int(time.time())
+        trusted = self.pokes.clock_trusted()
         kept, refused = [], {}
         for one in result.get("knocks") or []:
             text = one.get("knock") if isinstance(one, dict) else None
             try:
                 made = lan_knock.read(text if isinstance(text, str) else "")
-                door, address = self._knock_door(made, now)
+                door, address = self._knock_door(made, now, trusted)
             except lan_knock.NotAKnock as why:
                 refused[why.reason] = refused.get(why.reason, 0) + 1
                 continue
             except CodedValueError as why:
                 refused[why.error_code] = refused.get(why.error_code, 0) + 1
                 continue
+            if not trusted:
+                # Its time from when it came: the time it carries is the sender's clock, judged by none here.
+                made = dict(made, expire_at=now + made["ttl"])
             if self.pokes.take_knock(made, door, address, now):
                 kept.append(made["id"])
         shown = []
@@ -6093,7 +6120,9 @@ class Runtime:
         if result.get("cards"):
             said["cards"] = result["cards"]
         said["note"] = ("%d new poke%s kept, %s. aamio poke show ID shows one, and aamio poke answer ID --text TEXT answers it once, over the local network."
-                        % (len(shown), "" if len(shown) == 1 else "s", "each checked here: its signature, the card it knocks on and its time") if shown else
+                        % (len(shown), "" if len(shown) == 1 else "s", "each checked here: its signature, the card it knocks on and its time" if trusted else
+                           "each checked here: its signature and the card it knocks on, and its time counted from when it came, since this machine's clock is not trusted")
+                        if shown else
                         "No new poke for this home was heard. Whoever knocks sends to this machine's address on port %s with aamio poke send --card --over lan." % arguments["port"])
         return said
 

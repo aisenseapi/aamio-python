@@ -21,3 +21,6 @@ for somebody using it.
 - A send that stops partway says how many datagrams went (`partial_send`, or `not_sent` when none did), datagrams that
   would still wait their turn when the call's time is up are refused before the first one goes (`too_long`), and a card
   heard after its end is shown without a way to knock on it.
+- A core that says its clock cannot be trusted, with `clock` in what a request says of aamio, gets a card shown and
+  offered whatever this machine's clock says of its end, and none passed over for it; the advice sends the poke with
+  `--over lan` when the card names a place on the local network.

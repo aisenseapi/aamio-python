@@ -107,6 +107,12 @@ def _knocks(core):
     return type(said) in (int, float) and 1 <= said < float("inf") and said == int(said)
 
 
+def _clock_untrusted(core):
+    """Whether the core that asked says its owner does not trust this machine's clock: then the end of a card heard here is
+    left to the machine that made it, which checks a poke sent with it against its own clock."""
+    return isinstance(core, dict) and core.get("clock") == "untrusted"
+
+
 def _when(seconds):
     return time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(seconds))
 
@@ -172,18 +178,27 @@ def _heard_card(text, proof, sources, kind, now, core):
     found = card.read(text)
     signature = card.signature(text, proof)
     item = {"card": found, "signature": signature, "heard_from": sources, "note": TRUST[signature] + HEARD}
-    # Heard within the skew after its end: shown, and never offered to knock on, since the core turns that down.
-    ended = found["expires_at"] is not None and now >= found["expires_at"]
+    # Heard within the skew after its end: shown, and never offered to knock on, since the core turns that down. A core
+    # whose clock is not trusted judges no end, and neither does this.
+    untrusted = _clock_untrusted(core)
+    ended = not untrusted and found["expires_at"] is not None and now >= found["expires_at"]
     if ended:
         item["note"] += " It has ended, so a poke sent with it is turned down."
+    elif found["expires_at"] is not None and untrusted:
+        item["note"] += " This machine's clock is not trusted, so whether it has ended is left to the machine that made it."
     elif found["expires_at"] is not None:
         item["note"] += " It is good until %s." % _when(found["expires_at"])
     if signature == "verified":
         item["signed_by"] = found["key"]
         item["signed"] = {"card": text, "proof": proof}
         if not ended and _knocks(core):
+            # On a machine whose clock is not trusted, the poke goes over the local network when the card names a place
+            # there: the machine that made the card judges its end, and through the board it would be judged here.
+            lan = untrusted and any(isinstance(one, str) and one.startswith("lan:") for one in found.get("via") or [])
             item["knock"] = _by(kind,
-                                "aamio poke send --card \"%s\" --proof %s knocks on whoever made the card: they see your poke and may answer once, sealed to your key." % (text, proof),
+                                ("aamio poke send --card \"%s\" --proof %s --over lan knocks on whoever made the card, on the local network: they see your poke and may "
+                                 "answer once, sealed to your key." if lan else
+                                 "aamio poke send --card \"%s\" --proof %s knocks on whoever made the card: they see your poke and may answer once, sealed to your key.") % (text, proof),
                                 "aamio_poke_send with the card and the proof in signed knocks on whoever made the card: they see your poke and may answer once, sealed to your key.")
     return item
 
@@ -235,7 +250,7 @@ def listen(arguments, kind, clock, receive=datagrams.listen, core=None):
         if len(text) > card.MAX_BYTES or card.PRINTABLE.fullmatch(text) is None or not card.is_proof(proof):
             passed_over("not_understood")
             continue
-        if found["expires_at"] is not None and now > found["expires_at"] + SKEW:
+        if found["expires_at"] is not None and now > found["expires_at"] + SKEW and not _clock_untrusted(core):
             passed_over("card_expired")
             continue
         if (text, proof) not in cards:

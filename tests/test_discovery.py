@@ -17,7 +17,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 sys.path.insert(0, os.path.join(HERE, "..", "addons", "discovery", "src"))
 
-from aamio import addon_process, addons, cli, mcp_server  # noqa: E402
+from aamio import addon_process, addons, cards as core_cards, cli, mcp_server  # noqa: E402
+from aamio.crypto import Keys  # noqa: E402
 from aamio_discovery import __version__ as ADDON_VERSION, card, datagrams, process  # noqa: E402
 from loopback_ports import free_udp_port  # noqa: E402
 
@@ -295,6 +296,37 @@ def test_a_card_heard_after_its_end_is_shown_without_a_way_to_knock_on_it():
     for now in (expires, expires + 1, expires + 120):
         heard = run(request("command", "listen", core=KNOCKS, bind="192.168.1.20"), network, now=now)["result"]["cards"][0]
         assert heard["signature"] == "verified" and "knock" not in heard and "It has ended" in heard["note"] and "good until" not in heard["note"], now
+
+
+def test_a_card_heard_by_a_machine_whose_clock_is_not_trusted_is_shown_and_offered_whatever_its_end():
+    """A core whose owner does not trust its clock says so, and the end of a card heard is left to the machine that made
+    it, which checks a poke sent with it (step 4d of first contact)."""
+    network = Network([("192.168.1.31:51000", card_datagram())])
+    expires = card.read(SIGNED["card"])["expires_at"]
+    untrusted = dict(KNOCKS, clock="untrusted")
+    for now in (expires - 1, expires, expires + 121, expires + 10 ** 6):
+        (heard,) = run(request("command", "listen", core=untrusted, bind="192.168.1.20"), network, now=now)["result"]["cards"]
+        assert "knock" in heard and "not trusted" in heard["note"] and "good until" not in heard["note"] and "It has ended" not in heard["note"], now
+    passed = run(request("command", "listen", core=KNOCKS, bind="192.168.1.20"), network, now=expires + 121)["result"]
+    assert passed["cards"] == [] and passed["ignored_reasons"] == {"card_expired": 1}, "a clock that is trusted passes over a card long ended"
+
+
+def test_on_a_machine_whose_clock_is_not_trusted_the_advice_knocks_over_the_local_network_where_the_card_names_a_place():
+    """Through the board the end of a card is judged by this clock, so the advice for a card shown whatever its end goes over
+    the local network, where the machine that made the card judges it. Over MCP a poke goes through the board."""
+    keys = Keys(bytes(range(64, 96)))
+    text = core_cards.text("k7rq2m4xw5tbz3yd6ena", keys.public, NOW + 600, "field", ["lan:192.168.1.31:47476"])
+    proof = core_cards.proof(keys, text)
+    network = Network([("192.168.1.31:51000", card_datagram(text, proof))])
+    untrusted = dict(KNOCKS, clock="untrusted")
+    (heard,) = run(request("command", "listen", core=untrusted, bind="192.168.1.20"), network, now=NOW + 10 ** 6)["result"]["cards"]
+    assert heard["knock"].startswith('aamio poke send --card "%s" --proof %s --over lan knocks on whoever made the card, on the local network' % (text, proof)), heard
+    (trusted,) = run(request("command", "listen", core=KNOCKS, bind="192.168.1.20"), network, now=NOW)["result"]["cards"]
+    assert trusted["knock"].startswith('aamio poke send --card "%s" --proof %s knocks' % (text, proof)), "a clock that is trusted keeps the advice it had"
+    (tool,) = run(request("tool", "aamio_addon_discovery_listen", core=untrusted, bind="192.168.1.20"), network, now=NOW + 10 ** 6)["result"]["cards"]
+    assert tool["knock"].startswith("aamio_poke_send") and "--over lan" not in tool["knock"]
+    (plain,) = run(request("command", "listen", core=untrusted, bind="192.168.1.20"), Network([("192.168.1.31:51000", card_datagram())]), now=NOW)["result"]["cards"]
+    assert "--over lan" not in plain["knock"], "a card that names no place on the local network keeps the board's advice"
 
 
 SENDS = [("announce", {"card": SIGNED["card"], "proof": SIGNED["proof"], "to": "192.168.1.31"}), ("knock", {"knock": KNOCK, "to": "192.168.1.31"})]

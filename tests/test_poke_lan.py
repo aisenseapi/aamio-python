@@ -11,6 +11,7 @@ import socket
 import sys
 import threading
 import time
+from unittest import mock
 
 import pytest
 
@@ -22,7 +23,7 @@ LAN = ROOT / "addons" / "lan" / "src"
 DISCOVERY = ROOT / "addons" / "discovery" / "src"
 sys.path.insert(0, str(SRC))
 
-from aamio import addon_process, addons, cli, knock  # noqa: E402
+from aamio import addon_process, addons, cards, cli, knock  # noqa: E402
 from aamio.crypto import Keys, unb64url  # noqa: E402
 from aamio.errors import CodedRuntimeError, CodedValueError  # noqa: E402
 from aamio.runtime import Runtime  # noqa: E402
@@ -612,3 +613,99 @@ def test_on_the_command_line(meet, tmp_path, capsys):
     assert code == 0 and (said["heard"], said["pokes"], said["refused"]) == (0, [], {}) and "No new poke" in said["note"]
     code, said = command("poke", "send", "--to", b.keys.hash[:8], "--over", "lan")
     assert code == 1 and said["error_code"] == "invalid_poke"
+    # Whether this machine's clock is trusted: shown when nothing is given, and said by its owner (step 4d).
+    assert command("poke", "clock")[1]["clock"] == "trusted"
+    code, said = command("poke", "clock", "untrusted")
+    assert code == 0 and said["clock"] == "untrusted" and "from when it came" in said["note"]
+    assert command("poke", "clock")[1]["clock"] == "untrusted"
+    assert command("poke", "clock", "trusted")[1]["clock"] == "trusted"
+
+
+def heard_as(runtime, ports, texts):
+    """What aamio-discovery hears, as given: the knocks in texts, each once."""
+    return lambda name, arguments: {"status": "heard", "cards": [], "knocks": [{"knock": text, "heard_from": ["127.0.0.1:1"]} for text in texts],
+                                    "bound": ["127.0.0.1:%d" % ports[2]], "seconds": 1}
+
+
+def test_a_machine_whose_clock_is_not_trusted_counts_a_poke_from_when_it_came(meet, monkeypatch):
+    """Step 4d of first contact: with aamio poke clock untrusted, the time a poke carries is the sender's clock and judged
+    by none here, so the poke lives its time from when it came. The card it knocks on was made here, by this clock, and
+    must not have ended by it. Without the owner saying so, the same pokes are turned down as before."""
+    a, b, ports = meet
+    card = door_card(b, ports)
+    now = int(time.time())
+
+    def made(made_at, ttl=600):
+        return knock.make(a.keys, card["card"], "lan:127.0.0.1:%d" % ports[0], "Hei", "Hallo", made_at, ttl).decode("utf-8")
+
+    texts = [made(now - 4000), made(now + 3600)]
+    monkeypatch.setattr(b, "_discovery_call", heard_as(b, ports, texts))
+    assert b.poke_hear("127.0.0.1")["refused"] == {"knock_expired": 1, "knock_ahead": 1}, "a clock that is trusted judges the time a poke carries"
+
+    assert b.poke_clock()["clock"] == "trusted"
+    said = b.poke_clock("untrusted")
+    assert said["clock"] == "untrusted" and "from when it came" in said["note"]
+    with pytest.raises(CodedValueError) as wrong:
+        b.poke_clock("sometimes")
+    assert wrong.value.error_code == "invalid_clock"
+    said = b.poke_hear("127.0.0.1")
+    assert said["refused"] == {} and len(said["pokes"]) == 2 and "since this machine's clock is not trusted" in said["note"], said
+    for one in said["pokes"]:
+        assert now + 600 <= b.pokes.record(one["id"])["expire_at"] <= int(time.time()) + 600, "its time counted from when it came"
+
+    # Every write of pokes.json keeps what the owner said.
+    b.poke_listen(False)
+    with open(os.path.join(b.home, "pokes.json"), encoding="utf-8") as handle:
+        assert json.load(handle)["clock"] == "untrusted"
+    assert b.poke_clock()["clock"] == "untrusted"
+
+    # The card was made by this clock: once it has ended by it, no poke comes through it, whatever the poke says.
+    expires = cards.read(card["card"])["expires_at"]
+    texts[:] = [made(expires - 30)]
+    with mock.patch.object(time, "time", return_value=expires + 5):
+        assert b.poke_hear("127.0.0.1")["refused"] == {"card_expired": 1}, "the card has ended by the clock that made it"
+
+    b.poke_clock("trusted")
+    texts[:] = [made(now - 4000), made(now + 3600)]
+    assert b.poke_hear("127.0.0.1")["refused"] == {"knock_expired": 1, "knock_ahead": 1}, "trusted again, it judges as before"
+
+
+def test_a_card_ended_by_this_clock_is_knocked_on_over_the_local_network_only_when_the_clock_is_not_trusted(meet, monkeypatch):
+    """The machine that made the card judges its end by its own clock, so one whose owner does not trust its clock leaves
+    it to that machine on the local network. Through the board the card is judged here as before."""
+    a, b, ports = meet
+    card = door_card(b, ports)
+    expires = cards.read(card["card"])["expires_at"]
+    calls = []
+
+    def call(name, arguments):
+        calls.append(name)
+        return {"status": "sent", "to": "127.0.0.1:%d" % ports[2], "datagrams": 3}
+
+    monkeypatch.setattr(a, "_discovery_call", call)
+    with mock.patch.object(time, "time", return_value=expires + 60):
+        with pytest.raises(CodedValueError) as ended:
+            a.poke_send(card=card["card"], proof=card["proof"], over="lan", text="Hei")
+        assert ended.value.error_code == "card_expired" and calls == []
+        a.poke_clock("untrusted")
+        with pytest.raises(CodedValueError) as board:
+            a.poke_send(card=card["card"], proof=card["proof"], text="Hei")
+        assert board.value.error_code == "card_expired" and calls == [], "through the board the end is judged here"
+        said = a.poke_send(card=card["card"], proof=card["proof"], over="lan", text="Hei")
+    assert calls == ["knock"] and said["post"]["over"] == "lan" and "clock is not trusted" in said["poke"]["note"], said
+
+
+def test_poke_hear_tells_the_add_on_whether_the_clock_is_trusted(meet, monkeypatch):
+    """The add-on hears the cards as well, and judges their end only when the core does not say its clock is untrusted."""
+    a, b, ports = meet
+    told = []
+
+    def run(manifest, kind, name, arguments, **rest):
+        told.append((name, rest.get("clock_untrusted")))
+        return {"result": {"status": "nothing_heard", "cards": [], "bound": ["127.0.0.1:%d" % ports[2]], "seconds": 1}, "exit_code": 3, "is_error": False}
+
+    monkeypatch.setattr(addon_process, "run", run)
+    b.poke_hear("127.0.0.1")
+    b.poke_clock("untrusted")
+    b.poke_hear("127.0.0.1")
+    assert told == [("listen", False), ("listen", True)]

@@ -41,6 +41,9 @@ aamio addon discovery listen --bind 192.168.1.31 --broadcast 192.168.1.31/24 --s
 A card heard with a proof that fits it says in `knock` how whoever made it is knocked on, with `aamio poke send --card`
 and `--proof`, to a core that knocks on a signed card. A card heard after its end, within the two minutes a clock may be
 behind, is shown without it, since a poke sent with it is turned down.
+A core whose owner says its clock cannot be trusted says so in the request, and then a card is shown and offered
+whatever this machine's clock says of its end: the machine that made it checks a poke sent with it on the local
+network, and the advice sends it there, with `--over lan`, when the card names a place there.
 
 ## Addresses
 
@@ -74,7 +77,7 @@ Exit codes: 0 sent or heard, 3 nothing heard, 5 the network could not be used, 2
 
 `AC1`, a newline, the card, a newline and its proof, all of it ASCII: at most 238 bytes. A listener passes over and
 counts anything else, a datagram larger than 4096 bytes, one from an address that is not private, loopback or
-link-local, and a card that ended more than two minutes ago, and keeps at most 64 datagrams per listening.
+link-local, and a card that ended more than two minutes ago unless the core says its clock cannot be trusted, and keeps at most 64 datagrams per listening.
 
 A poke on the local network is `AK1`, a newline, its body, a newline and its signature, made and signed by the core with
 `aamio poke send --over lan`: at most 2048 bytes of UTF-8. This add-on sends it as it is and checks nothing in it but

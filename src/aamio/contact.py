@@ -343,7 +343,7 @@ def card_knock(card, proof, now, own_key):
 
     Only a signed card that fits its proof and has not ended is knocked on, so the key the answer must come from is
     known before anything is posted. A CodedValueError says why not: invalid_card, card_unverified, card_invalid_proof,
-    card_expired, or invalid_poke for this home's own card."""
+    card_expired, or invalid_poke for this home's own card. now None leaves the card's end to the machine that made it."""
     from . import cards
     from .crypto import key_hash
     from .errors import CodedValueError

@@ -749,6 +749,14 @@ def test_contract_two_enable_probes_and_the_commands_go_through_the_process(proc
     code, out, _ = main(["addon", "demo2", "local", "somewhere"], monkeypatch)
     got = json.loads(out)
     assert code == 0 and got["state_dir"] is None and got["arguments"] == {"path": "somewhere"}, "a command that needs no home runs in the process too, with no directory"
+    # The owner says this machine's clock is not trusted: every call says so, also one that runs with no home (step 4d).
+    assert main(["poke", "clock", "untrusted"], monkeypatch)[0] == 0
+    for words in (["addon", "demo2", "local", "somewhere"], ["addon", "demo2", "ping", "--word", "hi"]):
+        code, out, _ = main(words, monkeypatch)
+        assert code == 0 and json.loads(out)["aamio"] == {"version": addon_process.CORE_VERSION, "runtime": "python", "contact": 1, "clock": "untrusted"}, words
+    assert main(["poke", "clock", "trusted"], monkeypatch)[0] == 0
+    code, out, _ = main(["addon", "demo2", "local", "somewhere"], monkeypatch)
+    assert code == 0 and json.loads(out)["aamio"] == {"version": addon_process.CORE_VERSION, "runtime": "python", "contact": 1}, "and nothing when it is trusted"
 
 
 def test_contract_two_timeout_crash_and_garbage_leave_the_server_standing(process_site, monkeypatch, tmp_path):
