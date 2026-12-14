@@ -4,7 +4,7 @@ Dates are the day the version was committed; this project tags on release and
 the two are the same day. Every entry says what changed for somebody using it,
 not what moved in the source.
 
-## Unreleased
+## 0.7.11 - 2026-12-14
 
 - `aamio status` says from another process how the owner of a home is doing, without opening the home: no lock, no key,
   no add-on and no network. The owner writes it down itself when it is started with `--monitor`, which `serve`, `poke
