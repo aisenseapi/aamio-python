@@ -148,11 +148,12 @@ class Worker:
         self.log("aamio: %s" % line)
 
     def open(self):
-        self.jobs = Jobs(self.config.jobs_path, self.clock)
         try:
+            # Only the owner may recover work. A competing start must leave the live queue alone.
+            self.rt = self.runtime_factory()
+            self.jobs = Jobs(self.config.jobs_path, self.clock)
             resumed = self.jobs.resume(self.config.model_tries)
             greetings = self.jobs.greetings_resume()
-            self.rt = self.runtime_factory()
             self.rt.work_budget = self.config.send_wait
             self.rt.start(require_inbox=False)
             if self.config.open:

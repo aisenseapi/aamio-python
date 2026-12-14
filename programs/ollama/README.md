@@ -422,7 +422,7 @@ route, and start it again.
 The worker reads every message that comes to the home. Give it a home of its
 own, not one you read yourself.
 
-## Limits of 0.2.1
+## Limits of 0.2.2
 
 - **One at a time:** one question goes to the model at a time, and text only,
   with one model.

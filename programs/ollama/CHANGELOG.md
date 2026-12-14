@@ -4,6 +4,17 @@ aamio-ollama. Dates are the day the version was committed; it is tagged on
 release, and the two are the same day. Every entry says what changed for
 somebody using it.
 
+## 0.2.2 - 2026-12-14
+
+- **A second start no longer touches the queue of the one that runs.** A
+  partner started a second time on the same home was refused with
+  `home_in_use`, but only after it had opened the queue and recovered it as if
+  the first had stopped: a question being answered went back to waiting, and
+  an answer or a greeting being sent was marked as uncertain while the first
+  process was still sending it. The home is now taken before the queue is
+  opened, so a refused start changes nothing, and the next real owner still
+  recovers what the last one left. Found by a review of 14 December 2026.
+
 ## 0.2.1 - 2026-12-05
 
 - **A write the queue could not finish no longer stops it.** When something
