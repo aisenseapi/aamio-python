@@ -185,6 +185,8 @@ class Pokes:
         self.rt = runtime
         # A listener runs in this process: serve's, or poke watch in the foreground.
         self.running = False
+        self.retrying = False
+        self.board_ready = False
 
     # ------------------------------------------------------------ the file --
 
@@ -560,6 +562,7 @@ class Pokes:
         """A watch answered as JSON: each place's posts, and the cursor the board gave."""
         answers = data.get("places") if isinstance(data, dict) else None
         if not isinstance(answers, list) or len(answers) != len(where) or type(data.get("next")) is not int or data["next"] < 0:
+            self.board_ready = False
             self.rt._note_trouble("pokes", "board_failed", "the board's answer to the watch for pokes was not one list for each place with a cursor, so nothing of it was kept")
             return
         new = []
@@ -588,6 +591,7 @@ class Pokes:
             records = [state["pokes"][pid] for pid in new if pid in state["pokes"]]
         for record in records:
             self._told(record, on_poke)
+        self.board_ready = whole
 
     def _stream_once(self, stop, on_poke):
         """One stream of the places, read until it ends. What it ended with, as a tuple whose first word says what."""
@@ -635,8 +639,11 @@ class Pokes:
                     cursor = body["next"]
                     self._cursor(cursor, whole=True)
                     whole = True
+                    self.board_ready = True
+                    self.retrying = False
                 elif name == "reset":
                     # The cursor was past every number the board has given out, and what follows is read from 0.
+                    self.board_ready = False
                     cursor = 0
                     self._cursor(0)
                 elif name == "bye":
@@ -654,6 +661,8 @@ class Pokes:
 
     def run(self, stop, on_poke=None):
         """Listen until stop is set: a stream, or a wait where the board has no stream to hold."""
+        self.retrying = False
+        self.board_ready = False
         self.running = True
         mode = "stream"
         tries = 0
@@ -664,6 +673,7 @@ class Pokes:
         def working():
             nonlocal tries, troubled
             tries = 0
+            self.retrying = False
             if troubled:
                 troubled = False
                 self.rt.log("pokes: listening for pokes works again")
@@ -720,6 +730,7 @@ class Pokes:
                         mode = "wait"
                         continue
                     if status in (429, 503):
+                        self.retrying = True
                         after = headers.get("retry-after", "")
                         stop.wait(int(after) if _digits(after) else (25 if status == 429 else 5))
                         continue
@@ -737,6 +748,7 @@ class Pokes:
                     # ending and what it would say is only that it stopped.
                     return
                 tries += 1
+                self.retrying = True
                 if tries == 3:
                     troubled = True
                     self.rt._note_trouble("pokes", "stopped", "listening for pokes keeps failing and tries again: %s" % (end[1] if kind == "failed" else "the stream broke off before it handed over what lay there"))
@@ -745,6 +757,8 @@ class Pokes:
                 stop.wait(max(BACKOFF[min(tries, len(BACKOFF)) - 1], _pause(asked_ms)))
         finally:
             self.running = False
+            self.retrying = False
+            self.board_ready = False
 
     def start(self, stop):
         """serve's listener, in a thread of its own, unless listening was turned off. The thread, or None."""

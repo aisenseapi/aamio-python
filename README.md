@@ -509,6 +509,49 @@ if runtime.effect(key, fingerprint)["state"] == "new":
 
 `effect` answers `new`, `done` with the stored result, or `conflict` when the same key arrives with different content. A signature says who wrote a message. It never says the action behind it should happen twice.
 
+## Seeing from another process whether the owner runs
+
+One process owns a home, and every other one is refused, so a panel, a script or a person in another terminal could not
+ask the listener how it was doing. With `--monitor` the owner writes that down itself, in a file of its own in the home,
+and `aamio status` reads the file without opening the home: no lock, no key, no add-on and no network.
+
+```sh
+aamio serve --monitor                 # also: poke watch --monitor, poke hear --bind IP --monitor, poke wake run --monitor
+aamio --home DIR status               # from anywhere else on the same machine
+```
+
+`status` answers one JSON object with exit code 0, also when it knows nothing. Read `state` first:
+
+| `state` | What it says |
+|---|---|
+| `current` | The owner wrote this less than 30 seconds ago, by the calendar and by the machine's steady clock both. Only this answer carries counts. |
+| `stopped` | The owner said so as its last word, when it ended in order. |
+| `unknown` | With a `reason`. `no_snapshot`: no owner with `--monitor` has written here since the home was last taken. `stale`: the last word is 30 seconds old or more, so the owner was killed, is blocked or could not write. `clock_changed`: the clocks do not fit the writer's, as after the clock was set or on another machine. `unreadable`: the file is not a snapshot this version reads. |
+
+A `current` answer holds `listeners.board` (`off`, `retrying` until the board has answered once and again when it stops
+answering, `listening`), `listeners.lan` (`requested` under `poke hear`: asked for, which is not proof that anything is
+heard), `presence` (`off`, `published`, `failed`, `unknown`), and counts in pairs: `pokes` (`live`, `unanswered`),
+`outbox` (`pending`, `unknown`), `transports` (`up`, `down`), `carry` (`awaiting_receipt`, `unknown`) and `wake`
+(`active`, `uncertain`). Once something has gone over a transport it also holds `sends`, by medium: how many calls ended
+`confirmed`, `queued`, `handed_over` or `unknown`, their `bytes`, and the milliseconds the confirmed ones took. A group
+is `null` where there is nothing to observe and `"error"` where the observation failed. Neither is a zero.
+
+What it is not. The file is not signed: whoever can write in the home can write it, so it never decides whether
+something may be done or done again, and it never says a message arrived. The receipt does that. It holds no key, name,
+address, id or text. A `current` answer can be up to 30 seconds older than an owner that died without a goodbye. It
+speaks of the owner that runs with `--monitor`, or of the last one that did: an owner that takes the home removes the
+file it finds, and writes its own only when it was started with `--monitor`. An owner of a version from before 0.7.11
+leaves the file as it was. And it does not say whether mail is being read: `presence`, the counts and the owner's own
+log say more of that.
+
+Read it at most every two seconds. On Windows a reader that holds the file open can refuse the owner's write for that
+moment, and the owner never waits for a reader. On a machine whose clock is not kept across a power cut, remove
+`local-status.json` at boot, or start the owner at boot: until an owner has taken the home, the file of an earlier boot
+can read as current for half a minute.
+
+The file is one format in every client. `aamio status` in aamio-js and aamio-php reads what this client wrote and the
+other way round, and the .NET, Go, Rust and Java packages read it too.
+
 ## Channels with a lifetime
 
 ```bash

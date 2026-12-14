@@ -6,6 +6,23 @@ not what moved in the source.
 
 ## Unreleased
 
+- `aamio status` says from another process how the owner of a home is doing, without opening the home: no lock, no key,
+  no add-on and no network. The owner writes it down itself when it is started with `--monitor`, which `serve`, `poke
+  watch`, `poke hear` and `poke wake run` take: a private file in the home, `local-status.json`, with whether it listens
+  on the board, what it last knew of its presence, and counts of the pokes that live and are unanswered, of the outbox,
+  the transports, the wake rounds and what is carried, and of what went over each kind of transport. An answer is
+  `current` only while the file is under 30 seconds old by the calendar and by the machine's steady clock both,
+  `stopped` after an orderly end, and otherwise `unknown` with the reason: `no_snapshot`, `stale`, `clock_changed` or
+  `unreadable`. Only a `current` answer carries counts. The file holds no key, name, address, id or text, it is not
+  signed, and it never says that a message arrived: a receipt does. Writing it never holds the owner: a write that
+  cannot be made is dropped and the next one tried, and `stopped` is the owner's last write, after its listener and its
+  transports have stopped. An owner that takes a home removes the status file an earlier owner left, so the file speaks
+  of the owner that runs with `--monitor` or of the last one that did. It is one format in every client, written down in
+  `docs/aamio-local-status-2026-12-14.md` of the service's repository with 168 shared cases every client runs: aamio-js
+  and aamio-php, from aamio 0.8.9 on npm and aamio-php 0.4.9, write and read the same file, and the .NET, Go, Rust and
+  Java packages read it. Nothing is written without `--monitor`.
+- A transport is said to be up when it has said ready, and after a down when it has said ready again: the line
+  `transport NAME: up` comes then, and no longer when the transport's process was started.
 - One first answer to a poke, whatever the board is called on this machine. The key the answer is kept under holds the
   board's address as the process was given it, so a process that was given the same board with its port written out, in
   other letters or under another name found no first answer, sealed a second one, and both were delivered: a command

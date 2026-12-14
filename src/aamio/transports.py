@@ -814,7 +814,7 @@ class Service:
                                            on_here=lambda here, name=name, medium=manifest.medium, version=manifest.__version__: self._here(name, medium, here, version),
                                            attention=lambda state, text, name=name: self._attention(name, state, text))
                 entry["process"] = process
-                self.runtime.log("transport %s: up" % name)
+                entry["reported_up"] = False
                 self._check_windows(name, entry["carrier"])
             except (TransportFailed, OSError) as error:
                 process.stop()
@@ -857,6 +857,18 @@ class Service:
                     continue
                 try:
                     entry["carrier"].pump(timeout=timeout)
+                    # describe alone is not ready. The first usable ready can
+                    # arrive during startup or any later pump.
+                    # This holds for every owner, with --monitor or without (a review of 14 December 2026):
+                    # "transport X: up" is said here, at the first ready after a start, and no longer when the
+                    # process had only described itself, and status() says down until then. Nothing in the core
+                    # reads either but the local status; whoever waits for the line now waits for a transport
+                    # that can carry.
+                    if not entry.get("reported_up"):
+                        process = entry["process"]
+                        if process is not None and process.readied and process.down_since is None and not process.after_down:
+                            entry["reported_up"] = True
+                            self.runtime.log("transport %s: up" % name)
                 except TransportFailed as failed:
                     self._crashed(name, failed)
             self._start_due()
@@ -932,7 +944,20 @@ class Service:
 
     def status(self):
         with self.lock:
-            return {name: ("up" if entry["carrier"] is not None else "down: " + (entry["down"] or "waiting to start again")) for name, entry in self.running.items()}
+            states = {}
+            for name, entry in self.running.items():
+                process = entry.get("process")
+                if entry["carrier"] is None or entry["down"] is not None:
+                    states[name] = "down: " + (entry["down"] or "waiting to start again")
+                elif process is not None and process.down_since is not None:
+                    states[name] = "down: reported by transport"
+                elif process is not None and process.after_down:
+                    states[name] = "down: waiting for ready after reconnect"
+                elif process is None or not process.readied:
+                    states[name] = "down: waiting for first ready"
+                else:
+                    states[name] = "up"
+            return states
 
     def _carrier(self, name):
         """The carrier of a transport now, or None while it waits to start again; transport_down when it will not run here."""
@@ -1045,6 +1070,13 @@ class Service:
             ended = current.ended_by(key) if current is not None and outcome == "unknown" else None
         if outcome == "waiting":
             outcome = "handed_over" if handed else "queued"
+        monitor = getattr(self.runtime, "_local_monitor", None)
+        if monitor is not None:
+            try:
+                monitor.sent(name, outcome, len(envelope), max(0, round((time.monotonic() - began) * 1000)))
+            except Exception:
+                # An observation must never turn a completed send into an exception.
+                pass
         return {"via": name, "profile": route["profile"], "mark": key, "status": outcome, "sha256": written["sha256"],
                 "bytes": len(envelope), "sealed": envelope[len(carry.MAGIC)] == carry.SEALED, "waited": int(until - began), "ended": ended}
 

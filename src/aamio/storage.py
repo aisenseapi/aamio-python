@@ -241,18 +241,22 @@ def sync_dir(path):
 REPLACE_TRIES, REPLACE_PAUSE = 40, 0.05
 
 
-def replace(source, target):
+def replace(source, target, tries=None):
     """os.replace, tried again on Windows while another program holds the file, for up to two seconds.
 
     A refusal that lasts longer is raised as it was. Elsewhere a refused rename is a fact about the folder, and other
     errors are what they say: both are raised at once.
+
+    tries is for a file that must not hold its writer that long and is dropped when it cannot be put in place, as the
+    local status is: that many tries in all, with the same pause between them (a review of 14 December 2026).
     """
-    for attempt in range(REPLACE_TRIES):
+    tries = REPLACE_TRIES if tries is None else max(1, tries)
+    for attempt in range(tries):
         try:
             os.replace(source, target)
             return
         except PermissionError:
-            if not is_windows() or attempt == REPLACE_TRIES - 1:
+            if not is_windows() or attempt == tries - 1:
                 raise
             time.sleep(REPLACE_PAUSE)
 

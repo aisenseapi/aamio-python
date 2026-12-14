@@ -206,6 +206,14 @@ def action_key(owner_hash, board_base, post_id):
     return "cr-" + hashlib.sha256(_canonical(["aamio-contact-reply-v1", owner_hash, board_base, post_id])).hexdigest()
 
 
+def answered_posts(outbox, effects):
+    """The pokes this home has a first answer to, by post id: the entries of the outbox and the marks of forgotten
+    ones. A count of what is unanswered looks here as well as under the key of the action, as an answer itself does."""
+    return {row["post_id"] for rows in (outbox, effects) for row in rows.values()
+            if isinstance(row, dict) and row.get("action_kind") == "contact_reply"
+            and isinstance(row.get("post_id"), str)}
+
+
 def text_digest(text):
     """sha256 over the exact UTF-8 bytes of an answer's words, with nothing normalized."""
     return hashlib.sha256(text.encode("utf-8")).hexdigest()

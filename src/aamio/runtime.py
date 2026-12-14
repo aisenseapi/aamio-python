@@ -184,6 +184,11 @@ _LOCKED_HOMES = set()
 # aamio-php takes the same lock on the same file.
 OWNER_LOCK = "owner.lock"
 
+# The file in a home that an owner started with --monitor writes what it observes of itself to, for aamio status:
+# local_status.py has its writer and its reader. Named here because every owner takes an earlier owner's away once it
+# holds the home (_settle_local_status).
+LOCAL_STATUS = "local-status.json"
+
 
 # What an HTTP status says about sending the same bytes again.
 #
@@ -1306,11 +1311,26 @@ class Runtime:
         self.pruned_at = 0.0
         self.owns_lock = self._take_lock()
         try:
+            self._settle_local_status()
             self._load(tags)
             self._tidy()
         except BaseException:
             self._release_lock()
             raise
+
+    def _settle_local_status(self):
+        """The local status an earlier owner left is taken away: only ever here, with the home's lock held.
+
+        Its writer is gone, since this process holds the lock, so what the file says is true of no owner. Left
+        lying, "stopped" stood under an owner that was started without --monitor, and the counts of an owner that
+        was killed read as current under the next one (a review of 14 December 2026). An owner that monitors writes
+        its own at once. One try: a file that cannot be removed is left where it is and nothing is said of it. A
+        reader never removes anything.
+        """
+        try:
+            os.unlink(self._path(LOCAL_STATUS))
+        except OSError:
+            pass
 
     def _tidy(self):
         """What the home needs before the first read: private files, no leftovers, no archive past its lifetime."""
@@ -1780,13 +1800,17 @@ class Runtime:
             "or move it away to start without what was in it." % (self._path(name), why)
         )
 
-    def _save_json(self, name, value, private=True):
+    def _save_json(self, name, value, private=True, tries=None):
         """Every file here is private, from its first byte.
 
         effects.json and partners.json used to be written with the default
         mode: what this agent has done, and whom it talks to, readable by
         anyone on the machine. private stays as an argument and means nothing
         now; there is no file in this folder that others should read.
+
+        tries is for the one file that must never hold its writer, the local
+        status: its replace is tried that many times and no more (a review of
+        14 December 2026). Every other file gets storage's two seconds.
         """
         if getattr(self, "home_released", False) is True:
             # After close the home may be another process's. A poller that
@@ -1803,7 +1827,7 @@ class Runtime:
             # and the new name is there only when the folder is.
             os.fsync(handle.fileno())
         # Tried again on Windows while another program, a sync client among them, holds the file for a moment.
-        storage.replace(path + ".tmp", path)
+        storage.replace(path + ".tmp", path, tries)
         storage.sync_dir(os.path.dirname(path))
 
     def _load_or_create_keys(self):
@@ -7893,6 +7917,15 @@ class Runtime:
 
     def _let_go(self):
         """From here on this runtime writes nothing: the home may be another process's."""
+        # The local status says stopped while the home is still this process's, never after.
+        monitor = self.__dict__.get("_local_monitor")
+        if monitor is not None:
+            try:
+                monitor.close()
+            except Exception:
+                # An observer that cannot say goodbye never keeps the home taken: whatever it raised, the home is
+                # let go of, and its lock after it (a review of 14 December 2026).
+                pass
         with getattr(self, "lock", None) or threading.RLock():
             self.home_released = True
 
@@ -8013,7 +8046,10 @@ class Runtime:
             # Also with nothing bound: what came over a transport before the last unbind is still to be read.
             if service is not None and (service.bound() or service.has_pending()):
                 service.start(background=True, offer=self._offer_carried)
+            self._transport_start_failed = False
         except Exception as error:
+            # For the local status: transports that could not be started are an observation that failed, not zero.
+            self._transport_start_failed = True
             self._note_trouble("transports", "not_started", "the transports could not be started: %s: %s. Nothing goes over them in this process, and partners bound to them are not sent to." % (error.__class__.__name__, error))
 
     def _stop_transports(self):
