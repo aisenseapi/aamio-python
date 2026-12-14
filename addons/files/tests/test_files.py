@@ -756,9 +756,8 @@ class Carried(TransferBase):
                 with self.assertRaises(TransferError) as stopped:
                     CarriedLink(rt, {"key": "peer", "name": "Kari"}, 10, 600)
                 said = str(stopped.exception)
-                self.assertIn("aamio 0.7.10, 0.7.11 eller 0.7.12", said)
+                self.assertIn("aamio 0.7.10 eller nyere i 0.7-serien", said)
                 self.assertIn("python -m pip install aamio-files", said)
-                self.assertNotIn("eller nyere", said)
                 self.assertIn("aamio %s" % aamio.__version__, said)
                 self.assertIn(os.path.dirname(os.path.abspath(aamio.__file__)), said)
                 self.assertIn("Ingenting er sendt eller tatt imot.", said)
