@@ -409,6 +409,37 @@ def check_usage(args):
             _as_usage(check_scope_add, args.name, args.key, args.address)
 
 
+def _files_cli(known, words):
+    """Delegate to the installed terminal program before taking the home's runtime lock."""
+    import subprocess
+
+    if known.host is not None or known.no_archive:
+        print("aamio files does not accept --host or --no-archive.", file=sys.stderr)
+        return 2
+    try:
+        rows = [row for row in addons.installed() if row["name"] == "files"]
+        if (len(rows) != 1 or addons._normal(rows[0]["distribution"] or "") != "aamio-files"
+                or rows[0]["module"] != "aamio_files"):
+            print("Install aamio-files in the same virtual environment as aamio.", file=sys.stderr)
+            return 2
+        home = addons.home(known.home)
+        if not any(addons._normal(name) == "aamio-files" for name in addons.enabled(home)):
+            print("Enable aamio-files in the selected home with 'aamio addon enable files'.", file=sys.stderr)
+            return 2
+    except addons.AddonError as error:
+        print("aamio files: %s" % error, file=sys.stderr)
+        return 2
+    # Keep the terminal's stdin/out, including approval prompts and the receiver's ready line.
+    command = [sys.executable, "-I", "-B", "-u", "-X", "utf8", "-m", "aamio_files", "--home=" + str(home)]
+    try:
+        return subprocess.run(command + _given_back(words)).returncode
+    except OSError as error:
+        print("aamio files: %s" % error, file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        return 130
+
+
 def main(argv=None):
     # The answers are JSON, and JSON is UTF-8. A pipe on Windows was written in
     # the locale's code page: a name outside ASCII came out as bytes no reader
@@ -440,6 +471,12 @@ def main(argv=None):
             sys.stderr.write("%s needs a value: aamio %s %s <command> ...\n" % (option, option, shape))
             return 2
     addons.use_home(known.home)
+    if rest[:1] == ["files"]:
+        # The outer parser also recognizes global switches after subcommands.
+        if argv[-len(rest):] != rest:
+            print("Put --home before 'files'.", file=sys.stderr)
+            return 2
+        return _files_cli(known, rest[1:])
     # Exactly `addon disable NAME` and nothing else. Help, or any other word,
     # goes through the parser like every command, and changes nothing.
     if len(rest) == 3 and rest[:2] == ["addon", "disable"] and not rest[2].startswith("-"):
@@ -451,6 +488,7 @@ def main(argv=None):
     parser.add_argument("--version", action="version", version="aamio " + __version__)
     sub = parser.add_subparsers(dest="command", required=True)
 
+    sub.add_parser("files", help="file transfer via the optional, enabled aamio-files terminal program")
     p = sub.add_parser("init")
     p.add_argument("--tags", default=None, help="comma separated presence tags")
     p.add_argument("--archive", default=None, help="keep, off or days:N: what happens to decrypted messages on this machine")

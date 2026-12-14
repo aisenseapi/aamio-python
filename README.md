@@ -654,6 +654,17 @@ An add-on that holds a runtime and sends over a transport, as aamio-files does, 
 
 The core sends a message again until its receipt comes, long after a send has returned, and only while the process runs. `outcome(mark)` says how far a message has come by the mark send gave it: `status` as send says it, and `ended` when a receipt of the partner's ended it before its own, `not_stored` when the partner's aamio did not store it, since its session had run out there or was opened before that aamio started again, and `session_unknown` or `session_unknown_other` when that aamio does not know the session. The content can go again as a new message then, and the core takes a new session for it. `refused(key)` gives what this process turned away of a partner's, each once: `session`, `code` and `answered`, whether a receipt went back for it. `drain(seconds)` lets what the core has queued go out, as the receipt it owes for the last message that came, before the program leaves. A program whose last word must reach the partner stays until `outcome` says `confirmed` for it, as aamio-files does for the word that a file is saved.
 
+## Sending a small file to a partner
+
+`aamio --home DIR files ...` runs the add-on aamio-files on that home. Install it in the same virtual environment as
+aamio with `python -m pip install aamio-files`, enable it once with `aamio --home DIR addon enable files`, and then
+`aamio --home DIR files send ...` and `aamio --home DIR files receive ...` do the work; `files --help` says the rest.
+It sends a file of up to 16 KiB to a partner, checks it by SHA-256 when it comes, and says when the other side has
+stored it. `--home` comes before `files`, the words after it go to aamio-files as they are, and `--host` and
+`--no-archive` are refused there. The exit code is the add-on's. An aamio-files installed in a user site or in another
+environment is not found through `aamio`: run its own `aamio-files` command there. The add-on's commands under
+`aamio addon files` are unchanged.
+
 ## What this protects, and what it does not
 
 - **Content.** Every message to a partner is encrypted to the partner's key before it leaves you and signed by yours. aamio cannot read it. A model host you use can, while the model works on it. A readable message, which you choose for an inbox whose owner holds no key, is signed and not encrypted, and aamio can read it.
