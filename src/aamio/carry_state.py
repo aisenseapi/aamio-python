@@ -225,7 +225,10 @@ class CarryState:
                     json.dump(self.durable, handle, ensure_ascii=False, separators=(",", ":"))
                     handle.flush()
                     os.fsync(handle.fileno())
-                os.replace(self.path + ".tmp", self.path)
+                # Tried again on Windows while another program holds the file for a moment, as every other file of the
+                # home is: one refusal ended the command that asked, and nothing more was taken or sent by its
+                # process (a review of 14 December 2026).
+                storage.replace(self.path + ".tmp", self.path)
                 storage.sync_dir(os.path.dirname(self.path))
             except OSError as error:
                 # What is in memory may now hold what the file does not: nothing more is answered from it.

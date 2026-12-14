@@ -11,9 +11,16 @@ import os
 
 import pytest
 
+from aamio import carry, carry_state
 from aamio import storage
 from aamio import wake_bridge
+from aamio.carry import CarryRefused
+from aamio.crypto import Keys
 from aamio.runtime import Runtime
+
+CARRY_A, CARRY_B = Keys(bytes(range(32))), Keys(bytes(range(32, 64)))
+CARRY_T = 1_794_700_000
+ONE_WAY = carry_state.profile(challenge=False, accept_unchallenged=True, mode="readable")
 
 
 def held(times, refused=None):
@@ -138,3 +145,72 @@ def test_the_grant_file_held_for_a_moment_is_written(tmp_path, monkeypatch):
         assert [name for name in os.listdir(tmp_path) if name.endswith(".tmp")] == []
     finally:
         bridge.close()
+
+
+def carried():
+    return carry.write(CARRY_A, CARRY_B.public_raw, carry.READABLE, carry.MESSAGE, 0, bytes(8), 1, CARRY_T + 300, b"hei")
+
+
+def test_the_carry_state_held_for_a_moment_is_written_and_its_receipt_goes_out(tmp_path, monkeypatch):
+    # carry.json is a file of the home as the others are (a review of 14 December 2026). It was replaced with one try:
+    # a program that held it for a moment ended the command that asked with carry_storage_failed, and that process
+    # took and sent nothing more over any transport.
+    path = tmp_path / "transports" / "carry.json"
+    receiver = carry_state.CarryState(CARRY_B, str(path))
+    replace, calls = held(2, refused="carry.json")
+    with monkeypatch.context() as patched:
+        slept = as_on_windows(patched, replace)
+        result, receipt, _ = receiver.deliver(carried(), [CARRY_A.public_raw], ONE_WAY, 0, CARRY_T)
+    assert result == "accepted" and receipt is not None
+    assert calls.count("carry.json") >= 3 and slept.count(storage.REPLACE_PAUSE) == 2
+    assert [name for name in os.listdir(path.parent) if name.endswith(".tmp")] == []
+    # The state goes on, and what a restart reads is what was answered: a copy gets the same receipt.
+    assert receiver.deliver(carried(), [CARRY_A.public_raw], ONE_WAY, 0, CARRY_T)[:2] == ("duplicate", receipt)
+    assert carry_state.CarryState(CARRY_B, str(path)).deliver(carried(), [CARRY_A.public_raw], ONE_WAY, 0, CARRY_T)[:2] == ("duplicate", receipt)
+
+
+def test_a_carry_state_held_past_two_seconds_is_refused_as_before(tmp_path, monkeypatch):
+    path = tmp_path / "transports" / "carry.json"
+    receiver = carry_state.CarryState(CARRY_B, str(path))
+    replace, calls = held(10 ** 6, refused="carry.json")
+    with monkeypatch.context() as patched:
+        slept = as_on_windows(patched, replace)
+        with pytest.raises(CarryRefused) as refused:
+            receiver.deliver(carried(), [CARRY_A.public_raw], ONE_WAY, 0, CARRY_T)
+    assert refused.value.code == "carry_storage_failed"
+    assert calls.count("carry.json") == storage.REPLACE_TRIES and slept.count(storage.REPLACE_PAUSE) == storage.REPLACE_TRIES - 1
+    # No receipt for what was not kept, and nothing more from this state until a restart has read the file again.
+    with pytest.raises(CarryRefused) as after:
+        receiver.deliver(carried(), [CARRY_A.public_raw], ONE_WAY, 0, CARRY_T)
+    assert after.value.code == "carry_storage_failed"
+    result, receipt, _ = carry_state.CarryState(CARRY_B, str(path)).deliver(carried(), [CARRY_A.public_raw], ONE_WAY, 0, CARRY_T)
+    assert result == "accepted" and receipt is not None
+
+
+def test_elsewhere_a_carry_state_that_is_refused_is_said_at_once(tmp_path, monkeypatch):
+    receiver = carry_state.CarryState(CARRY_B, str(tmp_path / "transports" / "carry.json"))
+    replace, calls = held(1, refused="carry.json")
+    with monkeypatch.context() as patched:
+        slept = as_on_windows(patched, replace)
+        patched.setattr(storage, "is_windows", lambda: False)
+        with pytest.raises(CarryRefused) as refused:
+            receiver.deliver(carried(), [CARRY_A.public_raw], ONE_WAY, 0, CARRY_T)
+    assert refused.value.code == "carry_storage_failed"
+    assert calls.count("carry.json") == 1 and slept.count(storage.REPLACE_PAUSE) == 0
+
+
+def test_an_archive_file_held_for_a_moment_is_tidied(tmp_path, monkeypatch):
+    # The archive is rewritten beside itself and renamed over when it is tidied: the same replace, with the same wait.
+    folder = tmp_path / "home" / "archive"
+    folder.mkdir(parents=True)
+    now = 1_800_000_000
+    lines = [{"kind": "received", "at": now - 40 * 86400, "n": "old"}, {"kind": "received", "at": now - 86400, "n": "new"}]
+    (folder / "inbox.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+    replace, calls = held(2, refused="inbox.jsonl")
+    with monkeypatch.context() as patched:
+        slept = as_on_windows(patched, replace)
+        result = storage.prune(str(tmp_path / "home"), storage.parse_policy("days:30"), now=now)
+    kept = [json.loads(line)["n"] for line in (folder / "inbox.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert result["removed"] == 1 and kept == ["new"]
+    assert calls.count("inbox.jsonl") == 3 and slept.count(storage.REPLACE_PAUSE) == 2
+    assert [name for name in os.listdir(folder) if name.endswith(".tmp")] == []

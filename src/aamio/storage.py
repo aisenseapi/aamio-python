@@ -697,7 +697,7 @@ def prune(home, policy, now=None, everything=False, taken=None):
             handle.flush()
             os.fsync(handle.fileno())
 
-        os.replace(path + ".tmp", path)
+        replace(path + ".tmp", path)
         done(name)
 
     if removed:

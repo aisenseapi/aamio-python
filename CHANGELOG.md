@@ -4,6 +4,15 @@ Dates are the day the version was committed; this project tags on release and
 the two are the same day. Every entry says what changed for somebody using it,
 not what moved in the source.
 
+## Unreleased
+
+- `carry.json` is replaced as every other file of the home is: tried again on Windows for up to two seconds while another
+  program holds it. It was replaced with one try, so a scanner, an indexer or a sync client that had the file open for a
+  moment ended the command that asked with `carry_storage_failed`, as a traceback from an add-on's command, and its
+  process took and sent nothing more over any transport until it was started again. No message was lost by it: nothing
+  is answered from what was not kept. `aamio archive prune` rewrites the archive with the same replace. Found by the
+  same review, and the same in aamio-js and aamio-php.
+
 ## 0.7.10 - 2026-12-14
 
 - A poke on the local network, with no service between: `poke send --card CARD --proof PROOF --over lan` sends it as one
