@@ -13,6 +13,8 @@ not what moved in the source.
   `stopped`. A worker that stops after an error ends the command the same way, with exit code 1; it used to end its
   thread with a line in the log and nothing else. `aamio serve` goes on serving when its worker ends, as before. Found by
   a check of 15 December 2026.
+- aamio-files 0.4.4 installs beside this version: it asks for `aamio>=0.7.10,<0.8`. 0.4.3 asked for `<0.7.13`, so pip
+  would have taken the core back to 0.7.12 beside it.
 
 ## 0.7.12 - 2026-12-15
 
