@@ -23,20 +23,24 @@ aamio addon enable discovery
 
 ## The flow
 
-On the machine whose owner gives out a door:
+A card goes with this add-on alone. On the machine whose owner gives out a door:
 
 ```powershell
-aamio --home HOME scope new hall
-aamio --home HOME poke door hall
-aamio --home HOME scope card hall --via lan
+aamio scope new hall
+aamio poke door hall
+aamio scope card hall
 aamio addon discovery announce CARD PROOF --broadcast 192.168.1.20/24 --repeat 3
 ```
 
-On a machine in the same room, on the same network:
+CARD and PROOF are the two values `scope card` gave. On a machine in the same room, on the same network, while the card
+is sent:
 
 ```powershell
 aamio addon discovery listen --bind 192.168.1.31 --broadcast 192.168.1.31/24 --seconds 20
 ```
+
+Every command here uses the home aamio uses by itself. With another one each of them takes `--home HOME`, `addon enable`
+too: an add-on is enabled in one home, and runs only there.
 
 A card heard with a proof that fits it says in `knock` how whoever made it is knocked on, with `aamio poke send --card`
 and `--proof`, to a core that knocks on a signed card. A card heard after its end, within the two minutes a clock may be
@@ -46,6 +50,44 @@ is then shown and offered whatever this machine's clock says of its end: the mac
 with it there, and the advice sends it there, with `--over lan`, on the command line also when the card was heard over
 MCP. A card with no place there goes through the board, where its end is judged by this clock, so one that has ended
 by it is shown with no advice but to set the clock.
+
+## A poke on the local network
+
+The card above names no place on the local network, so a poke sent with it goes through the board. A poke that goes on
+the local network with no service between, and the sealed answer to it, also need aamio-lan, on both machines and
+enabled in the same home as this add-on:
+
+```powershell
+pip install aamio-lan
+aamio addon enable lan
+```
+
+The owner of the door then makes the card with its place there, and announces that card and its proof as above:
+
+```powershell
+aamio scope card hall --via lan
+```
+
+Without aamio-lan enabled in the home this is refused, `medium_not_here`. Once the card is heard, the owner of the door
+listens for pokes:
+
+```powershell
+aamio poke hear --bind 192.168.1.20 --seconds 20
+```
+
+The other machine knocks while that listens, and then reads until the answer has come:
+
+```powershell
+aamio poke send --card CARD --proof PROOF --over lan
+aamio read --wait 25
+```
+
+`--over lan` has to be said: without it the poke goes through the board, also to a card that was heard on the local
+network, and the advice in `knock` leaves it out unless the clock is said to be untrusted. The owner of the door answers
+with `aamio poke answer ID --text TEXT`, with the id `poke hear` gave, while the other machine reads: the answer goes
+over aamio-lan, which reaches a machine only while aamio runs there, and a read waits 25 seconds at most, so it is run
+again until the answer has come. The two are then in contact for up to an hour, and `aamio poke pair ID` makes them
+partners, as the README of aamio says.
 
 ## Addresses
 
