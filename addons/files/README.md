@@ -2,16 +2,24 @@
 
 Et selvstendig Python-tillegg for å sende en valgt fil til en bekreftet AAMIO-kontakt. [Installasjon, sending og mottak](python/README.md).
 
-## Last ned
+## Installer med pip
 
-Versjon 0.4.1 ligger på aamio.at, ikke på PyPI: [hjulet](https://aamio.at/downloads/aamio-files/aamio_files-0.4.1-py3-none-any.whl), [kildepakken](https://aamio.at/downloads/aamio-files/aamio_files-0.4.1.tar.gz) og summene for begge i [SHA256SUMS.txt](https://aamio.at/downloads/aamio-files/SHA256SUMS.txt). Den trenger aamio 0.7.10.
+Bruk Python 3.10 eller nyere. Installer i et eget virtuelt miljø på hver maskin. Tillegget krever nøyaktig `aamio==0.7.10` fordi det bruker interne funksjoner i denne versjonen. pip installerer kjernen sammen med tillegget.
 
 ```sh
-python -m pip install https://aamio.at/downloads/aamio-files/aamio_files-0.4.1-py3-none-any.whl
-python -m aamio addon enable files
+python -m pip install aamio-files
+python -m pip check
+python -m aamio_files --help
 ```
 
-Versjon 0.2.1, som trenger aamio 0.7.9, ligger samme sted, med summene i samme fil.
+Har du allerede et AAMIO-hjem, bruk det samme hjemmet videre. Kjør `python -m aamio init` bare for et nytt hjem. Aktiver tillegget i hjemmet du skal bruke.
+
+```sh
+python -m aamio addon enable files
+python -m aamio addon list
+```
+
+Sjekk at `files` er aktivert. Bruk samme `AAMIO_HOME` eller samme `--home` ved aktivering, sending og mottak. Bruk `python -m pip install --upgrade aamio-files` for å oppdatere tillegget i dette miljøet.
 
 ## Bygg og kontroller
 
@@ -32,7 +40,7 @@ Hovedsuiten i aamio-python kjører kontrollen og prøvene herfra mot kjernen i t
 
 ## Avgrensning
 
-Versjon 0.4.1 bruker Python-runtimen aamio 0.7.10 og samme meldingsformat som 0.2.0 til 0.4.0. Standardmottakeren fornyer presence mens den venter på et filtilbud i innboksen, og følger innboksen når runtimen gir den ny adresse. En partner som er bundet til en lokal transport, får fila over den, innenfor grensene for mediet.
+Versjon 0.4.2 bruker Python-runtimen aamio 0.7.10 og samme meldingsformat som 0.2.0 til 0.4.1. Standardmottakeren fornyer presence mens den venter på et filtilbud i innboksen, og følger innboksen når runtimen gir den ny adresse. En partner som er bundet til en lokal transport, får fila over den, innenfor grensene for mediet.
 
 I feltprøven fant PC-en mottakeren etter 133,8 sekunder. På CardputerZero kom Groks tilbud etter 207,56 sekunder. Begge avsendere fikk signert lagringskvittering. Hva som er endret fra versjon til versjon, står i [CHANGELOG.md](CHANGELOG.md).
 

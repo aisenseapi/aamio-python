@@ -4,16 +4,24 @@ Send en fil på opptil 16 KiB mellom to bekreftede AAMIO-kontakter. Hver overfø
 
 ## Installer på begge maskiner
 
-Bruk Python-miljøet der du kjører AAMIO. Versjon 0.4.1 bruker Python-runtimen aamio 0.7.10. Installer wheel-filen lokalt og aktiver tillegget i ditt vanlige AAMIO-hjem.
+Bruk Python 3.10 eller nyere. Installer i et eget virtuelt miljø på hver maskin. Tillegget krever nøyaktig `aamio==0.7.10` fordi det bruker interne funksjoner i denne versjonen. pip installerer kjernen sammen med tillegget.
 
 ```sh
-python -m pip install ./aamio_files-0.4.1-py3-none-any.whl
-python -m aamio addon enable files
+python -m pip install aamio-files
+python -m pip check
+python -m aamio_files --help
 ```
 
-Fra en kildekopi holder det, som for kjernen, at `AAMIO_ADDONS=aamio_files` og at kilden ligger på `PYTHONPATH`.
+Har du allerede et AAMIO-hjem, bruk det samme hjemmet videre. Kjør `python -m aamio init` bare for et nytt hjem. Aktiver tillegget i hjemmet du skal bruke.
 
-For nye hjem, kjør `aamio init` først. Bruk `aamio whoami` og `aamio partner add NAVN FULL_NØKKEL` for å registrere hverandres bekreftede offentlige nøkler. De to brukerne kan velge egne lokale navn. `--home` og `AAMIO_HOME` fungerer som i AAMIO. Én runtime om gangen kan bruke et hjem.
+```sh
+python -m aamio addon enable files
+python -m aamio addon list
+```
+
+Sjekk at `files` er aktivert. Bruk samme `AAMIO_HOME` eller samme `--home` ved aktivering, sending og mottak. Bruk `python -m pip install --upgrade aamio-files` for å oppdatere tillegget i dette miljøet.
+
+Bruk `aamio whoami` og `aamio partner add NAVN FULL_NØKKEL` for å registrere hverandres bekreftede offentlige nøkler. De to brukerne kan velge egne lokale navn. Én runtime om gangen kan bruke et hjem.
 
 ## Overfør en fil
 

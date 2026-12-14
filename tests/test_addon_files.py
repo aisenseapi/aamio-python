@@ -1,7 +1,7 @@
 """The add-on aamio-files in addons/files: its check and its own tests, run against the core in this tree.
 
-aamio-files is a distribution of its own, offered as a wheel at aamio.at and not
-on PyPI. It pins one version of the core and uses parts of the runtime that are
+aamio-files is a separate distribution installed with pip. It pins one
+version of the core and uses parts of the runtime that are
 not promised outside it, so a change here can break it with no other test
 noticing. Its own tests run as its README runs them, with the add-on as
 pip install -e leaves it and this core from src, never installed copies of
@@ -64,6 +64,25 @@ def own_tests(tmp_path, pattern, select=None, addons="", path=(), **extra):
 def test_the_check_passes_on_the_add_on():
     done = run(sys.executable, "-B", os.path.join(ADDON, "check.py"))
     assert done.returncode == 0 and "0 to fix" in done.stdout, done.stdout + done.stderr
+
+
+def test_files_check_catches_drift_in_the_root_manifest(tmp_path):
+    root = tmp_path / "files"
+    source = pathlib.Path(ADDON)
+    for rel in ("check.py", "aamio-addon.json", "python/pyproject.toml",
+                "python/src/aamio_files/__init__.py", "python/src/aamio_files/process.py",
+                "python/src/aamio_files/aamio-addon.json"):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source / rel, root / rel)
+    script = str(root / "check.py")
+    assert run(sys.executable, "-B", script).returncode == 0
+    manifest = root / "aamio-addon.json"
+    manifest.write_text("{}", encoding="utf-8")
+    result = run(sys.executable, "-B", script)
+    assert result.returncode == 1 and "two copies" in result.stdout
+    manifest.unlink()
+    result = run(sys.executable, "-B", script)
+    assert result.returncode == 1 and "root manifest" in result.stdout
 
 
 def test_the_add_on_s_own_tests_pass_against_this_core(tmp_path):

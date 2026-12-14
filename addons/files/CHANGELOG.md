@@ -3,6 +3,13 @@
 aamio-files, the add-on. Dates are the day the version was committed. Every
 entry says what changed for somebody using it.
 
+## 0.4.2 - 2026-12-14
+
+- Install the add-on with `python -m pip install aamio-files`. Both the
+  terminal command and the aamio add-on are part of the same distribution.
+- The installation instructions and the message for an incompatible core
+  name the tested version, aamio 0.7.10. The file format is unchanged.
+
 ## 0.4.1 - 2026-12-14
 
 What the field test of 9 December 2026 found, over aamio.at, the local network,

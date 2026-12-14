@@ -360,8 +360,8 @@ def core_too_old():
     the folder it was loaded from. In the field test of 9 December 2026 a checkout and aamio 0.7.9 from pip both called
     themselves 0.7.9, and a send over a transport stopped with AttributeError before the offer."""
     import aamio
-    return ("aamio-files trenger aamio 0.7.10 eller nyere for filer over en lokal transport, og aamio %s er lastet fra %s. "
-            "Oppgrader med pip install --upgrade aamio, eller legg en nyere først i PYTHONPATH. Ingenting er sendt eller tatt imot."
+    return ("aamio-files trenger den utgitte versjonen av aamio 0.7.10 for filer over en lokal transport. Her er aamio %s lastet fra %s. "
+            "Installer med python -m pip install aamio-files i et rent miljø. Sjekk også PYTHONPATH. Ingenting er sendt eller tatt imot."
             % (getattr(aamio, "__version__", "?"), os.path.dirname(os.path.abspath(aamio.__file__))))
 
 

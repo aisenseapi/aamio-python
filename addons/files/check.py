@@ -97,6 +97,10 @@ def main():
             report.check(names == [name], "NAME in src/ is %s" % name, "set const NAME = '%s' in the process class" % name)
             report.check(versions == [version], "VERSION in src/ is %s" % version, "set const VERSION = '%s' in the process class" % version)
 
+    if python_half and not php_half:
+        if report.check(exists("aamio-addon.json"), "the root manifest is present", "restore aamio-addon.json at the root"):
+            copies["aamio-addon.json"] = read("aamio-addon.json")
+
     if len(copies) == 2:
         first, second = list(copies)
         report.check(copies[first] == copies[second], "the two copies of aamio-addon.json are the same", "copy %s over %s, or the other way round: the two runtimes must say the same" % (first, second))
