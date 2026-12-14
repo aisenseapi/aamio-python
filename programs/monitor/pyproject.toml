@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+# A program on top of the core, as aamio-ollama is: it reads what an owner started with --monitor writes in its home,
+# through the core's own reader, and takes no lock, opens no inbox and sends nothing. A distribution of its own:
+# `pip install aamio-monitor` brings it, and `pip install aamio` alone does not.
+name = "aamio-monitor"
+dynamic = ["version"]
+description = "A local, read-only view of how the owners of aamio homes are doing, from what they write with --monitor: alerts, exit codes for scripts, and a window with recent history."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT-0"
+license-files = ["LICENSE"]
+authors = [{ name = "AI SENSE AS" }]
+# 0.7.11 is the first core with the local status, aamio status and --monitor.
+dependencies = ["aamio>=0.7.11,<0.8"]
+keywords = ["aamio", "agents", "monitoring", "status", "local"]
+
+[project.urls]
+Homepage = "https://aamio.at"
+Source = "https://github.com/aisenseapi/aamio-python/tree/main/programs/monitor"
+Issues = "https://github.com/aisenseapi/aamio-python/issues"
+
+[project.scripts]
+aamio-monitor = "aamio_monitor.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "aamio_monitor.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]

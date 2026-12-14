@@ -552,6 +552,10 @@ can read as current for half a minute.
 The file is one format in every client. `aamio status` in aamio-js and aamio-php reads what this client wrote and the
 other way round, and the .NET, Go, Rust and Java packages read it too.
 
+`aamio-monitor`, a program of its own (`python -m pip install aamio-monitor`), reads the same file for one home or
+several, in the terminal, as JSON lines or in a window with recent history, with alerts and an exit code a script can
+test. It reads through this client's reader, so every rule above holds there too.
+
 ## Channels with a lifetime
 
 ```bash
