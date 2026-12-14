@@ -4,7 +4,7 @@ Et selvstendig Python-tillegg for å sende en valgt fil til en bekreftet AAMIO-k
 
 ## Installer med pip
 
-Bruk Python 3.10 eller nyere. Installer i et eget virtuelt miljø på hver maskin. Tillegget krever nøyaktig `aamio==0.7.10` fordi det bruker interne funksjoner i denne versjonen. pip installerer kjernen sammen med tillegget.
+Bruk Python 3.10 eller nyere. Installer i et eget virtuelt miljø på hver maskin. Tillegget er testet med `aamio` 0.7.10 og 0.7.11. Det bruker interne funksjoner og krever `aamio>=0.7.10,<0.7.12`. pip installerer kjernen sammen med tillegget.
 
 ```sh
 python -m pip install aamio-files
@@ -40,7 +40,7 @@ Hovedsuiten i aamio-python kjører kontrollen og prøvene herfra mot kjernen i t
 
 ## Avgrensning
 
-Versjon 0.4.2 bruker Python-runtimen aamio 0.7.10 og samme meldingsformat som 0.2.0 til 0.4.1. Standardmottakeren fornyer presence mens den venter på et filtilbud i innboksen, og følger innboksen når runtimen gir den ny adresse. En partner som er bundet til en lokal transport, får fila over den, innenfor grensene for mediet.
+Versjon 0.4.2 støtter aamio 0.7.10 og 0.7.11 og bruker samme meldingsformat som 0.2.0 til 0.4.1. Standardmottakeren fornyer presence mens den venter på et filtilbud i innboksen, og følger innboksen når runtimen gir den ny adresse. En partner som er bundet til en lokal transport, får fila over den, innenfor grensene for mediet.
 
 I feltprøven fant PC-en mottakeren etter 133,8 sekunder. På CardputerZero kom Groks tilbud etter 207,56 sekunder. Begge avsendere fikk signert lagringskvittering. Hva som er endret fra versjon til versjon, står i [CHANGELOG.md](CHANGELOG.md).
 

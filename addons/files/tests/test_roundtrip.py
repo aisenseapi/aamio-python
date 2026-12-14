@@ -267,6 +267,13 @@ def end_with_all_it_started(process):
             pass
 
 
+def enable_sim_radio(cli, home):
+    """The suite can supply the module directly. An installed wheel needs consent in each test home."""
+    modules = {name.strip() for name in os.environ.get("AAMIO_ADDONS", "").split(",")}
+    if "aamio_sim_radio" not in modules:
+        cli(home, "addon", "enable", "sim-radio")
+
+
 def sim_radio():
     try:
         import aamio_sim_radio  # noqa: F401
@@ -308,6 +315,7 @@ class Radio(unittest.TestCase):
             cli(pc, "partner", "add", "card", a["key"])
             for home, partner in ((card, "pc"), (pc, "card")):
                 cli(home, "addon", "enable", "files")
+                enable_sim_radio(cli, home)
                 cli(home, "transport", "bind", partner, "sim-radio")
             src = root / "stor.bin"
             src.write_bytes(bytes(range(256)) * 64)
@@ -398,6 +406,7 @@ class Radio(unittest.TestCase):
             cli(pc, "partner", "add", "card", a["key"])
             for home, partner in ((card, "pc"), (pc, "card")):
                 cli(home, "addon", "enable", "files")
+                enable_sim_radio(cli, home)
                 cli(home, "transport", "bind", partner, "sim-radio")
             src = root / "liten.bin"
             src.write_bytes(bytes(range(256)) * 2)

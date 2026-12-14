@@ -360,7 +360,7 @@ def core_too_old():
     the folder it was loaded from. In the field test of 9 December 2026 a checkout and aamio 0.7.9 from pip both called
     themselves 0.7.9, and a send over a transport stopped with AttributeError before the offer."""
     import aamio
-    return ("aamio-files trenger den utgitte versjonen av aamio 0.7.10 for filer over en lokal transport. Her er aamio %s lastet fra %s. "
+    return ("aamio-files krever en kompatibel kjerne (aamio 0.7.10 eller 0.7.11) for filer over en lokal transport. Her er aamio %s lastet fra %s. "
             "Installer med python -m pip install aamio-files i et rent miljø. Sjekk også PYTHONPATH. Ingenting er sendt eller tatt imot."
             % (getattr(aamio, "__version__", "?"), os.path.dirname(os.path.abspath(aamio.__file__))))
 
@@ -380,8 +380,7 @@ class CarriedLink:
         self.timeout = timeout
         self.max_seconds = max_seconds
         self.service = runtime.transport_service()
-        # What a route takes, how far a mark has come and what was turned away are the core's to say, and only aamio
-        # 0.7.10 says them: an older core is named here, before the transport starts and before anything goes.
+        # Check the required transport methods before starting a transfer.
         if not all(callable(getattr(self.service, name, None)) for name in ("limits", "outcome", "refused", "drain")):
             raise TransferError(core_too_old())
         # The transport runs while this process holds the home, so the partner's frames have somewhere to come.

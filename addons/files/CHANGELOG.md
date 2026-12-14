@@ -7,8 +7,10 @@ entry says what changed for somebody using it.
 
 - Install the add-on with `python -m pip install aamio-files`. Both the
   terminal command and the aamio add-on are part of the same distribution.
-- The installation instructions and the message for an incompatible core
-  name the tested version, aamio 0.7.10. The file format is unchanged.
+- It installs beside aamio 0.7.10 or 0.7.11 (`aamio>=0.7.10,<0.7.12`). It
+  asked for exactly 0.7.10, so beside 0.7.11 pip took the core back to 0.7.10,
+  and `aamio status` with it. The installation instructions and the message for
+  an incompatible core name both tested versions. The file format is unchanged.
 
 ## 0.4.1 - 2026-12-14
 
