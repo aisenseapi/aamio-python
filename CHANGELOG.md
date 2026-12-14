@@ -4,6 +4,16 @@ Dates are the day the version was committed; this project tags on release and
 the two are the same day. Every entry says what changed for somebody using it,
 not what moved in the source.
 
+## 0.7.13 - 2026-12-15
+
+- `poke wake run` ends with its worker. When `--until` had passed, the worker stopped as it should, but the command went
+  on listening: pokes came into a queue nobody served, and an owner started with `--monitor` read as current with no
+  alert, in `aamio status` and in aamio-monitor alike. Now the command says
+  `{"listening": false, ..., "reason": "the wake authorization expired, ..."}` and exits with 0, and the status reads
+  `stopped`. A worker that stops after an error ends the command the same way, with exit code 1; it used to end its
+  thread with a line in the log and nothing else. `aamio serve` goes on serving when its worker ends, as before. Found by
+  a check of 15 December 2026.
+
 ## 0.7.12 - 2026-12-15
 
 - `aamio --home DIR files ...` runs the add-on aamio-files on that home, for a file of up to 16 KiB to a partner,
