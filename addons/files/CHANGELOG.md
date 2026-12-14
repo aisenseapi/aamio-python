@@ -3,6 +3,13 @@
 aamio-files, the add-on. Dates are the day the version was committed. Every
 entry says what changed for somebody using it.
 
+## 0.4.3 - 2026-12-15
+
+- It installs beside aamio 0.7.10, 0.7.11 or 0.7.12 (`aamio>=0.7.10,<0.7.13`),
+  so the core's 0.7.12, with `aamio --home DIR files ...`, does not make pip
+  take the core back. The file format and the `aamio-files` command are
+  unchanged.
+
 ## 0.4.2 - 2026-12-14
 
 - Install the add-on with `python -m pip install aamio-files`. Both the

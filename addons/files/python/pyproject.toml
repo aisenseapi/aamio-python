@@ -13,7 +13,7 @@ license-files = ["LICENSE"]
 authors = [{ name = "AI SENSE AS" }]
 keywords = ["aamio", "file-transfer", "receipts", "mcp"]
 # The transfer host uses internal runtime methods. Test both wheels before widening this range.
-dependencies = ["aamio>=0.7.10,<0.7.12"]
+dependencies = ["aamio>=0.7.10,<0.7.13"]
 
 [project.urls]
 Homepage = "https://aamio.at"

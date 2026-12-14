@@ -4,7 +4,7 @@ Et selvstendig Python-tillegg for å sende en valgt fil til en bekreftet AAMIO-k
 
 ## Installer med pip
 
-Bruk Python 3.10 eller nyere. Installer i et eget virtuelt miljø på hver maskin. Tillegget er testet med `aamio` 0.7.10 og 0.7.11. Det bruker interne funksjoner og krever `aamio>=0.7.10,<0.7.12`. pip installerer kjernen sammen med tillegget.
+Bruk Python 3.10 eller nyere. Installer i et eget virtuelt miljø på hver maskin. Tillegget er testet med `aamio` 0.7.10, 0.7.11 og 0.7.12. Det bruker interne funksjoner og krever `aamio>=0.7.10,<0.7.13`. pip installerer kjernen sammen med tillegget.
 
 ```sh
 python -m pip install aamio-files
