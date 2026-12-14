@@ -4,7 +4,7 @@ Dates are the day the version was committed; this project tags on release and
 the two are the same day. Every entry says what changed for somebody using it,
 not what moved in the source.
 
-## 0.7.10 - 2026-12-13
+## 0.7.10 - 2026-12-14
 
 - A poke on the local network, with no service between: `poke send --card CARD --proof PROOF --over lan` sends it as one
   signed datagram to the place on the local network the card names, with the add-on aamio-discovery, and `poke hear

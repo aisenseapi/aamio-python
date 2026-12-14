@@ -4,7 +4,7 @@ aamio-bt, the add-on. Dates are the day the version was committed; it is
 tagged on release, and the two are the same day. Every entry says what changed
 for somebody using it.
 
-## 0.1.1 - 2026-12-13
+## 0.1.1 - 2026-12-14
 
 What the field test of 9 December 2026 found between a CardputerZero, Linux
 with BlueZ, and a Windows laptop.

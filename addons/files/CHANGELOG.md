@@ -3,7 +3,7 @@
 aamio-files, the add-on. Dates are the day the version was committed. Every
 entry says what changed for somebody using it.
 
-## 0.4.1 - 2026-12-13
+## 0.4.1 - 2026-12-14
 
 What the field test of 9 December 2026 found, over aamio.at, the local network,
 Bluetooth, Zigbee, LoRa and ESP-NOW, the field round of 10 December with a

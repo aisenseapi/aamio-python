@@ -4,7 +4,7 @@ aamio-earshot, the add-on, called aamio-sound up to 0.2.0. Dates are the day the
 tagged on release, and the two are the same day. Every entry says what changed
 for somebody using it.
 
-## 0.7.0 - 2026-12-13
+## 0.7.0 - 2026-12-14
 
 - **Knocking on a signed card:** a signed card heard gives the card and its proof as text, in `signed`, and says in
   `knock` how whoever made it is knocked on: `aamio poke send --card CARD --proof PROOF` (`aamio_poke_send` with

@@ -4,7 +4,7 @@ aamio-discovery, the add-on. Dates are the day the version was committed; it is
 tagged on release, and the two are the same day. Every entry says what changed
 for somebody using it.
 
-## 0.4.0 - 2026-12-13
+## 0.4.0 - 2026-12-14
 
 - **0.4.0, the first release.** `announce` sends a signed card and its proof, as `aamio scope card` makes them, in one
   UDP datagram to one machine (`--to`) or to the broadcast address of the network (`--broadcast`, this machine's
