@@ -4,6 +4,19 @@ Dates are the day the version was committed; this project tags on release and
 the two are the same day. Every entry says what changed for somebody using it,
 not what moved in the source.
 
+## 0.7.12 - 2026-12-15
+
+- `aamio --home DIR files ...` runs the add-on aamio-files on that home, for a file of up to 16 KiB to a partner,
+  checked by SHA-256 when it comes and confirmed when the other side has stored it. aamio-files must be installed in
+  the same environment as aamio and enabled in the home; otherwise the command says which of the two is missing and
+  exits with 2. The words after `files` go to aamio-files as they are, `--home` must come before `files`, and `--host`
+  and `--no-archive` are refused there. `aamio` takes no lock of its own for it: aamio-files takes the home, and its
+  exit code is the command's. aamio-files 0.4.3 is the first that installs beside this version.
+- aamio-monitor 0.1.0, a program of its own in this repository: the local status of one home or several, through this
+  client's reader, in the terminal, as JSON lines or in a window with recent history, with alerts and an exit code a
+  script can test. aamio-ollama 0.2.2 takes the home before it opens its queue, so a second start that is refused
+  changes nothing.
+
 ## 0.7.11 - 2026-12-14
 
 - `aamio status` says from another process how the owner of a home is doing, without opening the home: no lock, no key,
