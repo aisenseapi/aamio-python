@@ -365,6 +365,8 @@ class WakeService:
         self.kind = "webhook" if self.target in WEBHOOK_TARGETS else "sync"
         self.queue = WakeQueue(runtime._path(DATABASE), namespace=runtime.keys.hash)
         self.stop = threading.Event()
+        # Why the worker ended by itself, "expired" or "error", for the command that runs it; None while it runs.
+        self.ended = None
         self.changed = threading.Event()
         self.thread = None
         self.bridge = None
@@ -474,6 +476,7 @@ class WakeService:
         if self.kind == "webhook":
             return self._step_webhook()
         if self.config.get("expires_at") is not None and time.time() >= self.config["expires_at"]:
+            self.ended = "expired"
             self.stop.set()
             self.rt.log("wake authorization expired; no new rounds will start")
             return False
@@ -626,6 +629,10 @@ class WakeService:
                     self.changed.wait(1)
         except Exception as error:
             self.rt.log("wake worker stopped: %s" % type(error).__name__)
+            # Said where the listener sees it too: a worker that ended by an error left the listener taking pokes for
+            # nobody (a check of 15 December 2026).
+            self.ended = "error"
+            self.stop.set()
 
     def close(self):
         self.stop.set()

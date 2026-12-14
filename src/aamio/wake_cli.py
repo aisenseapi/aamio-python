@@ -162,13 +162,28 @@ def run(args, runtime, out):
         if service is None:
             raise ValueError("configure a wake target first")
         stop = threading.Event()
+        # The listener ends with the worker. A worker stops by itself when its authorization runs out, and the listener
+        # it left went on taking pokes into a queue nobody served, while the local status said all was well (a check of
+        # 15 December 2026). Now the command ends, and an owner started with --monitor says stopped.
+        threading.Thread(target=lambda: (service.stop.wait(), stop.set()), name="aamio-wake-end", daemon=True).start()
         # One line, out at once: a supervisor or a pipe reading it waited for the process to end, since out() indents
         # its JSON over several lines and leaves it in the buffer while the listener runs.
         print(json.dumps({"listening": True, "target": service.target, "presence": False}), flush=True)
+        ended = None
         try:
             runtime.pokes.run(stop)
         except KeyboardInterrupt:
             stop.set()
         finally:
+            # Only the worker sets its own stop before close(): when it is set here, the worker ended by itself.
+            if service.stop.is_set():
+                ended = getattr(service, "ended", None) or "expired"
             service.close()
+        if ended == "expired":
+            print(json.dumps({"listening": False, "target": service.target,
+                              "reason": "the wake authorization expired, so no new rounds start"}), flush=True)
+        elif ended:
+            print(json.dumps({"listening": False, "target": service.target,
+                              "reason": "the wake worker stopped after an error, which the log names"}), flush=True)
+            return 1
     return 0

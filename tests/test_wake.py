@@ -367,3 +367,72 @@ def test_a_round_that_fails_says_why_in_its_status_and_its_log(tmp_path):
     row = service.queue.rows()[0]
     assert row["state"] == "failed" and row["result"]["message"].startswith("this model cannot read pokes through tools")
     assert not [line for line in lines if "holds back" in line], "a failed round holds nothing back"
+
+
+# A check of 15 December 2026: once the authorization had run out, the worker stopped and `poke wake run` went on
+# listening, taking pokes into a queue nobody served while the local status said all was well. The command now ends
+# with its worker, and says why.
+
+def _run_with(tmp_path, monkeypatch, service, listen):
+    from types import SimpleNamespace
+    from aamio import wake_cli
+    runtime = build(str(tmp_path))
+    monkeypatch.setattr(wake_cli, "start_configured", lambda rt: service)
+    runtime.__dict__["_pokes"] = SimpleNamespace(run=listen)
+    return wake_cli.run(SimpleNamespace(wake_command="run"), runtime, lambda value: None)
+
+
+def _fake_service():
+    from types import SimpleNamespace
+    service = SimpleNamespace(stop=threading.Event(), target="ollama", ended=None, closed=False)
+    service.close = lambda: (service.stop.set(), setattr(service, "closed", True))
+    return service
+
+
+@pytest.mark.parametrize("why,code,said", [("expired", 0, "expired"), ("error", 1, "error")])
+def test_wake_run_ends_when_its_worker_ends_by_itself(tmp_path, monkeypatch, capsys, why, code, said):
+    service = _fake_service()
+    heard = []
+    threading.Timer(0.2, lambda: (setattr(service, "ended", why), service.stop.set())).start()
+    started = time.monotonic()
+    assert _run_with(tmp_path, monkeypatch, service, lambda stop: heard.append(stop.wait(10))) == code
+    assert time.monotonic() - started < 5 and heard == [True] and service.closed
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert lines[0]["listening"] is True
+    assert lines[-1]["listening"] is False and said in lines[-1]["reason"]
+
+
+def test_wake_run_ended_by_the_user_says_nothing_of_the_worker(tmp_path, monkeypatch, capsys):
+    service = _fake_service()
+
+    def interrupted(stop):
+        raise KeyboardInterrupt
+
+    assert _run_with(tmp_path, monkeypatch, service, interrupted) == 0
+    out = capsys.readouterr().out
+    assert service.closed and "expired" not in out and "error" not in out
+
+
+def test_a_real_worker_whose_authorization_runs_out_ends_wake_run(tmp_path, monkeypatch, capsys):
+    from aamio import wake_cli
+    runtime, service = service_for(tmp_path)
+    service.config["expires_at"] = time.time() + 0.5
+    monkeypatch.setattr(wake_cli, "start_configured", lambda rt: service.start())
+    heard = []
+    monkeypatch.setattr(runtime.pokes, "run", lambda stop: heard.append(stop.wait(15)))
+    from types import SimpleNamespace
+    started = time.monotonic()
+    assert wake_cli.run(SimpleNamespace(wake_command="run"), runtime, lambda value: None) == 0
+    assert time.monotonic() - started < 10 and heard == [True] and service.ended == "expired"
+    assert "expired" in capsys.readouterr().out.splitlines()[-1]
+
+
+def test_a_worker_that_fails_marks_itself_ended(tmp_path):
+    _, service = service_for(tmp_path)
+
+    def broken():
+        raise RuntimeError("model gone")
+
+    service.step = broken
+    service.run()
+    assert service.stop.is_set() and service.ended == "error"

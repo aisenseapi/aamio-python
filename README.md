@@ -381,8 +381,13 @@ The routine writes its result file before `finish`. A `finish` that cannot read
 it changes nothing, so the routine writes the file and finishes again with the
 same claim reference, without answering again.
 
-`poke wake run` listens without opening an inbox or publishing presence. The
-configured worker also runs alongside the normal poke listener in `aamio serve`.
+`poke wake run` listens without opening an inbox or publishing presence, and
+ends with its worker: when `--until` has passed, it says
+`{"listening": false, ..., "reason": "the wake authorization expired, ..."}`
+and exits with 0, and when the worker stopped after an error, it says so and
+exits with 1. Started with `--monitor`, the owner then reads as `stopped`. The
+configured worker also runs alongside the normal poke listener in `aamio serve`,
+which goes on serving when its worker ends; the log says it.
 Only one process can own the home. While it runs, another terminal can inspect
 saved outcomes without taking the home lock:
 
