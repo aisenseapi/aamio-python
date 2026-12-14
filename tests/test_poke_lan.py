@@ -292,6 +292,40 @@ def test_an_answer_the_transport_refused_before_anything_went_tries_once_more_wi
     assert held["state"] == "open" and held["ends_in"] <= 3600
 
 
+def test_an_answer_on_the_local_network_is_the_same_one_when_the_board_has_another_name(meet, monkeypatch):
+    # A review of 14 December 2026: the mark of a first answer is kept under a key that holds the board's address as the
+    # process was given it. Under another name for the same board the mark was not found, and a second answer was made.
+    a, b, ports = meet
+    card = door_card(b, ports)
+    text = knock.make(a.keys, card["card"], "lan:127.0.0.1:%d" % ports[0], "Hei", "Hallo", int(time.time()), 1800).decode("utf-8")
+    monkeypatch.setattr(b, "_discovery_call", lambda name, arguments: {"status": "heard", "cards": [], "knocks": [{"knock": text, "heard_from": ["127.0.0.1:1"]}],
+                                                                       "bound": ["127.0.0.1:%d" % ports[2]], "seconds": 1})
+    (poke,) = b.poke_hear("127.0.0.1")["pokes"]
+    service = b.transport_service()
+    calls = []
+
+    def answers(pk, content, wait, stretch):
+        calls.append(content)
+        if len(calls) == 1:
+            raise CodedRuntimeError("carry_not_sent", "the partner did not answer on lan within 30 seconds, so nothing was sent.")
+        return {"via": "lan", "profile": "sealed", "mark": "%s:1:1" % a.keys.public_raw.hex(), "status": "confirmed", "sha256": "0" * 64, "bytes": 1, "sealed": True,
+                "waited": 0, "ended": None}
+
+    monkeypatch.setattr(service, "send", answers)
+    with pytest.raises(CodedRuntimeError) as nothing:
+        b.poke_answer(poke["id"], "Ja, her er jeg.")
+    assert nothing.value.error_code == "carry_not_sent"
+    (made_under,) = [key for key, mark in b.effects.items() if mark.get("action_kind") == "contact_reply"]
+    monkeypatch.setattr(b.client, "board", b.client.board + ":443")
+    with pytest.raises(CodedValueError) as conflict:
+        b.poke_answer(poke["id"], "Andre ord.")
+    assert conflict.value.error_code == "contact_conflict" and len(calls) == 1, "the first words hold the poke's one answer under any name"
+    went = b.poke_answer(poke["id"], "Ja, her er jeg.")
+    assert (went["outcome"], went["reused"], len(calls), went["action_id"]) == ("delivered", False, 2, made_under) and calls[0] == calls[1]
+    assert [key for key, mark in b.effects.items() if mark.get("action_kind") == "contact_reply"] == [made_under], "one mark, under the key it was made under"
+    assert b.poke_answer(poke["id"], "Ja, her er jeg.")["reused"] is True and len(calls) == 2
+
+
 def test_a_poke_over_the_local_network_needs_a_card_with_a_place_there_and_a_transport_here(meet):
     a, b, ports = meet
     b.scope_new("hall")

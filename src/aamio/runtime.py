@@ -6702,10 +6702,12 @@ class Runtime:
             if record is None or record.get("role") != "answerer":
                 return
             action = contact_action_key(self.keys.hash, self._board_identity(), post_id)
-            mark = self._contact_action(action)
+            mark = self._contact_action(action, post_id)
             if (not isinstance(mark, dict) or "envelope" in mark or mark.get("over") != "lan" or mark.get("outcome") not in ("unknown", "attempted")
                     or not isinstance(mark.get("message_id"), str)):
                 return
+            # Written back under the key it was made under, which is another when the board had another name then.
+            action = mark.get("action_key") if isinstance(mark.get("action_key"), str) and mark.get("action_key") else action
             mark = dict(mark)
         service = self.transport_service()
         if service is None:
@@ -6892,7 +6894,7 @@ class Runtime:
         review of 12 December 2026). The caller holds the lock."""
         if record.get("role") != "answerer":
             return
-        entry = self._contact_action(contact_action_key(self.keys.hash, self._board_identity(), post_id))
+        entry = self._contact_action(contact_action_key(self.keys.hash, self._board_identity(), post_id), post_id)
         if entry is None:
             return
         outcome = outbox_outcome(entry) if "envelope" in entry else entry.get("outcome")
@@ -7315,10 +7317,12 @@ class Runtime:
         action = contact_action_key(self.keys.hash, self._board_identity(), post_id)
         digest = contact_text_digest(text)
         with self._contact_lock(action):
-            earlier = self._contact_action(action)
+            earlier = self._contact_action(action, post_id)
             if earlier is not None:
                 # Before anything is looked up or opened: an answer made earlier has its own kept outcome, also when
-                # the poke has expired since.
+                # the poke has expired since. It goes on under the key it was made under, which is another than this
+                # process makes when the board had another name then.
+                action = earlier.get("action_key") if isinstance(earlier.get("action_key"), str) and earlier.get("action_key") else action
                 if earlier.get("request_text_sha256") != digest:
                     raise CodedValueError("contact_conflict", "poke %s has its first answer already, message %s, with other words, so nothing more was sent. Go on with an ordinary message to the reply address that answer gave" % (post_id, earlier.get("id") or earlier.get("message_id")))
                 if earlier.get("over") == "lan" and earlier.get("outcome") == "never_sent":
@@ -7409,8 +7413,9 @@ class Runtime:
         return answer
 
     def _board_identity(self):
-        """The board this home posts to and reads, as its client was given it: part of a first answer's key, since a
-        post id names a post on one board."""
+        """The board this home posts to and reads, as its client was given it: part of the key a first answer is kept
+        under. The same board under another name gives another key, so an answer is looked for by its poke as well
+        (_contact_action)."""
         board = getattr(self.client, "board", None)
         return board if isinstance(board, str) and board else self.host
 
@@ -7427,14 +7432,34 @@ class Runtime:
                 del self.outbox[entry["id"]]
         self.save_outbox()
 
-    def _contact_action(self, action):
-        """The first answer already made for this action: its outbox entry, or the mark it left when it was forgotten."""
+    def _contact_action(self, action, post_id=None):
+        """The first answer already made for this action: its outbox entry, or the mark it left when it was forgotten.
+
+        With post_id, also one made for the same poke under another key. The key of the action holds the board's
+        address as this process was given it, so a process that was given the same board with its port written out,
+        in other letters or under another name made a key of its own, found nothing, and sent a second first answer
+        (a review of 14 December 2026). A post id is made from the sender's key and the exact post, so the same id is
+        the same invitation wherever it was read. The answer under the exact key comes first, as it always did; then
+        an entry in the outbox, then a mark, the one made first of several.
+        """
+        def first(found):
+            return min(found, key=lambda one: (one["created_at"] if type(one.get("created_at")) in (int, float) else float("inf"),
+                                               str(one.get("id") or one.get("action_key") or "")))
+
         with self.lock:
             for entry in self.outbox.values():
                 if entry.get("action_key") == action:
                     return entry
             kept = self.effects.get(action)
-        return kept if isinstance(kept, dict) and kept.get("action_kind") == "contact_reply" else None
+            if isinstance(kept, dict) and kept.get("action_kind") == "contact_reply":
+                return kept
+            if not isinstance(post_id, str) or not post_id:
+                return None
+            for held in (self.outbox, self.effects):
+                same = [one for one in held.values() if isinstance(one, dict) and one.get("action_kind") == "contact_reply" and one.get("post_id") == post_id]
+                if same:
+                    return first(same)
+        return None
 
     def _contact_outcome(self, entry, reused):
         message_id = entry.get("id") if "envelope" in entry else entry.get("message_id")

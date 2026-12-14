@@ -911,6 +911,124 @@ def test_restart_after_delivery_does_not_greet_again():
     assert len(pair.service.bodies_at(sent["inbox"])) == 1
 
 
+def renamed(service, runtime, board):
+    """The same home in a new process that was given the same board under another name."""
+    again = restarted(service, runtime)
+    again.client.board = board
+    return again
+
+
+OTHER_NAMES = ["https://board.fake.test:443", "https://BOARD.fake.test", "https://board.fake.test/", "https://another-name.fake.test"]
+
+
+@pytest.mark.parametrize("board", OTHER_NAMES)
+def test_a_board_given_under_another_name_is_the_same_invitation(board):
+    # A review of 14 December 2026. The key of the action holds the board's address as the process was given it, so a
+    # second process that was given the same board with its port written out found no first answer, sealed a second
+    # one, and both were delivered. A post id is made from the sender's key and the exact post: the same id is the same
+    # invitation wherever it was read.
+    pair = Pair("open")
+    post_id, sent = pair.invited()
+    first = pair.receiver.poke_answer(post_id, "Hei.")
+    again = renamed(pair.service, pair.receiver, board)
+    same = again.poke_answer(post_id, "Hei.")
+    assert (same["message_id"], same["action_id"], same["reused"], same["outcome"]) == (first["message_id"], first["action_id"], True, "delivered")
+    with pytest.raises(CodedValueError) as conflict:
+        again.poke_answer(post_id, "Noe annet.")
+    assert conflict.value.error_code == "contact_conflict" and first["message_id"] in str(conflict.value)
+    assert len(pair.service.bodies_at(sent["inbox"])) == 1 and list(again.outbox) == [first["message_id"]]
+
+
+def test_a_wake_round_under_another_name_of_the_board_makes_no_second_answer():
+    pair = Pair("open")
+    post_id, sent = pair.invited()
+    first = pair.receiver.poke_answer(post_id, "Hei.")
+    again = renamed(pair.service, pair.receiver, OTHER_NAMES[0])
+    grant, by_a_round = worker([post_id], wake_id="a-round")
+    same = again._poke_answer_authorized(post_id, "Hei.", authority=by_a_round)
+    assert (same["message_id"], same["reused"]) == (first["message_id"], True)
+    with pytest.raises(CodedValueError) as conflict:
+        again._poke_answer_authorized(post_id, "Fra en modell.", authority=by_a_round)
+    assert conflict.value.error_code == "contact_conflict" and len(pair.service.bodies_at(sent["inbox"])) == 1
+
+
+def test_a_forgotten_answer_is_found_under_another_name_of_the_board():
+    pair = Pair("open")
+    post_id, sent = pair.invited()
+    first = pair.receiver.poke_answer(post_id, "Hei.")
+    pair.receiver.outbox_forget(first["message_id"])
+    again = renamed(pair.service, pair.receiver, OTHER_NAMES[0])
+    reused = again.poke_answer(post_id, "Hei.")
+    assert (reused["message_id"], reused["outcome"], reused["reused"], reused["action_id"]) == (first["message_id"], "delivered", True, first["action_id"])
+    with pytest.raises(CodedValueError) as conflict:
+        again.poke_answer(post_id, "Noe annet.")
+    assert conflict.value.error_code == "contact_conflict" and len(pair.service.bodies_at(sent["inbox"])) == 1
+    assert list(again.effects) == [first["action_id"]] and again.outbox == {}, "no second mark and no new message under the other name"
+
+
+def test_an_answer_whose_outcome_is_open_goes_again_as_the_same_bytes_under_another_name():
+    pair = Pair("scope")
+    post_id, sent = pair.invited()
+    answer_with(pair.receiver, 0, stored=True)
+    first = pair.receiver.poke_answer(post_id, "Hei.")
+    assert first["outcome"] == "unknown"
+    envelope = pair.receiver.outbox[first["message_id"]]["envelope"]
+    again = renamed(pair.service, pair.receiver, OTHER_NAMES[0])
+    reused = again.poke_answer(post_id, "Hei.")
+    assert (reused["message_id"], reused["reused"], reused["outcome"]) == (first["message_id"], True, "unknown")
+    again.outbox_retry(first["message_id"])
+    assert pair.service.bodies_at(sent["inbox"]) == [envelope, envelope], "the same bytes, which the inbox marks a replay"
+    assert again.poke_answer(post_id, "Hei.")["outcome"] == "delivered" and list(again.outbox) == [first["message_id"]]
+
+
+def test_two_pokes_are_two_invitations_under_any_name_of_the_board():
+    # The other way round: what is found by the poke's id is that poke's answer and never another's.
+    pair = Pair("open")
+    one, sent_one = pair.invited(text="Den ene saken.")
+    two, sent_two = pair.invited(text="Den andre saken.")
+    assert one != two
+    first = pair.receiver.poke_answer(one, "Svar på den ene.")
+    again = renamed(pair.service, pair.receiver, OTHER_NAMES[0])
+    second = again.poke_answer(two, "Svar på den andre.")
+    assert second["reused"] is False and second["message_id"] != first["message_id"] and second["outcome"] == "delivered"
+    assert again.poke_answer(one, "Svar på den ene.")["message_id"] == first["message_id"]
+    assert again.poke_answer(two, "Svar på den andre.")["message_id"] == second["message_id"]
+    assert len(pair.service.bodies_at(sent_one["inbox"])) + (len(pair.service.bodies_at(sent_two["inbox"])) if sent_two["inbox"] != sent_one["inbox"] else 0) == 2
+
+
+def test_only_a_first_answer_is_found_by_its_poke_and_of_several_the_one_made_first():
+    pair = Pair("open")
+    post_id, _ = pair.invited()
+    receiver = pair.receiver
+    other = {"id": "m-other", "post_id": post_id, "action_kind": "another_kind", "action_key": "x-1", "created_at": 1}
+    try:
+        with receiver.lock:
+            receiver.outbox["m-other"] = other
+            receiver.effects["x-2"] = {"action_kind": "another_kind", "action_key": "x-2", "post_id": post_id, "created_at": 1}
+        assert receiver._contact_action("cr-nothing", post_id) is None, "an entry of another kind for the same poke is no first answer"
+        assert receiver._contact_action("cr-nothing") is None and receiver._contact_action("cr-nothing", "") is None
+        with receiver.lock:
+            # A home the defect has been through: two first answers to one poke, under two keys, and the mark of a third.
+            receiver.outbox["m-b"] = {"id": "m-b", "post_id": post_id, "action_kind": "contact_reply", "action_key": "cr-b", "created_at": 20, "envelope": "e"}
+            receiver.outbox["m-a"] = {"id": "m-a", "post_id": post_id, "action_kind": "contact_reply", "action_key": "cr-a", "created_at": 10, "envelope": "e"}
+            receiver.outbox["m-0"] = {"id": "m-0", "post_id": post_id, "action_kind": "contact_reply", "action_key": "cr-0", "created_at": 10, "envelope": "e"}
+            receiver.effects["cr-m"] = {"action_kind": "contact_reply", "action_key": "cr-m", "post_id": post_id, "created_at": 1, "message_id": "m-m"}
+        assert receiver._contact_action("cr-b", post_id)["id"] == "m-b", "the exact key first, as it always was"
+        assert receiver._contact_action("cr-m", post_id)["message_id"] == "m-m"
+        assert receiver._contact_action("cr-nothing", post_id)["id"] == "m-0", "an entry before a mark, the first made, and of two made in one second the first by id"
+        assert receiver._contact_action("cr-nothing", "another-poke") is None
+        with receiver.lock:
+            for name in ("m-b", "m-a", "m-0"):
+                del receiver.outbox[name]
+        assert receiver._contact_action("cr-nothing", post_id)["message_id"] == "m-m", "the mark of a forgotten one when no entry is left"
+    finally:
+        with receiver.lock:
+            for name in ("m-other", "m-b", "m-a", "m-0"):
+                receiver.outbox.pop(name, None)
+            for name in ("x-2", "cr-m"):
+                receiver.effects.pop(name, None)
+
+
 def test_forget_preserves_contact_tombstone():
     pair = Pair("open")
     post_id, sent = pair.invited()
