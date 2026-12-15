@@ -175,7 +175,11 @@ sent: what to do with the card is yours to choose.
 
 While it listens, the add-on writes `earshot-live: listening` and then
 `earshot-live: unverified` to standard error. aamio 0.7.14 shows them with the
-answer when the command ends; over MCP the answer comes once, at the end. Live
+answer when the command ends; over MCP the answer comes once, at the end. So
+start the sound two or three seconds after the command: a microphone can take
+that long before what it hears is usable. On a PC with a webcam's microphone and
+a monitor's speakers, a card played 1.5 seconds after the command was missed,
+and one played 3 seconds after was heard and verified. Live
 listening needs sounddevice and PortAudio, as recording does. It tries 48 and
 44.1 kHz, and when the microphone loses samples or the add-on falls behind, it
 stops with `recorder_overflow` rather than read across a gap. A plain `listen`
