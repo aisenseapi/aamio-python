@@ -121,7 +121,17 @@ def test_unset_cli_option_keeps_the_original_method():
     assert process._method({}) == process._method({"method": None}) == "fsk"
 
 
-@pytest.mark.parametrize("method", ["morse", "dtmf", "auto", "../fsk", "", []])
+def test_an_empty_method_is_fsk_as_an_empty_mode_or_engine_is_their_default(tmp_path):
+    # The same in the Node and PHP editions, which take an empty value as not given for every option.
+    assert process._method({"method": ""}) == "fsk"
+    path = tmp_path / "empty.wav"
+    out = ask("broadcast", address="k7rq2m4xw5tbz3yd6ena", name="room", engine="local", method="", mode="", out=str(path))
+    assert out["mode"] == "audible" and "method" not in out and path.is_file()
+    result = ask("decode", kind="tool", file=str(path), engine="local", method="")
+    assert result["status"] == "heard" and result["card"]["name"] == "room" and "method" not in result
+
+
+@pytest.mark.parametrize("method", ["morse", "dtmf", "auto", "../fsk", " ", "FSK", []])
 def test_invalid_method_never_records_sends_or_plays(method):
     for cmd in ["broadcast", "broadcast-signed", "listen", "decode"]:
         assert ask(cmd, method=method)["reason"] == "invalid_method"

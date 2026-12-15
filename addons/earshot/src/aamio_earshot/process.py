@@ -173,9 +173,10 @@ def _why(failure):
 
 
 def _method(arguments):
-    # The command parser includes omitted options as JSON null.
+    # The command parser includes omitted options as JSON null. An empty value counts as omitted, as it does for mode
+    # and engine here and for the method in the Node and PHP editions.
     method = arguments.get("method")
-    if method is None:
+    if method is None or method == "":
         return "fsk"
     if method not in service.METHODS:
         raise card.Refused("invalid_method", "Use fsk, chirp, afsk or ook on both sides. Morse and DTMF cannot preserve a card.")
