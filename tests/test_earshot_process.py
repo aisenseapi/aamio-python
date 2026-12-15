@@ -881,7 +881,9 @@ def command(capsys, home, *words):
 
 def test_the_core_lists_earshot_from_its_manifest_without_running_it(real_addon, tmp_path, capsys):
     code, out, _ = command(capsys, str(tmp_path / "home"), "addon", "list")
-    row = json.loads(out)["addons"][0]
+    rows = [r for r in json.loads(out)["addons"] if r["name"] == "earshot"]
+    assert len(rows) == 1
+    row = rows[0]
     assert code == 0 and row["name"] == "earshot" and row["contract"] == 2 and row["version"] == ADDON_VERSION and row["named_in"] == "AAMIO_ADDONS"
     assert row["commands"] == ["broadcast", "broadcast-signed", "card", "decode", "listen"]
     assert row["mcp_tools"] == ["aamio_addon_earshot_broadcast", "aamio_addon_earshot_broadcast_signed", "aamio_addon_earshot_listen", "aamio_addon_earshot_decode"]
