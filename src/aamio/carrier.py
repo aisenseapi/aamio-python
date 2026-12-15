@@ -315,7 +315,10 @@ class Carrier:
             if event[0] == "received":
                 self._received(event[1], event[2])
             elif event[0] == "status":
-                self.log("transport %s: %s %s" % (self.process.name, event[1], event[2]))
+                # A status report is not the service's startup line. That line requires a fresh ready.
+                state = "reported up" if event[1] == "up" else event[1]
+                reason = "" if event[2] is None else " %s" % event[2]
+                self.log("transport %s: %s%s" % (self.process.name, state, reason))
             elif event[0] == "here":
                 self.on_here(event[1])
         self._say_unverified()

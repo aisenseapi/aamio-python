@@ -28,6 +28,7 @@ into them goes through the service's lock.
 import base64
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -41,12 +42,15 @@ from .carrier import Carrier
 from .carry import CarryRefused
 from .crypto import is_key
 from .errors import CodedLookupError, CodedRuntimeError, CodedValueError
-from .transport_host import STOP_SECONDS, TransportFailed, TransportProcess, here_of
+from .transport_host import STOP_SECONDS, ReportedDown, TransportFailed, TransportProcess, here_of
 
 PROFILE_VERSION = 1
 DEFAULT_PROFILE = "sealed"
 RESTART_AFTER = (1, 5, 30)
 CRASH_WINDOW, CRASHES_MOST = 600, 3
+# A transport that said its medium is gone for a minute is started again after these, the last one for good, and from
+# the first again when CRASH_WINDOW has passed between two such stops (B2). It is never counted as a crash.
+RETRY_DOWN_AFTER = (1, 5, 30, 60, 120)
 WAIT_DEFAULT = 30
 # How long a start of a moment waits for a transport's first ready, to learn where it is reached (B2).
 LEARN_SECONDS = 10
@@ -527,7 +531,7 @@ class Service:
             if name in self.running:
                 continue
             manifests = self.manifests() if manifests is None else manifests
-            self.running[name] = {"manifest": manifests.get(name), "process": None, "carrier": None, "crashes": [], "next": 0.0, "down": None}
+            self.running[name] = {"manifest": manifests.get(name), "process": None, "carrier": None, "crashes": [], "outage": None, "next": 0.0, "down": None}
             if manifests.get(name) is None:
                 self.running[name]["down"] = "%s is bound to a partner and is not an enabled transport here: aamio addon enable %s" % (name, name)
                 self.runtime.log("transport %s: %s" % (name, self.running[name]["down"]))
@@ -834,6 +838,16 @@ class Service:
             entry["process"].stop()
         entry["process"] = entry["carrier"] = None
         now = time.monotonic()
+        if isinstance(error, ReportedDown):
+            # The transport runs and says its medium is gone, as a serial port unplugged or a network away: started again
+            # for as long as the owner runs, and the crashes are neither added to nor cleared (B2, field finding 11).
+            outage = entry.get("outage")
+            step = outage[1] if outage is not None and now - outage[0] < CRASH_WINDOW else 0
+            delay = RETRY_DOWN_AFTER[step]
+            entry["outage"] = (now, min(step + 1, len(RETRY_DOWN_AFTER) - 1))
+            entry["next"] = now + delay
+            self.runtime.log("transport %s: down: %s, retry in %d seconds" % (name, error, delay))
+            return
         entry["crashes"] = [at for at in entry["crashes"] if now - at < CRASH_WINDOW] + [now]
         if len(entry["crashes"]) >= CRASHES_MOST:
             entry["down"] = "it stopped %d times in %d minutes, last: %s. It stays down until aamio starts again" % (CRASHES_MOST, CRASH_WINDOW // 60, error)
@@ -947,10 +961,15 @@ class Service:
     def status(self):
         with self.lock:
             states = {}
+            now = time.monotonic()
             for name, entry in self.running.items():
                 process = entry.get("process")
-                if entry["carrier"] is None or entry["down"] is not None:
-                    states[name] = "down: " + (entry["down"] or "waiting to start again")
+                if entry["down"] is not None:
+                    states[name] = "down: " + entry["down"]
+                elif entry["carrier"] is None and entry["next"] > 0:
+                    states[name] = "down: retry in %d seconds" % max(0, math.ceil(entry["next"] - now))
+                elif entry["carrier"] is None:
+                    states[name] = "down: waiting to start again"
                 elif process is not None and process.down_since is not None:
                     states[name] = "down: reported by transport"
                 elif process is not None and process.after_down:

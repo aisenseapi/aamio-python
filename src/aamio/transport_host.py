@@ -115,6 +115,12 @@ class TransportFailed(Exception):
         self.code = code
 
 
+class ReportedDown(TransportFailed):
+    """B2: a transport that runs said down for a full minute, its medium gone. Not an exit, a protocol fault or a silent
+    hang, so the owner starts it again for as long as it runs and never counts it as a crash. Only the host makes one,
+    from its own clock, never from anything the transport writes."""
+
+
 def b64url(raw):
     return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
 
@@ -464,11 +470,18 @@ class TransportProcess:
                     pass
         if self.timeouts_in_a_row >= HANG_TIMEOUTS:
             self._fail(TransportFailed("transport_hung", "%d frames in a row reached their deadline without an answer" % self.timeouts_in_a_row))
+        reported_down = self.down_since is not None and now - self.down_since >= HANG_ROOM_SECONDS
+        if reported_down and self.process is not None and self.process.poll() is not None:
+            # The process ended after it said down, before its last line was read: an exit, which counts as a crash.
+            self._fail(TransportFailed("transport_down", "the process ended"))
         if self.waiting_for_room_since is not None and now - self.waiting_for_room_since >= HANG_ROOM_SECONDS:
-            self._fail(TransportFailed("transport_hung", "frames waited %d seconds for room no ready gave" % HANG_ROOM_SECONDS))
-        if self.down_since is not None and now - self.down_since >= HANG_ROOM_SECONDS:
+            # The code stays transport_hung. Frames that began to wait at or after the down the transport reported wait
+            # because of it; frames that waited before it are a stall of their own, and that counts as a crash.
+            failure = ReportedDown if reported_down and self.down_since <= self.waiting_for_room_since else TransportFailed
+            self._fail(failure("transport_hung", "frames waited %d seconds for room no ready gave" % HANG_ROOM_SECONDS))
+        if reported_down:
             # Also with nothing to send: a transport that cannot hear is started again (B2), not waited on for good.
-            self._fail(TransportFailed("transport_down", "the transport has said down for %d seconds" % HANG_ROOM_SECONDS))
+            self._fail(ReportedDown("transport_down", "the transport has said down for %d seconds" % HANG_ROOM_SECONDS))
 
     def poll(self, timeout=0.0):
         """What the transport said since last time: a list of ('received', from, frame), ('answer', id), ('status', state,
