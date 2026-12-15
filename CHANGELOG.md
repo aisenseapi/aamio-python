@@ -4,6 +4,18 @@ Dates are the day the version was committed; this project tags on release and
 the two are the same day. Every entry says what changed for somebody using it,
 not what moved in the source.
 
+## 0.7.14 - 2026-12-15
+
+- An owner that was asked to wake automatically says so in its local status when that can no longer happen: when
+  `--until` has passed, when the worker stopped after an error, and when it could not start at all, the status reads
+  `wake: "error"`, and aamio-monitor 0.1.0 alerts with `wake unavailable`. It read as current with no alert: in
+  `aamio serve`, which goes on serving its inbox and listener as it should, and in `poke wake run` for as long as a
+  quiet board stream had not yet sent its next line. A known uncertain round keeps its own alert, a webhook worker still
+  collects the receipts of rounds handed over before the end, and a listener that was never asked to wake reads as
+  before, also beside a queue an earlier owner left. Found by a check of 15 December 2026.
+- A worker whose thread could not be started no longer keeps the owner from closing: the home is released, and the plain
+  listener queues nothing for it.
+
 ## 0.7.13 - 2026-12-15
 
 - `poke wake run` ends with its worker. When `--until` had passed, the worker stopped as it should, but the command went
