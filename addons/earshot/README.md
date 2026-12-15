@@ -185,6 +185,46 @@ listening needs sounddevice and PortAudio, as recording does. It tries 48 and
 stops with `recorder_overflow` rather than read across a gap. A plain `listen`
 still uses aisense unless `--engine` says otherwise.
 
+## Choosing a sound, from 0.8.0
+
+The original FSK signal is still the default. Use it with existing listeners
+or when error correction matters. Use the same optional method at both ends.
+The frequency band is independent of the method. An automatic receiver checks
+bands only. It adds no transport and does not change earshot-link. In 0.8.0
+chirp, afsk and ook are the Python edition's: the Node and PHP editions refuse
+them and say so, and fsk is in all three.
+
+| Option | Signal | 105-byte card | Same card with 105-byte proof |
+|---|---|---:|---:|
+| `--method fsk` | Frequency hopping, Reed-Solomon | 14.66 s | 30.32 s |
+| `--method chirp` | Frequency sweeps | 10.90 s | 22.80 s |
+| `--method afsk` | Two tones | 10.90 s | 22.80 s |
+| `--method ook` | Pulsed tone | 21.30 s | Refused, would take 43.60 s |
+
+The new methods have CRC32 for detecting damaged frames. The checksum does
+not authenticate a sender. A separate Ed25519 proof on the next higher band
+is still required for a verified signature. The pair, including a one-second
+pause, must fit in a single 40-second recording. The sender never drops a
+proof to make a pair fit. Morse and keypad tones cannot preserve general cards.
+
+```text
+aamio addon earshot broadcast-signed CARD PROOF --method chirp --out demo.wav
+aamio addon earshot decode demo.wav --method chirp --engine local
+aamio addon earshot listen --method chirp --engine live --seconds 40
+```
+
+Replace CARD and PROOF with a current signed card and its proof. For an
+ordinary card use `broadcast ADDRESS --method chirp --engine local`. The same
+four tools accept the optional MCP argument `method`. Signed broadcast is
+always local. Ordinary broadcast, listen and decode still default to the
+AI SENSE service. Choose local or, on listen only, live to keep data here.
+When an unreachable service triggers local fallback the original request
+may have reached it. The fallback keeps the same method.
+
+The times elsewhere in this README are FSK's. Band performance depends
+on both devices and the room. Use the local decoder for a complete signed
+pair. The generic web receiver reads one message at a time.
+
 ## The flow
 
 The owner of the scope:

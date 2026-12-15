@@ -12,8 +12,15 @@ for somebody using it.
   The answer is the one a recording read with `local` gives, and a card counts as expired 120 seconds after its time,
   as with a recording. While it listens it writes `earshot-live: listening` and `earshot-live: unverified` to standard
   error; aamio 0.7.14 shows them when the command ends. In the Python edition only: the Node and PHP editions take the
-  same manifest and refuse `live`, saying so. The card, the sound, `decode`, `broadcast` and earshot-link are as in
-  0.7.0.
+  same manifest and refuse `live`, saying so.
+- **Choosing a sound:** `--method chirp`, `afsk` or `ook` on `broadcast`, `broadcast-signed`, `listen` and `decode`
+  (`method` over MCP) makes or reads the card with one of the newer methods of aisenseapi.com's audio_encode, made and
+  read the same here with the local engine, byte for byte. A signed card and its proof take 22.8 seconds with chirp or
+  afsk, against 30.3 with fsk; with ook they would take 43.6, so that pair is refused before anything plays. fsk stays
+  the default, and both sides have to use the same method: a listener finds the band by itself, not the method. The new
+  methods check each frame with CRC32, which says that a frame came through whole, not who sent it; only the proof
+  makes a card verified. In the Python edition only, like live listening: the Node and PHP editions refuse the other
+  methods and say so. The card, its proof and earshot-link are as in 0.7.0.
 
 ## 0.7.0 - 2026-12-14
 

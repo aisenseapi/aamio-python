@@ -172,24 +172,55 @@ def _why(failure):
     return (failure.strerror or str(failure)) if failure is not None else "unknown error"
 
 
-def _make_sound(text, mode, engine, encode):
+def _method(arguments):
+    # The command parser includes omitted options as JSON null.
+    method = arguments.get("method")
+    if method is None:
+        return "fsk"
+    if method not in service.METHODS:
+        raise card.Refused("invalid_method", "Use fsk, chirp, afsk or ook on both sides. Morse and DTMF cannot preserve a card.")
+    return method
+
+
+def _make_sound(text, mode, engine, encode, method="fsk"):
     """The WAV for a card, from the engine asked for, or here when aisense cannot be reached."""
-    if engine == "local":
-        return codec.encode(text.encode("utf-8"), mode), "local", None
-    try:
-        return encode(text, mode), "aisense", None
-    except service.Unreachable as error:
-        return codec.encode(text.encode("utf-8"), mode), "local", error
+    reserve = None
+    if engine != "local":
+        try:
+            if method == "fsk":
+                return encode(text, mode), "aisense", None
+            sound = encode(text, mode, method=method)
+            # A service predating method selection could silently send FSK.
+            from . import method_rx
+            try:
+                frame = method_rx.decode(sound, mode, method)
+            except ValueError:
+                frame = None
+            if not frame or frame["text"] != text:
+                raise service.Unreachable("different_frame", "The sound did not carry the requested card and method.", answered=True)
+            return sound, "aisense", None
+        except service.Unreachable as error:
+            reserve = error
+    if method == "fsk":
+        return codec.encode(text.encode("utf-8"), mode), "local", reserve
+    from . import method_tx
+    return method_tx.encode(text.encode("utf-8"), mode, method), "local", reserve
 
 
-def _local_decode(sound, mode):
+def _local_decode(sound, mode, method="fsk"):
     """What codec.py hears in a WAV, in the shape aisense answers in."""
     try:
-        got = codec.decode(sound, mode)
-    except codec.BadRecording as error:
+        if method == "fsk":
+            got = codec.decode(sound, mode)
+        else:
+            from . import method_rx
+            got = method_rx.decode(sound, mode, method)
+    except ValueError as error:
         raise service.Refused("not_readable", "This file is not one the sound codec reads: %s" % error) from None
     if got is None:
         raise service.NothingHeard("No complete message was heard. Start listening before the sound plays, record the whole of it close to the speaker in a quiet room, and try audible mode if the high ranges are lost.")
+    if method != "fsk":
+        return got
     data = got["data"]
     try:
         text = data.decode("utf-8")
@@ -323,6 +354,7 @@ def _out_file(value):
 
 def broadcast(arguments, kind, encode, play, pause, now, own_key=None, here=None):
     try:
+        method = _method(arguments)
         text, expires, unknown, silent = _card_of(arguments, kind, own_key, here, now)
         mode = _mode(arguments.get("mode"), service.MODES, "audible")
         repeat = _whole(arguments.get("repeat"), 1, REPEAT_MAX, 1, "repeat")
@@ -331,10 +363,12 @@ def broadcast(arguments, kind, encode, play, pause, now, own_key=None, here=None
     except card.Refused as error:
         return refused(error.reason, error.fix)
     try:
-        sound, used, error = _make_sound(text, mode, engine, encode)
+        sound, used, error = _make_sound(text, mode, engine, encode, method)
     except service.Refused as error:
         return refused(error.reason, error.fix)
     said = _fallback({"card": text, "mode": mode, "duration_seconds": _seconds_of(sound), "expires_at": expires, "engine": used}, error, "made")
+    if method != "fsk":
+        said["method"] = method
     return _sound_out(said, sound, out, repeat, play, pause, kind, text, expires, unknown, silent, None)
 
 
@@ -367,6 +401,7 @@ def broadcast_signed(arguments, kind, play, pause, now, own_key=None):
     """A signed card and its proof, as aamio scope card made them: the card in its mode, then its proof in the band above
     it, made here as one sound, and played or written."""
     try:
+        method = _method(arguments)
         text, proof, expires = _signed_of(arguments, kind, own_key, now)
         if arguments.get("mode") == "ultrasound":
             raise card.Refused("no_band_above_ultrasound", "The proof plays in the band above the card's, so that a listener that knows no proof hears the card as before, "
@@ -376,9 +411,18 @@ def broadcast_signed(arguments, kind, play, pause, now, own_key=None):
         out = _out_file(arguments.get("out"))
     except card.Refused as error:
         return refused(error.reason, error.fix)
-    sound = codec.encode_after(text.encode("ascii"), proof.encode("ascii"), mode, PAUSE)
+    if method == "fsk":
+        sound = codec.encode_after(text.encode("ascii"), proof.encode("ascii"), mode, PAUSE)
+    else:
+        from . import method_tx
+        try:
+            sound = method_tx.encode_after(text.encode("ascii"), proof.encode("ascii"), mode, method, PAUSE)
+        except ValueError as error:
+            return refused("signed_audio_too_long", str(error), method=method)
     said = {"card": text, "proof": proof, "signed_by": card.read(text)["key"], "mode": mode, "proof_mode": codec.band_after(mode),
             "duration_seconds": _seconds_of(sound), "expires_at": expires, "engine": "local"}
+    if method != "fsk":
+        said["method"] = method
     return _sound_out(said, sound, out, repeat, play, pause, kind, text, expires, [], [], proof)
 
 
@@ -420,25 +464,56 @@ def _sound_out(said, sound, out, repeat, play, pause, kind, text, expires, unkno
                 + _signed_note(said))
 
 
-def _heard(sound, mode, kind, decode, now, engine, media=None, core=None):
+def _framed_proofs(sound, said, method, engine):
+    """Proof and card must be present in the same recording, in order, in adjacent bands."""
+    above = codec.band_after(said["mode"])
+    if above is None:
+        return ()
+    try:
+        if "key" not in card.read(said.get("text")):
+            return ()
+    except card.NotUnderstood:
+        return ()
+    from . import method_rx
+    try:
+        # The web service answers with a single frame and no sample offsets.
+        first = said if engine == "local" else method_rx.decode(sound, said["mode"], method)
+        if not first or first["text"] != said["text"]:
+            return ()
+        second = method_rx.decode(sound, above, method)
+    except ValueError:
+        return ()
+    if second and second["start"] >= first["end"] and card.is_proof(second["text"]):
+        return (second["text"],)
+    return ()
+
+
+def _heard(sound, mode, kind, decode, now, engine, media=None, core=None, method="fsk"):
     """What a recording carries, read by the engine asked for, or here when aisense cannot be reached."""
     used = engine
     reserve = None
     try:
         if used == "local":
-            said = _local_decode(sound, mode)
+            said = _local_decode(sound, mode, method)
         else:
             try:
                 # aisense reads the plain PCM header only, so a recorder's
                 # WAVE_FORMAT_EXTENSIBLE goes as the same samples under that one.
-                said = decode(codec.classic_wav(sound), mode)
+                if method == "fsk":
+                    said = decode(codec.classic_wav(sound), mode)
+                else:
+                    said = decode(codec.classic_wav(sound), mode, method=method)
             except service.Unreachable as error:
                 reserve, used = error, "local"
-                said = _local_decode(sound, mode)
+                said = _local_decode(sound, mode, method)
     except service.NothingHeard as heard:
         return _fallback({"status": "nothing_heard", "reason": "nothing_heard", "fix": heard.fix, "engine": used}, reserve, "read")
     except service.Refused as error:
         return _fallback(refused(error.reason, error.fix, engine=used), reserve, "read")
+    if method != "fsk":
+        proofs = _framed_proofs(sound, said, method, used)
+        result = _card_heard(said, kind, now, media, proofs, core)
+        return _fallback(dict(result, engine=used, method=method, integrity="crc32"), reserve, "read")
     said, proofs = _with_proofs(sound, said)
     return _fallback(dict(_card_heard(said, kind, now, media, proofs, core), engine=used), reserve, "read")
 
@@ -628,14 +703,14 @@ def _bind(found, name, media=None, signature="unverified"):
                     "Until then, answer in the scope, over aamio.at." % (name, found["key"], bind, which, over, where))
 
 
-def _listen_live(seconds, mode, kind, clock, media, core):
+def _listen_live(seconds, mode, kind, clock, media, core, method="fsk"):
     from . import live, live_input
 
     def progress(state):
         if kind == "command":
             print("earshot-live: " + state, file=sys.stderr, flush=True)
 
-    listener = live.Listener(mode, clock, progress)
+    listener = live.Listener(mode, clock, progress, method=method)
     try:
         elapsed = live_input.capture(seconds, listener.feed)
     except audio.Unavailable as error:
@@ -654,6 +729,10 @@ def _listen_live(seconds, mode, kind, clock, media, core):
     else:
         proofs = [listener.proof] if listener.proof is not None else []
         result = _card_heard(listener.packet, kind, now, media, proofs, core)
+    if method != "fsk":
+        result["method"] = method
+        if listener.packet is not None:
+            result["integrity"] = "crc32"
     return dict(result, engine="live", recorded_seconds=round(elapsed, 3), recorder="sounddevice")
 
 
@@ -663,9 +742,10 @@ def listen(arguments, kind, decode, record, clock, media=None, core=None):
     is open is turned down."""
     try:
         seconds = _whole(arguments.get("seconds"), SECONDS_MIN, SECONDS_MAX, SECONDS_DEFAULT, "seconds")
+        method = _method(arguments)
         mode = _mode(arguments.get("mode"), service.DECODE_MODES, "auto")
         if arguments.get("engine") == "live":
-            return _listen_live(seconds, mode, kind, clock, media, core)
+            return _listen_live(seconds, mode, kind, clock, media, core, method)
         engine = _engine(arguments.get("engine"))
     except card.Refused as error:
         return refused(error.reason, error.fix)
@@ -683,7 +763,7 @@ def listen(arguments, kind, decode, record, clock, media=None, core=None):
             return unreachable("recorder_failed", "The recorder said it was done, and left no recording. Check the microphone, or record the sound another way and read the file with decode.")
         # Gone from the disk before it goes anywhere.
         os.remove(path)
-    result = _heard(sound, mode, kind, decode, heard_at, engine, media, core)
+    result = _heard(sound, mode, kind, decode, heard_at, engine, media, core, method)
     result["recorded_seconds"] = seconds
     result["recorder"] = recorder
     return result
@@ -691,6 +771,7 @@ def listen(arguments, kind, decode, record, clock, media=None, core=None):
 
 def decode_file(arguments, kind, decode, clock, media=None, core=None):
     try:
+        method = _method(arguments)
         mode = _mode(arguments.get("mode"), service.DECODE_MODES, "auto")
         engine = _engine(arguments.get("engine"))
     except card.Refused as error:
@@ -708,7 +789,7 @@ def decode_file(arguments, kind, decode, clock, media=None, core=None):
         return refused("too_big", "%s is over 8 MiB, more than aisenseapi.com reads. Record at most 40 seconds of mono 16-bit PCM." % name)
     if not service.is_wav(sound):
         return refused("not_a_wav", "%s is not a WAV file. Record or convert it to uncompressed 16-bit PCM WAV at 44.1 or 48 kHz: MP3, AAC and WebM are not read." % name)
-    return _heard(sound, mode, kind, decode, clock(), engine, media, core)
+    return _heard(sound, mode, kind, decode, clock(), engine, media, core, method)
 
 
 def handle(request, encode=None, decode=None, play=None, record=None, pause=None, clock=None):

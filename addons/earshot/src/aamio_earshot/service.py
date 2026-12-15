@@ -11,6 +11,8 @@ now. An answer that is not what the endpoint documents is unreachable here,
 never guessed at.
 """
 
+import base64
+import binascii
 import http.client
 import json
 import urllib.error
@@ -21,9 +23,10 @@ from . import __version__
 BASE = "https://aisenseapi.com/services/v1"
 MODES = ("audible", "high", "ultrasound")
 DECODE_MODES = ("auto",) + MODES
+METHODS = ("fsk", "chirp", "afsk", "ook")
 # What aisense reads: at most 40 seconds and 8 MiB of PCM16 WAV.
 MAX_RECORDING_BYTES = 8 * 1024 * 1024
-# The longest message aisense makes is about 17 seconds, 1.6 MB of WAV.
+# A single OOK frame can take 25.46 seconds at 48 kHz.
 MAX_SOUND_BYTES = 4 * 1024 * 1024
 MAX_JSON_BYTES = 64 * 1024
 TIMEOUT = 30
@@ -115,9 +118,18 @@ def _failure(status, headers, payload, done, refused):
     return Unreachable("service_unreachable", "aisenseapi.com answered HTTP %d, so nothing was %s." % (status, done) + later, answered=True)
 
 
-def encode(card, mode, opener=None):
+def _checked_method(method):
+    if method not in METHODS:
+        raise Refused("invalid_method", "Use fsk, chirp, afsk or ook. Both sides must choose the same method.")
+
+
+def encode(card, mode, opener=None, *, method="fsk"):
     """The WAV for a card, made by aisense."""
-    body = json.dumps({"data": card, "input_encoding": "utf8", "mode": mode}).encode("utf-8")
+    _checked_method(method)
+    fields = {"data": card, "input_encoding": "utf8", "mode": mode}
+    if method != "fsk":
+        fields["method"] = method
+    body = json.dumps(fields).encode("utf-8")
     status, headers, payload = _post("/audio_encode", body, "application/json", MAX_SOUND_BYTES, opener)
     if status != 200:
         raise _failure(status, headers, payload, "played", "service_refused")
@@ -126,9 +138,30 @@ def encode(card, mode, opener=None):
     return payload
 
 
-def decode(sound, mode, opener=None):
+def _consistent(said, mode, method):
+    """The API must report an intact frame of the chosen family and the same bytes twice."""
+    if (said.get("protocol") != "aisense-audio-" + method + "-v1" or said.get("method") != method
+            or said.get("integrity") != "crc32" or said.get("mode") not in MODES
+            or mode not in ("auto", said["mode"]) or type(said.get("byte_length")) is not int):
+        return False
+    try:
+        data = base64.b64decode(said["data_base64"], validate=True)
+    except (binascii.Error, ValueError):
+        return False
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        text = None
+    return 1 <= len(data) <= 128 and len(data) == said["byte_length"] and "text" in said and said["text"] == text
+
+
+def decode(sound, mode, opener=None, *, method="fsk"):
     """What aisense read in a WAV: data_base64, text, protocol, corrected_bits and mode. NothingHeard when it read no message."""
-    status, headers, payload = _post("/audio_decode/" + mode, sound, "audio/wav", MAX_JSON_BYTES, opener)
+    _checked_method(method)
+    if mode not in DECODE_MODES:
+        raise Refused("invalid_mode", "Use auto, audible, high or ultrasound.")
+    path = "/audio_decode/" + mode + ("" if method == "fsk" else "/" + method)
+    status, headers, payload = _post(path, sound, "audio/wav", MAX_JSON_BYTES, opener)
     if status == 422:
         error, fix = _words(payload)
         said = (": " + error[:1].lower() + error[1:].rstrip(".")) if error else ""
@@ -141,4 +174,6 @@ def decode(sound, mode, opener=None):
         said = None
     if not isinstance(said, dict) or not isinstance(said.get("data_base64"), str):
         raise Unreachable("service_answered_something_else", "aisenseapi.com answered with something other than the JSON it documents, so nothing was read. Try again later.", answered=True)
+    if method != "fsk" and not _consistent(said, mode, method):
+        raise Unreachable("inconsistent_frame", "The returned method, band, checksum or bytes did not match.", answered=True)
     return said

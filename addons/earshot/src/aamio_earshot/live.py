@@ -12,7 +12,8 @@ class Listener:
     is decoded: the two clocks need not agree to the second.
     """
 
-    def __init__(self, mode, clock, progress, skew=card.SKEW):
+    def __init__(self, mode, clock, progress, skew=card.SKEW, *, method="fsk"):
+        self.method = method
         self.mode = mode
         self.clock = clock
         self.progress = progress
@@ -31,7 +32,11 @@ class Listener:
         if self.rate is None:
             self.rate = rate
             bands = codec.MODES if self.mode == "auto" else (self.mode, codec.band_after(self.mode))
-            self.readers = {band: stream.Reader(band, rate) for band in bands if band}
+            if self.method == "fsk":
+                self.readers = {band: stream.Reader(band, rate) for band in bands if band}
+            else:
+                from . import method_rx
+                self.readers = {band: method_rx.Reader(band, rate, self.method) for band in bands if band}
             self.progress("listening")
         if rate != self.rate:
             raise ValueError("sample rate changed during capture")
@@ -68,7 +73,8 @@ class Listener:
             except card.NotUnderstood:
                 self.other = True
                 return False
-            self.packet = {"text": text, "mode": band, "protocol": codec.PROTOCOL,
+            protocol = codec.PROTOCOL if self.method == "fsk" else "aisense-audio-" + self.method + "-v1"
+            self.packet = {"text": text, "mode": band, "protocol": protocol,
                            "corrected_bits": packet["corrected_bits"]}
             self.expires = found["expires_at"]
             self.end = packet["end"]
