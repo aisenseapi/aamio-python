@@ -385,9 +385,12 @@ same claim reference, without answering again.
 ends with its worker: when `--until` has passed, it says
 `{"listening": false, ..., "reason": "the wake authorization expired, ..."}`
 and exits with 0, and when the worker stopped after an error, it says so and
-exits with 1. Started with `--monitor`, the owner then reads as `stopped`. The
+exits with 1. A quiet board stream holds the command until it next sends
+something. Started with `--monitor`, the owner reads `wake: "error"` from the
+moment its worker stops, and `stopped` once the command has ended. The
 configured worker also runs alongside the normal poke listener in `aamio serve`,
-which goes on serving when its worker ends; the log says it.
+which goes on serving when its worker ends; the log says it, and with
+`--monitor` so does the status.
 Only one process can own the home. While it runs, another terminal can inspect
 saved outcomes without taking the home lock:
 
@@ -540,6 +543,12 @@ heard), `presence` (`off`, `published`, `failed`, `unknown`), and counts in pair
 (`active`, `uncertain`). Once something has gone over a transport it also holds `sends`, by medium: how many calls ended
 `confirmed`, `queued`, `handed_over` or `unknown`, their `bytes`, and the milliseconds the confirmed ones took. A group
 is `null` where there is nothing to observe and `"error"` where the observation failed. Neither is a zero.
+
+For an owner asked to wake automatically, `wake: "error"` also means that it could not start the worker, the
+worker stopped, or its authorization to start new rounds has expired. This triggers `wake unavailable` in
+aamio-monitor 0.1.0. The ordinary listener can still be up. A webhook worker may still collect late receipts.
+When the worker is unavailable, use `aamio poke wake status` to inspect individual rounds. A known uncertain
+round still gives its own alert. A saved queue alone does not mean a worker was requested.
 
 What it is not. The file is not signed: whoever can write in the home can write it, so it never decides whether
 something may be done or done again, and it never says a message arrived. The receipt does that. It holds no key, name,

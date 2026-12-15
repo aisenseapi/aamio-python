@@ -404,8 +404,18 @@ class WakeService:
             self.prepare(state)
             self.saved(state)
             self.rt.__dict__["_wake_service"] = self
-        self.thread = threading.Thread(target=self.run, name="aamio-wake", daemon=True)
-        self.thread.start()
+        try:
+            self.thread = threading.Thread(target=self.run, name="aamio-wake", daemon=True)
+            self.thread.start()
+        except Exception:
+            # A failed start has nothing to join. Leaving it attached would make close() fail before
+            # the owner releases its home, and the plain listener would keep queueing work for it.
+            if self.thread is None or self.thread.ident is None:
+                with self.rt.lock:
+                    if self.rt.__dict__.get("_wake_service") is self:
+                        self.rt.__dict__.pop("_wake_service")
+                    self.thread = None
+            raise
         return self
 
     def _say(self, key, text):

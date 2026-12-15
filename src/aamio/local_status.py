@@ -209,6 +209,26 @@ def _wake(home):
         con.close()
 
 
+def _wake_status(rt):
+    """Report unavailable automatic work without stopping a receipt reader or the ordinary listener."""
+    counts = _wake(rt.home)
+    if counts and counts["uncertain"]:
+        # Preserve this more specific alarm even when a new worker could not be started.
+        return counts
+    if rt.__dict__.get("_wake_start_failed"):
+        return "error"
+    service = rt.__dict__.get("_wake_service")
+    if service is None:
+        return counts
+    until = service.config.get("expires_at")
+    thread = service.thread
+    if (service.stop.is_set() or (until is not None and time.time() >= until)
+            or (thread is not None and thread.ident is not None and not thread.is_alive())):
+        # The webhook thread can still be alive to collect receipts after the grant expired.
+        return "error"
+    return counts
+
+
 def _pokes(rt, now):
     # One pass over both outboxes even for a busy board. Forgotten answers
     # leave their mark in effects, and LAN answers have only that mark.
@@ -288,7 +308,7 @@ def observe(rt, lan=False):
     return {"listeners": {"board": board, "lan": "requested" if lan else "off"}, "presence": presence,
             "pokes": _count(_pokes, rt, now), "outbox": _count(_outbox, rt),
             "transports": links, "carry": carry,
-            "wake": _count(_wake, rt.home)}
+            "wake": _count(_wake_status, rt)}
 
 
 class Monitor:

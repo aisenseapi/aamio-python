@@ -5829,7 +5829,9 @@ class Runtime:
                 import sqlite3
                 try:
                     start_configured(self)
+                    self._wake_start_failed = False
                 except (RuntimeError, ValueError, OSError, sqlite3.Error) as error:
+                    self._wake_start_failed = True
                     # Optional model waking must not take the inbox or the
                     # plain poke listener down when its local state is broken.
                     self._note_trouble("wake", "stopped", "automatic waking could not start: %s" % type(error).__name__)
