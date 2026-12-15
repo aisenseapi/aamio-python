@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aamio-bridge"
+version = "0.1.0a5"
+description = "Fixed sealed carry link between two tagged serial modems."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = ["Development Status :: 3 - Alpha"]
+dependencies = ["aamio>=0.7.11,<0.8"]
+
+[project.optional-dependencies]
+serial = ["pyserial>=3.5"]
+
+[project.urls]
+Homepage = "https://aamio.at"
+Source = "https://github.com/aisenseapi/aamio-python/tree/main/programs/bridge"
+Issues = "https://github.com/aisenseapi/aamio-python/issues"
+
+[project.scripts]
+aamio-bridge = "aamio_bridge.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
