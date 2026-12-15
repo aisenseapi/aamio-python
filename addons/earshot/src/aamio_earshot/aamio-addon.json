@@ -27,8 +27,8 @@
         {"name": "--valid-for", "help": "how many seconds the card is good: 60 to 86400, 3600 if left out, 0 for no end"},
         {"name": "--via", "help": "the media you prefer answers over, in order, at most three, separated by commas: internet, or a transport's medium as lan or bt, alone or with where you are reached on it, as bt:00:00:5E:00:53:01 from aamio transport here bt. Only earshot 0.5.0 and newer reads a card with it"},
         {"name": "--key", "help": "your public key, as aamio whoami shows it, which a card that names a transport's medium carries. Everyone within earshot hears it"},
-        {"name": "--method", "help": "fsk (default), chirp, afsk or ook. Choose the same method on both sides. Auto detects the band only. chirp, afsk and ook are in the Python edition."},
         {"name": "--mode", "help": "audible, the default, or the experimental high or ultrasound"},
+        {"name": "--method", "help": "fsk (default), chirp, afsk or ook. Choose the same method on both sides. Auto detects the band only. chirp, afsk and ook are in the Python edition."},
         {"name": "--repeat", "help": "1 to 3 times, for listeners who start late. 1 if left out"},
         {"name": "--out", "help": "write the sound to this new file instead of playing it"},
         {"name": "--engine", "help": "aisense, the default, at aisenseapi.com, or local, on this machine with nothing sent"}
@@ -40,8 +40,8 @@
       "arguments": [
         {"name": "card", "help": "the signed card, as aamio scope card made it"},
         {"name": "proof", "help": "the proof aamio scope card made with it"},
-        {"name": "--method", "help": "fsk (default), chirp, afsk or ook. Choose the same method on both sides. Auto detects the band only. chirp, afsk and ook are in the Python edition."},
         {"name": "--mode", "help": "audible, the default, or the experimental high. The proof plays in the band above"},
+        {"name": "--method", "help": "fsk (default), chirp, afsk or ook. Choose the same method on both sides. Auto detects the band only. chirp, afsk and ook are in the Python edition."},
         {"name": "--repeat", "help": "1 to 3 times, for listeners who start late. 1 if left out"},
         {"name": "--out", "help": "write the sound to this new file instead of playing it"}
       ]
@@ -51,8 +51,8 @@
       "runtime": false,
       "arguments": [
         {"name": "--seconds", "help": "5 to 40 seconds of recording, 40 if left out. With the aisense engine the recording goes to aisenseapi.com to be read"},
-        {"name": "--method", "help": "fsk (default), chirp, afsk or ook. Choose the same method on both sides. Auto detects the band only. chirp, afsk and ook are in the Python edition."},
         {"name": "--mode", "help": "auto, the default, or audible, high or ultrasound"},
+        {"name": "--method", "help": "fsk (default), chirp, afsk or ook. Choose the same method on both sides. Auto detects the band only. chirp, afsk and ook are in the Python edition."},
         {"name": "--engine", "help": "aisense (default) sends the recording to aisenseapi.com. local reads the recording here. live, in the Python edition, listens here in memory and returns early."}
       ]
     },
@@ -61,8 +61,8 @@
       "runtime": false,
       "arguments": [
         {"name": "file", "help": "the WAV file. With the aisense engine it goes to aisenseapi.com to be read"},
-        {"name": "--method", "help": "fsk (default), chirp, afsk or ook. Choose the same method on both sides. Auto detects the band only. chirp, afsk and ook are in the Python edition."},
         {"name": "--mode", "help": "auto, the default, or audible, high or ultrasound"},
+        {"name": "--method", "help": "fsk (default), chirp, afsk or ook. Choose the same method on both sides. Auto detects the band only. chirp, afsk and ook are in the Python edition."},
         {"name": "--engine", "help": "aisense, the default, at aisenseapi.com, or local, on this machine with nothing sent"}
       ]
     }
