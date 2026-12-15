@@ -71,6 +71,9 @@ NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,31}")
 KEY_SHAPED = re.compile(r"[a-z0-9]{26,64}")
 # Unix seconds, as a card carries them: nine to eleven digits.
 EXPIRY = re.compile(r"[0-9]{9,11}")
+# The clocks of two machines in a room may differ: a card heard is turned down this long after its time, whether it was
+# read from a recording or as it arrived.
+SKEW = 120
 MAX_BYTES = 128
 # The media a card may ask answers over: internet, or a transport's medium as its manifest names it, each alone or with
 # where it is reached, as the transport says it: medium:address.

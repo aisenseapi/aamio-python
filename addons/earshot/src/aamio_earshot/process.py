@@ -57,7 +57,7 @@ VALID_FOR_DEFAULT = 3600
 VALID_FOR_MIN = 60
 VALID_FOR_MAX = 86400
 # The clocks of two machines in a room may differ: a card is turned down this long after its time.
-SKEW = 120
+SKEW = card.SKEW
 ENGINES = ("aisense", "local")
 
 HEARD = ("Heard from the air: anyone within earshot, or a speaker playing a recording, can put a card there. "
@@ -628,6 +628,35 @@ def _bind(found, name, media=None, signature="unverified"):
                     "Until then, answer in the scope, over aamio.at." % (name, found["key"], bind, which, over, where))
 
 
+def _listen_live(seconds, mode, kind, clock, media, core):
+    from . import live, live_input
+
+    def progress(state):
+        if kind == "command":
+            print("earshot-live: " + state, file=sys.stderr, flush=True)
+
+    listener = live.Listener(mode, clock, progress)
+    try:
+        elapsed = live_input.capture(seconds, listener.feed)
+    except audio.Unavailable as error:
+        return dict(unreachable(error.reason, error.fix), engine="live")
+    now = clock()
+    if listener.packet is None:
+        if listener.other:
+            result = {"status": "not_understood", "reason": "no_card", "note": NOT_UNDERSTOOD}
+        else:
+            result = {"status": "nothing_heard", "reason": "nothing_heard",
+                      "fix": "Start listening before the card plays and keep the microphone near the speaker."}
+    elif listener.expired(now):
+        result = {"status": "expired", "reason": "card_expired",
+                  "fix": "This card stopped being good at %s, so it may be a recording played again. Ask whoever holds the "
+                         "scope to play a fresh one." % _when(listener.expires)}
+    else:
+        proofs = [listener.proof] if listener.proof is not None else []
+        result = _card_heard(listener.packet, kind, now, media, proofs, core)
+    return dict(result, engine="live", recorded_seconds=round(elapsed, 3), recorder="sounddevice")
+
+
 def listen(arguments, kind, decode, record, clock, media=None, core=None):
     """Records for up to 40 seconds and reads what was heard. The card is judged by the clock when the recording
     ended, the latest it can have been played, not when the call began: a card that runs out while the microphone
@@ -635,6 +664,8 @@ def listen(arguments, kind, decode, record, clock, media=None, core=None):
     try:
         seconds = _whole(arguments.get("seconds"), SECONDS_MIN, SECONDS_MAX, SECONDS_DEFAULT, "seconds")
         mode = _mode(arguments.get("mode"), service.DECODE_MODES, "auto")
+        if arguments.get("engine") == "live":
+            return _listen_live(seconds, mode, kind, clock, media, core)
         engine = _engine(arguments.get("engine"))
     except card.Refused as error:
         return refused(error.reason, error.fix)

@@ -153,6 +153,34 @@ in the answer: its `sent` is `yes` when aisenseapi.com answered, so it had the
 card or the recording, and `maybe` when the connection failed. A recording in which aisense heard nothing is not read again here, since it
 would hear nothing either. Every answer says which engine did the work.
 
+## Listening as the sound arrives, from 0.8.0
+
+`aamio addon earshot listen --engine live`, or `engine: live` over MCP, reads
+the microphone in blocks of a tenth of a second and reads the card from them in
+memory as they come, on this machine: no recording is made and nothing is sent.
+It ends as soon as it has a card without a key, or a signed card and its
+signature, or at `--seconds`, 5 to 40, whichever comes first. In 0.8.0 it is the
+Python edition's: the Node and PHP editions refuse it and say so.
+
+It keeps the first card it can read. A card without a key, or one on the highest
+band, has no signature to wait for, and listening ends at once. For a card with
+a key, it waits for the proof in the band above. The answer is the one a
+recording read with `local` gives: `signature` is `verified`, `invalid_proof` or
+`unverified`, and only the final answer can say `verified`. Verified says that
+whoever holds the key on the card made it, not whose key it is, that it is no
+recording played again, or that whoever played it is still near. A card counts
+as expired 120 seconds after its time, as with a recording, so two clocks need
+not agree to the second. Nothing is added to the address book and nothing is
+sent: what to do with the card is yours to choose.
+
+While it listens, the add-on writes `earshot-live: listening` and then
+`earshot-live: unverified` to standard error. aamio 0.7.14 shows them with the
+answer when the command ends; over MCP the answer comes once, at the end. Live
+listening needs sounddevice and PortAudio, as recording does. It tries 48 and
+44.1 kHz, and when the microphone loses samples or the add-on falls behind, it
+stops with `recorder_overflow` rather than read across a gap. A plain `listen`
+still uses aisense unless `--engine` says otherwise.
+
 ## The flow
 
 The owner of the scope:

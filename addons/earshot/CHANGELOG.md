@@ -4,6 +4,17 @@ aamio-earshot, the add-on, called aamio-sound up to 0.2.0. Dates are the day the
 tagged on release, and the two are the same day. Every entry says what changed
 for somebody using it.
 
+## 0.8.0 - 2026-12-15
+
+- **Listening as the sound arrives:** `listen --engine live`, or `engine: live` over MCP, reads the microphone in
+  blocks of a tenth of a second and reads the card from them in memory on this machine, with no recording made and
+  nothing sent. It ends as soon as it has a card without a key, or a signed card and its signature, or at `--seconds`.
+  The answer is the one a recording read with `local` gives, and a card counts as expired 120 seconds after its time,
+  as with a recording. While it listens it writes `earshot-live: listening` and `earshot-live: unverified` to standard
+  error; aamio 0.7.14 shows them when the command ends. In the Python edition only: the Node and PHP editions take the
+  same manifest and refuse `live`, saying so. The card, the sound, `decode`, `broadcast` and earshot-link are as in
+  0.7.0.
+
 ## 0.7.0 - 2026-12-14
 
 - **Knocking on a signed card:** a signed card heard gives the card and its proof as text, in `signed`, and says in
