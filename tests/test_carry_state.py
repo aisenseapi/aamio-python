@@ -358,6 +358,25 @@ def test_after_a_restart_the_open_sessions_are_counted_again_from_none(tmp_path)
     assert not any(again.durable["incoming"][carry_state._pair(A.public_raw, session)]["closed"] for session in before + after)
 
 
+def test_a_write_that_fails_as_the_oldest_is_closed_keeps_both_sessions_as_they_were(tmp_path):
+    """The close of the oldest and the new session are written together or not at all: after the write fails, nothing
+    is answered, and the state read again has the oldest open and no new session."""
+    path = tmp_path / "b.json"
+    at_a, at_b = carry_state.CarryState(A), carry_state.CarryState(B, str(path))
+    sessions = [opened(at_a, at_b, mono=7.0 * n) for n in range(16)]
+    session, ask = at_a.ask(B.public_raw, CHALLENGED, 112.0)
+    _, challenge, _ = at_b.deliver(ask, [A.public_raw], CHALLENGED, 112.0, T)
+    _, opening, _ = at_a.deliver(challenge, [B.public_raw], CHALLENGED, 112.0, T)
+    (tmp_path / "b.json.tmp").mkdir()
+    refused_with("carry_storage_failed", at_b.deliver, opening, [A.public_raw], CHALLENGED, 112.0, T)
+    refused_with("carry_storage_failed", at_b.deliver, at_a.send(B.public_raw, sessions[0], b"late", CHALLENGED),
+                 [A.public_raw], CHALLENGED, 113.0, T)
+    (tmp_path / "b.json.tmp").rmdir()
+    incoming = carry_state.CarryState(B, str(path)).durable["incoming"]
+    assert not incoming[carry_state._pair(A.public_raw, sessions[0])]["closed"]
+    assert carry_state._pair(A.public_raw, session) not in incoming
+
+
 def test_challenges_used_or_past_their_window_do_not_fill_the_limit(tmp_path):
     """Finding 8: only challenges that wait, inside their window, count against 8 per partner and 64 in all."""
     at_a, at_b = carry_state.CarryState(A), carry_state.CarryState(B)
