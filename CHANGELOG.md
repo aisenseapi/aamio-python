@@ -12,7 +12,8 @@ not what moved in the source.
   `aamio serve`, which goes on serving its inbox and listener as it should, and in `poke wake run` for as long as a
   quiet board stream had not yet sent its next line. A known uncertain round keeps its own alert, a webhook worker still
   collects the receipts of rounds handed over before the end, and a listener that was never asked to wake reads as
-  before, also beside a queue an earlier owner left. Found by a check of 15 December 2026.
+  before, also beside a queue an earlier owner left. Where no automatic work is wanted any more, `aamio poke wake off`
+  and a new start take the alert away. Found by a check of 15 December 2026.
 - A worker whose thread could not be started no longer keeps the owner from closing: the home is released, and the plain
   listener queues nothing for it.
 

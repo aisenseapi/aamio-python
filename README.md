@@ -548,7 +548,8 @@ For an owner asked to wake automatically, `wake: "error"` also means that it cou
 worker stopped, or its authorization to start new rounds has expired. This triggers `wake unavailable` in
 aamio-monitor 0.1.0. The ordinary listener can still be up. A webhook worker may still collect late receipts.
 When the worker is unavailable, use `aamio poke wake status` to inspect individual rounds. A known uncertain
-round still gives its own alert. A saved queue alone does not mean a worker was requested.
+round still gives its own alert. A saved queue alone does not mean a worker was requested. An owner that is to go on
+without automatic waking takes the alert away with `aamio poke wake off` and a new start.
 
 What it is not. The file is not signed: whoever can write in the home can write it, so it never decides whether
 something may be done or done again, and it never says a message arrived. The receipt does that. It holds no key, name,
