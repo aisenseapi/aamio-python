@@ -151,8 +151,8 @@ class Carrier:
         return False
 
     def _queued(self, key):
-        """Whether a try at the message waits in the queue, not one frame of it given to the transport yet."""
-        return any(item[2] == key and not item[3] for item in self.queue)
+        """Do not spend a limited attempt while some of its frames still await credit."""
+        return any(item[2] == key and (not item[3] or item[5] is not None) for item in self.queue)
 
     def _frames(self, size):
         """How many frames size bytes take on this medium."""
@@ -598,20 +598,18 @@ class Carrier:
                 # not asked for good: every second ask goes to nobody in particular, as AAMIO_BT_PEERS or a broadcast.
                 self._queue(envelope, self.addresses.get(pk) if tries % 2 == 1 else None)
 
-    def _drop_if_expired(self, key, cutoff):
+    def _drop_if_expired(self, key, cutoff, index=0):
         if self.wall() < cutoff[0] and self.clock() < cutoff[1]:
             return False
         self.state.give_up(key)
         self.messages.pop(key, None)
-        self.queue.pop(0)
+        self.queue.pop(index)
         return True
 
     def _flush(self):
         while self.queue:
             frames, to, key, ids, counted, cutoff = self.queue[0]
             if self.process.room() <= 0:
-                if cutoff and self._drop_if_expired(key, cutoff):
-                    continue
                 break
             if key is not None and not ids:
                 # A try at a message begins here, so here is where it may still be stopped: when the message is over
@@ -646,5 +644,16 @@ class Carrier:
                 self.queue.pop(0)
                 if key is not None and key not in self.handed:
                     self.given.setdefault(key, []).append(ids)
+                # The final frame can wait longer for credit than a whole turn.
+                # Allow time for the answer once the entire single attempt is out.
+                if cutoff and key in self.messages:
+                    entry = self.messages[key]
+                    entry["next"] = self.clock() + self._turn(entry["envelope"], self.retry_seconds)
+        # A busy medium may have an ordinary message in front of an expiring one.
+        # Retire all observed expiries even without credit, including a send that returned None.
+        for index in range(len(self.queue) - 1, -1, -1):
+            _, _, key, _, _, cutoff = self.queue[index]
+            if cutoff:
+                self._drop_if_expired(key, cutoff, index)
         # The host measures how long frames wait for room (B3.2), so it is told whether any do.
         self.process.waiting_for_room(bool(self.queue))
