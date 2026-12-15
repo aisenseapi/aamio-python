@@ -494,12 +494,29 @@ class CarryState:
         """The session the challenge entry was given for, opened: by its open, or by a bound message that came first."""
         self._room(pk)
         entry["used"] = True
+        self._close_oldest(pk, t)
         # The lifetime goes with the session: a profile changed later can shorten it, never lengthen it (A6.6.4).
         record = self.durable["incoming"][pair] = {"challenged": True, "nonce": entry["nonce"].hex(), "highest": 0, "closed": False,
                                                     "deadline": None, "opened": t, "closed_at": None, "lifetime": profile_in["lifetime"]}
         self._save()
         self.anchors[pair] = entry["t0"]
         return record
+
+    def _close_oldest(self, pk, t):
+        """Room for one more open session from this partner: its oldest open ones are closed, so at most
+        MAX_OPEN_PER_PARTNER are open (A10).
+
+        No runtime writes a close (A6.7), and the session of an aamio send that has ended cannot be used again, since
+        its sender lost the anchor with the process. Refused instead, the seventeenth left a receiver that ran on deaf
+        to that partner until it started again (the field test of 15 December 2026). A session counts while it has its
+        anchor in this process, as before; the oldest anchor goes first.
+        """
+        prefix = pk.hex() + ":"
+        incoming = self.durable["incoming"]
+        open_now = sorted((self.anchors[key], key) for key, record in incoming.items()
+                          if key.startswith(prefix) and record["challenged"] and not record["closed"] and key in self.anchors)
+        for _, key in open_now[:max(0, len(open_now) - MAX_OPEN_PER_PARTNER + 1)]:
+            incoming[key]["closed"], incoming[key]["closed_at"] = True, t
 
     def deliver(self, envelope, known, profile_in, mono, now, rnd=None, seal_rnd=None):
         """An envelope that came over a transport: ('accepted' | 'duplicate', what goes back or None, the reading), or CarryRefused.
@@ -587,9 +604,7 @@ class CarryState:
             asks = self._minute(self.asks_seen[pk.hex()], mono)
             if len(asks) >= ASKS_PER_MINUTE:
                 raise CarryRefused("carry_rate_limited", "%d asks a minute from one partner" % ASKS_PER_MINUTE)
-            if sum(1 for key, record in incoming.items() if key.startswith(prefix) and record["challenged"]
-                   and not record["closed"] and key in self.anchors) >= MAX_OPEN_PER_PARTNER:
-                raise CarryRefused("carry_session_limit")
+            # The open sessions are counted where a session opens, not here (_opened, A10).
             if self.durable["challenges"] >= SAFE:
                 raise CarryRefused("carry_storage_full", "the count of challenges given is spent at 2^53 - 1, so no new one can be given")
             self._room(pk)

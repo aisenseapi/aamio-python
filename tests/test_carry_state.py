@@ -310,6 +310,54 @@ def test_ten_asks_a_minute_from_one_partner(tmp_path):
     assert at_b.deliver(ask, [A.public_raw], CHALLENGED, 61.0, T)[0] == "accepted"
 
 
+def test_a_seventeenth_session_from_one_partner_closes_its_oldest_instead_of_being_refused(tmp_path):
+    """The field test of 15 December 2026: no runtime writes a close, so every aamio send left its session open at the
+    receiver, and a receiver that ran on refused the seventeenth from the same partner with carry_session_limit until it
+    started again. Now the partner's oldest open session is closed as a new one opens, and 16 stay the most that are open."""
+    path = str(tmp_path / "b.json")
+    at_a, at_b = carry_state.CarryState(A), carry_state.CarryState(B, path)
+    # Seven seconds apart, so the limit of ten asks a minute is never met.
+    sessions = [opened(at_a, at_b, mono=7.0 * n, now=T + 7 * n) for n in range(18)]
+    incoming = at_b.durable["incoming"]
+    still_open = [key for key, record in incoming.items() if record["challenged"] and not record["closed"]]
+    assert sorted(still_open) == sorted(carry_state._pair(A.public_raw, session) for session in sessions[2:])
+    for n in (0, 1):
+        record = incoming[carry_state._pair(A.public_raw, sessions[n])]
+        assert (record["closed"], record["closed_at"]) == (True, T + 7 * (16 + n)), "closed as the 17th and 18th opened"
+    refused_with("carry_session_closed", at_b.deliver, at_a.send(B.public_raw, sessions[0], b"late", CHALLENGED),
+                 [A.public_raw], CHALLENGED, 130.0, T + 130)
+    result, receipt, _ = at_b.deliver(at_a.send(B.public_raw, sessions[2], b"still", CHALLENGED), [A.public_raw], CHALLENGED, 130.0, T + 130)
+    assert result == "accepted" and receipt is not None, "the oldest still open takes messages"
+    assert carry_state.CarryState(B, path).durable["incoming"][carry_state._pair(A.public_raw, sessions[1])]["closed"], "a close is kept"
+
+
+def test_the_open_sessions_of_one_partner_leave_another_partner_alone(tmp_path):
+    other = Keys(bytes(range(64, 96)))
+    at_a, at_other, at_b = carry_state.CarryState(A), carry_state.CarryState(other), carry_state.CarryState(B)
+    theirs, ask = at_other.ask(B.public_raw, CHALLENGED, 0.0)
+    _, challenge, _ = at_b.deliver(ask, [other.public_raw], CHALLENGED, 0.0, T)
+    _, opening, _ = at_other.deliver(challenge, [B.public_raw], CHALLENGED, 0.0, T)
+    assert at_b.deliver(opening, [other.public_raw], CHALLENGED, 0.0, T)[0] == "accepted"
+    for n in range(17):
+        opened(at_a, at_b, mono=7.0 * (n + 1))
+    incoming = at_b.durable["incoming"]
+    assert not incoming[carry_state._pair(other.public_raw, theirs)]["closed"]
+    assert sum(1 for key, record in incoming.items() if key.startswith(A.public_raw.hex()) and not record["closed"]) == 16
+
+
+def test_after_a_restart_the_open_sessions_are_counted_again_from_none(tmp_path):
+    """A session has no anchor after a restart and is expired (A6.8), so it counts no more: the sixteen opened after
+    it close none of the sixteen from before, nor each other. This was so before the fix of 15 December 2026 too, and
+    is guarded here so that it stays so."""
+    path = str(tmp_path / "b.json")
+    at_a = carry_state.CarryState(A)
+    first = carry_state.CarryState(B, path)
+    before = [opened(at_a, first, mono=7.0 * n) for n in range(16)]
+    again = carry_state.CarryState(B, path)
+    after = [opened(at_a, again, mono=7.0 * n) for n in range(16)]
+    assert not any(again.durable["incoming"][carry_state._pair(A.public_raw, session)]["closed"] for session in before + after)
+
+
 def test_challenges_used_or_past_their_window_do_not_fill_the_limit(tmp_path):
     """Finding 8: only challenges that wait, inside their window, count against 8 per partner and 64 in all."""
     at_a, at_b = carry_state.CarryState(A), carry_state.CarryState(B)
