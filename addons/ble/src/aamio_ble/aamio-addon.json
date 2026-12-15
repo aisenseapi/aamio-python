@@ -1,0 +1,13 @@
+{
+  "aamio_addon": 3,
+  "name": "ble",
+  "version": "0.1.0a6",
+  "description": "Bluetooth LE central for one explicitly chosen Aamio ADV modem. Scans only on use. Writes with response. No advertising. Peers in range can observe timing and length. Select a sealed profile.",
+  "transport": {
+    "medium": "ble",
+    "start": {"python": "aamio_ble.transport"},
+    "platforms": ["win32"],
+    "permissions": ["bluetooth"]
+  },
+  "environment": ["AAMIO_BLE_DEVICE", "AAMIO_BLE_MAX_FRAME"]
+}
