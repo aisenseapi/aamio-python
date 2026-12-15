@@ -4,6 +4,23 @@ Dates are the day the version was committed; this project tags on release and
 the two are the same day. Every entry says what changed for somebody using it,
 not what moved in the source.
 
+## 0.7.16 - 2026-12-15
+
+- `Runtime.send` takes `local_send_until`, a UTC second, for a message to a partner bound to a transport: one attempt
+  over that transport, reserved in the carrier state before it is queued, so that no process after a restart sends
+  those bytes again, and stopped between frames once the second has passed by the wall clock or by the monotonic
+  clock. It is for readings that must never arrive late, as from a sensor through aamio-mqtt: a late reading is not
+  sent. It is refused for a partner that is not bound to a transport, and with `carry_local_expired` when the second
+  has passed before queueing. Frames already handed over may still arrive, and a late receipt still confirms them.
+  An ordinary send is unchanged, the envelope and the state on disk are the same, and it is a Python parameter, not
+  a new command-line or MCP option.
+- Under queue pressure such a message is given up wherever it waits once its second has passed, also behind an
+  ordinary message and without room on the medium; a message partly handed over stays in progress while its last
+  frames wait for room, and its receipt is waited for a whole turn from its last frame.
+- The warning for a profile whose challenge window is too short for a slow medium says when 600 seconds, the largest
+  window a profile takes, may not give an open three tries. Over sound with hop three tries take about 675 seconds.
+  It said they would.
+
 ## 0.7.15 - 2026-12-15
 
 - A receiver over a carrier transport, such as serial, LoRa, Bluetooth through a bridge, sound or the local network,
