@@ -6,7 +6,7 @@ Oppgaven er å oversette én enkelt prosentmåling om gangen. Les ett emne på e
 
 ## Prøv i et eget testmiljø
 
-Etter publisering kan du installere med `python -m pip install aamio-mqtt==0.1.0a4` i et separat virtuelt miljø. Før publisering bruker du kontrollert hjul med samme kjernekrav. Kjør `python -m pip check`. Lag to egne testhjem. Slå på lan og legg inn den andre partens kontrollerte offentlige nøkkel og forseglet LAN-binding i hvert hjem, som beskrevet i `addons/lan/README.md`. Bruk kun dette paret i disse hjemmene. Ingen annen prosess skal eie avsenderens hjem. Mottakeren må lytte på sin LAN-transport. Bytt om portene hos mottaker.
+Installer med `python -m pip install aamio-mqtt==0.1.0a4` i et separat virtuelt miljø. Kjør `python -m pip check`. Lag to egne testhjem. Slå på lan og legg inn den andre partens kontrollerte offentlige nøkkel og forseglet LAN-binding i hvert hjem, som beskrevet i `addons/lan/README.md`. Bruk kun dette paret i disse hjemmene. Ingen annen prosess skal eie avsenderens hjem. Mottakeren må lytte på sin LAN-transport. Bytt om portene hos mottaker.
 
 ```powershell
 $env:AAMIO_LAN_BIND = '127.0.0.1'
