@@ -4,6 +4,16 @@ Dates are the day the version was committed; this project tags on release and
 the two are the same day. Every entry says what changed for somebody using it,
 not what moved in the source.
 
+## 0.7.15 - 2026-12-15
+
+- A receiver over a carrier transport, such as serial, LoRa, Bluetooth through a bridge, sound or the local network,
+  takes a partner's seventeenth session and every one after it, instead of refusing it with `carry_session_limit` until
+  it started again. No runtime ever sent a close, so every message sent in a session of its own left that session open
+  at the receiver, and a receiver that ran on stopped taking messages from that partner after sixteen of them (the field
+  test over Bluetooth of 15 December 2026). The limit of 16 open sessions from one partner is now kept where a session
+  opens: the partner's oldest open session is closed, and the new one is taken. If the state cannot be written just
+  then, neither happens. Nothing changes on the medium, so a sender that is already out needs nothing new.
+
 ## 0.7.14 - 2026-12-15
 
 - An owner that was asked to wake automatically says so in its local status when that can no longer happen: when
