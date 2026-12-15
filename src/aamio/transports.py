@@ -1044,9 +1044,12 @@ class Service:
 
         if not self._wait(open_session, until):
             hint = "" if stretch else self._not_sent_hint(name, pk, content, until - began)
-            raise CodedRuntimeError("carry_not_sent", "the partner did not answer on %s within %d seconds, so nothing was sent.%s Its aamio has to be "
+            raise CodedRuntimeError("carry_not_sent", "no session opened on %s within %d seconds, so nothing was sent.%s"
+                                    " If you started many sessions, the receiver may have reached its limit of %d session requests"
+                                    " per minute from one partner. Wait a minute before starting more sessions."
+                                    " Its aamio has to be "
                                     "within reach of %s and running, as aamio serve or aamio read --wait, with this key bound to %s%s"
-                                    % (name, int(until - began), hint, name, name, self._transport_said(name, began)))
+                                    % (name, int(until - began), hint, carry_state.ASKS_PER_MINUTE, name, name, self._transport_said(name, began)))
         with self.lock:
             carrier = self._carrier(name)
             try:

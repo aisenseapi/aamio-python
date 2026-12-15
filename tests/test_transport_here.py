@@ -298,6 +298,7 @@ def test_a_send_that_found_nobody_says_what_the_transport_said_and_no_network(bt
             a.transport_service().send(b.keys.public_raw, b"hei", wait=4)
         said = str(failed.value)
         assert failed.value.error_code == "carry_not_sent" and "within reach of bt" in said and "same network" not in said
+        assert "no session opened on bt" in said and "may have reached its limit of 10 session requests per minute" in said
         assert "bt said of the last frame it could not send: Bluetooth has no broadcast, and AAMIO_BT_PEERS names no machine" in said
     finally:
         a.close()
