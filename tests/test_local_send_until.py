@@ -122,6 +122,23 @@ def test_last_second_and_late_receipt(pair):
     assert reopen().state.outcome(key) == "confirmed"
 
 
+def test_a_reservation_that_cannot_be_written_sends_nothing(pair, tmp_path):
+    """The one try is written before a frame is queued: when that write fails, the send is carry_storage_failed, no
+    frame goes out then or after a restart, and the state read again holds no such message."""
+    clock, session, _, reopen = pair
+    sender = reopen()
+    (tmp_path / "out.json.tmp").mkdir()
+    with pytest.raises(carry.CarryRefused) as caught:
+        sender.send(B.public_raw, session, b"sample", local_send_until=NOW+300)
+    assert caught.value.code == "carry_storage_failed"
+    assert not sender.queue and sender.process.frames == []
+    (tmp_path / "out.json.tmp").rmdir()
+    clock.mono, clock.wall = 1, NOW + 1
+    after = reopen()
+    after.pump(0)
+    assert after.process.frames == [] and not after.state.durable["outbox"]
+
+
 def test_expiry_before_reservation(pair):
     _, session, _, reopen = pair
     sender = reopen()
