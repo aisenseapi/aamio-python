@@ -212,7 +212,10 @@ def test_an_answer_the_modem_never_gives_stops_the_transport_for_a_while_and_not
         got = b.read(wait=40)
         assert [message["body"].get("text") for message in got] == ["to"], (got, logged)
         said = [line for line in logged if "transport serial" in line]
-        assert sum("started again" in line for line in said) == 1 and not any("stays down" in line for line in said), said
+        # Started again once, and never left down. Since 0.7.17 a transport that said down itself, as the modem's silence
+        # makes it here, is started again as a reported outage, and the log says "retry in" (field finding 11).
+        again = [line for line in said if "started again" in line or "retry in" in line]
+        assert len(again) == 1 and not any("stays down" in line for line in said), said
         assert sum("taken as lost, and frames are given again" in line for line in said) == 1, said
         answered = b.send("a", "tre")
         assert answered["status"] == "confirmed", (answered, said)
