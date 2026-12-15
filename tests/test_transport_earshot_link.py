@@ -604,10 +604,13 @@ def test_a_reader_stopped_in_the_middle_of_a_message_hands_nothing_half_over_and
         b.close()
 
 
-def test_a_profile_whose_window_is_shorter_than_a_challenge_and_its_open_take_is_said_with_the_fix(earshot_env):
+@pytest.mark.parametrize("method,seconds", [("fsk", 480), ("hop", 600)])
+def test_a_profile_whose_window_is_shorter_than_a_challenge_and_its_open_take_is_said_with_the_fix(
+        earshot_env, monkeypatch, method, seconds):
     """In real time over sound a challenge and its open take about two minutes, and the profile sealed gives 60 seconds:
     every open would come too late, no session would open, and nothing would say why. It is said as the transport comes
     up, with the commands that mend it. A medium fast enough for the profile says nothing."""
+    monkeypatch.setenv("AAMIO_EARSHOT_METHOD", method)
     port_a, port_b = free_ports(2)
     a, b = homes(earshot_env, (port_a, port_b), speed=SPEED, window=None)
     b.transport_service().environ = dict(os.environ, **air(port_b, port_a, speed="1"))
@@ -625,9 +628,11 @@ def test_a_profile_whose_window_is_shorter_than_a_challenge_and_its_open_take_is
         note = next(note for note in notes["b"] if note["state"] == "window_too_short")
         assert note["channel"] == "earshot-link", note
         assert "the profile sealed gives a challenge 60 seconds" in note["what"] and "carry_not_sent" in note["what"], note
-        # Three tries for an open in real time over sound: two challenges' and opens' time on the medium and two of the
-        # longest turns between tries, 456 seconds, in whole minutes.
-        assert "aamio transport profile add sealed-slow --window 480 --lifetime 3600" in note["what"], note
+        # FSK needs about 475 seconds for three worst-case attempts. Hop needs about 675,
+        # beyond the 600-second profile cap. Never promise that all three will fit.
+        assert f"aamio transport profile add sealed-slow --window {seconds} --lifetime 3600" in note["what"], note
+        assert ("may not cover three attempts" in note["what"]) == (method == "hop")
+        assert ("gives an open three tries" in note["what"]) == (method == "fsk")
         assert "aamio transport bind a earshot-link --profile sealed-slow" in note["what"], note
         assert not any(note["state"] == "window_too_short" for note in notes["a"]), "eight times real time leaves room in 60 seconds"
     finally:

@@ -562,13 +562,15 @@ class Service:
             # Long enough for an open to have three tries, in whole minutes, as long as a profile can give at the most.
             longer = max(CHALLENGE_WINDOW_SLOW, int(-(-carrier.window_for_opens() // 60) * 60))
             note = getattr(self.runtime, "_note_trouble", None) or (lambda where, state, what: self.runtime.log("transport %s: %s" % (where, what)))
+            coverage = ("gives an open three tries" if longer <= 600 else
+                        "is the maximum and may not cover three attempts")
             longer = min(longer, 600)
             note(name, "window_too_short", "the profile %s gives a challenge %d seconds to be answered, and on %s a challenge and its open take up "
                             "to %d seconds in the air, more with the waits for a turn: most sessions with %s cannot open, and a send to %s "
-                            "ends in carry_not_sent or gets no receipt. A window of %d seconds gives an open three tries: aamio transport "
+                            "ends in carry_not_sent or gets no receipt. A window of %d seconds %s: aamio transport "
                             "profile add %s-slow --window %d --lifetime 3600, then aamio transport unbind %s and aamio transport bind %s %s "
                             "--profile %s-slow" % (route["profile"], window, name, int(carrier.airtime_of_handshake()), partner["name"], partner["name"],
-                                                   longer, route["profile"], longer, partner["name"], partner["name"], name, route["profile"]))
+                                                   longer, coverage, route["profile"], longer, partner["name"], partner["name"], name, route["profile"]))
 
     def _say(self, name, text):
         """What a carrier has to tell the user, in attention under the transport's name: added to what waits there unread."""
