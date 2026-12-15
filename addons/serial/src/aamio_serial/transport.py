@@ -266,6 +266,23 @@ class Modem:
                 if not self.pending:
                     self.say({"t": "ready", "credit": CREDIT, "sends_read": self.sends_read})
 
+    def _take_port(self, port):
+        """With self.link held, hand this handle to exactly one closer, never a later open."""
+        if self.port is port:
+            self.port = None
+            self.opened_at = None
+            return port
+        return None
+
+    @staticmethod
+    def _close_port(port):
+        # Driver cleanup can wake the reader or a blocked write. Never hold self.link here.
+        if port is not None:
+            try:
+                port.close()
+            except (OSError, ValueError):
+                pass
+
     def hear(self):
         """Open the port and read its lines. While it cannot be opened, say down once and try again."""
         while not self.stopping:
@@ -290,17 +307,13 @@ class Modem:
                     self.ready()
             why = self.read(port)
             with self.link:
-                self.port = None
-                self.opened_at = None
+                closing = self._take_port(port)
                 if not self.stopping:
                     self.status(False, "the port %s went away: %s" % (self.settings.port, why))
                     if self.tx_state == "waiting":
                         self.tx_id = None
                         self.answers.put(None)
-            try:
-                port.close()
-            except (OSError, ValueError):
-                pass
+            self._close_port(closing)
             if self.stopping:
                 return
             self.sleep(1.0)
@@ -555,16 +568,12 @@ class Modem:
                     raise OSError("short serial write")
             except (OSError, ValueError, TypeError, AttributeError) as error:
                 # Do not grant new credit for this failed handle before the reader reopens it.
-                if wire_id is not None:
-                    with self.link:
-                        if self.port is port:
-                            self.port = None
+                with self.link:
+                    closing = self._take_port(port)
+                    if wire_id is not None:
                         self.tx_id = None
                 # A failed write may already have handed bytes to the modem.
-                try:
-                    port.close()
-                except (OSError, ValueError):
-                    pass
+                self._close_port(closing)
                 return failed("send_failed", "the %s could not be written to: %s" % ("line" if direct else "modem", error))
             if direct:
                 # Nobody answers on a line: the frame is sent when it is written and its time at the rate has passed, so
@@ -632,12 +641,9 @@ class Modem:
             elif kind == "stop":
                 break
         self.stopping = True
-        port = self.port
-        if port is not None:
-            try:
-                port.close()
-            except (OSError, ValueError):
-                pass
+        with self.link:
+            closing = self._take_port(self.port)
+        self._close_port(closing)
 
 
 def main():
