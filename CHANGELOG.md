@@ -4,6 +4,20 @@ Dates are the day the version was committed; this project tags on release and
 the two are the same day. Every entry says what changed for somebody using it,
 not what moved in the source.
 
+## 0.7.17 - 2026-12-16
+
+- A transport that runs and says its medium is gone, as a serial port unplugged or a network away, is started again
+  for as long as the owner runs: after 1, 5, 30 and 60 seconds, and then every 120 seconds, from the first pause again
+  when ten minutes have passed between two such stops. Before, its third stop in ten minutes left it down for good until
+  the owner was started again; in the field test of 15 December 2026 a serial port came back after 4 min 28 s and
+  nothing took it up. These stops are not counted as crashes. An exit, a line the contract does not allow, three
+  unanswered frames and a queue that stalled before the down still are: three in ten minutes and it stays down. No
+  setting, and every transport. Status says `down: retry in N seconds` while the next try waits, and the log says
+  `transport NAME: up` only after a fresh ready, never on the transport's own up, which it logs as `reported up`.
+- When no session opens before a send gives up, `carry_not_sent` says so, and that the receiver may have reached its
+  limit of ten session requests a minute from one partner if many sessions were started: wait a minute. The code and the
+  rest of the text are as before (the same field test, where twenty sessions in a row met that limit).
+
 ## 0.7.16 - 2026-12-15
 
 - `Runtime.send` takes `local_send_until`, a UTC second, for a message to a partner bound to a transport: one attempt
