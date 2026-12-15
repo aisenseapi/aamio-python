@@ -12,9 +12,14 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "python" / "src"))
-sys.path.insert(0, str(ROOT))
+if os.environ.get("AA_FILES_INSTALLED") != "1":
+    sys.path.insert(0, str(ROOT / "python" / "src"))
+    sys.path.insert(0, str(ROOT))
 from aamio_files import accept_rules, files
+if os.environ.get("AA_FILES_INSTALLED") == "1":
+    from importlib.metadata import distribution
+    if not Path(files.__file__).samefile(distribution("aamio-files").locate_file("aamio_files/files.py")):
+        raise ImportError("The wheel test imported aamio_files from another directory")
 from aamio_files.process import handle
 from aamio_files.transfer import (SMALL_CONTENT, SMALL_LEAST, CarriedLink, ChannelGone, Link, Refused, TransferError, Unconfirmed,
                                   carried_size, main, receive_file, send_file, spoken)
@@ -756,8 +761,8 @@ class Carried(TransferBase):
                 with self.assertRaises(TransferError) as stopped:
                     CarriedLink(rt, {"key": "peer", "name": "Kari"}, 10, 600)
                 said = str(stopped.exception)
-                self.assertIn("aamio 0.7.10 eller nyere i 0.7-serien", said)
-                self.assertIn("python -m pip install aamio-files", said)
+                self.assertIn("aamio 0.7.16 eller nyere", said)
+                self.assertIn("--no-index", said)
                 self.assertIn("aamio %s" % aamio.__version__, said)
                 self.assertIn(os.path.dirname(os.path.abspath(aamio.__file__)), said)
                 self.assertIn("Ingenting er sendt eller tatt imot.", said)

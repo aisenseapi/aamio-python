@@ -1,27 +1,49 @@
-# aamio-files
+# aamio-files 0.5.0a3
 
-Send en fil på opptil 16 KiB mellom to bekreftede AAMIO-kontakter. Hver overføring har en egen ID. Mottakeren ser avsender, filnavn, størrelse og SHA-256 og velger om filen skal lagres. Avsenderen får en forseglet, signert kvittering fra den valgte nøkkelen etter lagring.
+**Alpha pre-release.** Exchange a file with one verified partner. Ordinary send and receive use format 1 (up to 16 KiB). Format 2 is opt-in at both ends on a sealed transport. It supports resumable transfers up to 1 MiB, with at most 256 blocks. Keep existing installations in a separate environment when evaluating this version.
 
-## Installer på begge maskiner
+## Install and try
 
-Bruk Python 3.10 eller nyere. Installer i et eget virtuelt miljø på hver maskin. Tillegget krever `aamio` 0.7.10 eller nyere i 0.7-serien (`aamio>=0.7.10,<0.8`), og sjekker selv at kjernen har det tillegget bruker, før noe sendes. pip installerer kjernen sammen med tillegget.
+Use Python 3.10 or later in a new virtual environment. This release requires aamio 0.7.16 or later. The example uses the LAN transport.
 
 ```sh
-python -m pip install aamio-files
+python -m pip install "aamio-files==0.5.0a3" "aamio-lan==0.2.0"
 python -m pip check
 python -m aamio_files --help
 ```
 
-Har du allerede et AAMIO-hjem, bruk det samme hjemmet videre. Kjør `python -m aamio init` bare for et nytt hjem. Aktiver tillegget i hjemmet du skal bruke.
+Choose a separate home on each side. Verify both public keys, add the other party under a name and bind a single sealed route. Use dedicated test directories. A receiver's allow rule grants permission to store matching files. Choose a narrow rule and maximum size. Start one receiver per network operation.
 
 ```sh
+# On Bob's machine, with Alice saved as alice
+aamio-files receive alice incoming --v2 --allow report.txt --max-bytes 1048576
+# On Alice's machine, with Bob saved as bob
+aamio-files send bob report.txt --v2 --single-attempt
+aamio-files list bob
+```
+
+After an interruption, use `aamio-files status bob ID` with the original transfer ID. An unknown outcome can mean the file was already stored. If the journal shows missing blocks, use `aamio-files resume bob report.txt ID --single-attempt` with the unchanged source. Only `saved` confirms a matching file at the time of the check. A transport receipt confirms less. Single attempt limits each outgoing message locally and cannot retract frames already handed off.
+
+## Evidence and field limits
+
+The 0.5.0a3 pilot passed 126 tests on Windows, with five additional mixed-version tests and 13 manifest checks. Loopback LAN and simulated radio each transferred 65,536 bytes across a pause. Tests included process termination, a missing final acknowledgement and recovery with the same ID. Physical power loss, storage exhaustion on target hardware and interrupted transfers over real BLE or acoustic links still require field tests. Keep backups of both endpoints.
+
+## Norsk bruksveiledning
+
+Eksemplet bruker LAN. Bruk en ny mappe og samme hjem i hver kommando på én maskin. Installasjon fra et lokalt lager med verifiserte hjul kan gjøres med `--no-index --find-links ./bundle` i tillegg til versjonsvalgene over.
+
+Bruk separate testhjem. Velg et nytt, privat `AAMIO_HOME` før oppstart og bruk det konsekvent. På frakoblet prøve settes `AAMIO_HOST` og `AAMIO_BOARD` til `http://127.0.0.1:9` og LAN begrenses til loopback. Prøvene i `tests/test_v2_live.py` oppretter og fjerner alt dette automatisk. Ved manuell bruk velger du den kontrollerte offentlige nøkkelen til motparten og konfigurerer transporten for ditt oppsett.
+
+```sh
+python -m aamio whoami
+python -m aamio partner add PARTNER FULL_NØKKEL
 python -m aamio addon enable files
+python -m aamio addon enable lan
+python -m aamio transport bind PARTNER lan
 python -m aamio addon list
 ```
 
-Sjekk at `files` er aktivert. Bruk samme `AAMIO_HOME` eller samme `--home` ved aktivering, sending og mottak. Bruk `python -m pip install --upgrade aamio-files` for å oppdatere tillegget i dette miljøet.
-
-Bruk `aamio whoami` og `aamio partner add NAVN FULL_NØKKEL` for å registrere hverandres bekreftede offentlige nøkler. De to brukerne kan velge egne lokale navn. Én runtime om gangen kan bruke et hjem.
+Bruk bare én prosess per hjem om gangen. Bruk aamio 0.7.16 eller nyere for `local_send_until`. Hold ordinær 0.4.x i et eget miljø.
 
 ## Overfør en fil
 
@@ -119,3 +141,24 @@ Innboksen lever i en time, og runtimen gir den en ny adresse når under tre minu
 Tillegget bruker AAMIOs mal og kontrakt 2. `aamio addon files --help` viser `offer`, `inspect`, `pack` og `save`. Disse korte, lokale operasjonene kjører i egne prosesser. Terminalverten `aamio-files` følger med samme wheel, bruker den aktiverte tilleggspakken og lar den vanlige runtimen signere og forsegle. En agent kan validere et tilbud med MCP-verktøyet `aamio_addon_files_inspect`.
 
 På ledningen brukes `body.data.files` versjon 1: `offer → accept → data → saved`, med `decline`, `cancel` og `failed` ved avslag eller avbrudd. Svar må ha riktig full avsendernøkkel, overførings-ID og SHA-256. Filinnhold og filnavn ligger i den forseglede meldingen. Den lokale runtimens vanlige arkivinnstillinger gjelder. Mottaket husker behandlet tilbudsposisjon per kontakt og kanal i AAMIO-hjemmet.
+
+## Filformat 2 i 0.5.0a3
+
+Velg en eksisterende privat mottaksmappe utenfor hjemmet. `--allow` er forhåndssamtykke til å lagre filer med navnet eller mønsteret du velger. Bruk en konkret regel, gjerne også `--max-bytes`. Start en ny mottaker for hver nettverkskommando. Begge skal ha valgt hverandres nøkkel og samme transport.
+
+```text
+aamio-files receive anna mottatt --v2 --allow "rapport.txt" --max-bytes 1048576
+aamio-files send bjorn rapport.txt --v2 --single-attempt
+aamio-files list bjorn
+aamio-files status bjorn ID
+aamio-files resume bjorn rapport.txt ID --single-attempt
+aamio-files sync bjorn kilde --select "rapport.txt" --dry-run
+aamio-files sync bjorn kilde --select "rapport.txt" --apply --plan-sha256 HASH --single-attempt
+```
+
+- `aamio --home DIR files` kan erstatte `aamio-files`. Overføringen gjelder én avtale med 24 timers frist, høyst 1 MiB og 256 deler på 512–8192 byte hver, med mulig kortere siste del. Standard er 8192. Bruk minst 4096 for 1 MiB. Mediets egne grenser gjelder fortsatt.
+- `--timeout` angis før underkommandoen, i sekunder per ventefase. Standard er 180. Bruk minst 65 for store filer for å gi rom for lokal hastighetsregulering. Dette setter ingen samlet sluttid. `--max-seconds` gjelder beregnet sendetid per fil.
+- Standard kan la kjernen sende utestående meldinger senere når andre kommandoer bruker samme hjem. `--single-attempt` på `send --v2`, `resume` og `sync` begrenser hver ny utgående melding til ett lokalt forsøk. En del som er kommet til motparten kan fortsatt lagres. Valget trekker ingen melding tilbake og gjelder ikke tidligere overføringer.
+- `list` viser lokal historikk. `status` spør mottakeren uten å opprette sluttfilen. Et uavklart resultat (kode 4 i format 2) kan bety at fila er lagret. Kontroller status med opprinnelig ID før nytt forsøk. Bruk `resume` med samme ID og uendret fil når journalen viser uferdige deler. Ved `quota` kan fire åpne overføringer eller 2 MiB reservert for samme partner være årsaken. Fullfør eksisterende overføringer først. Ingen automatisk sletting av mål.
+- `saved` betyr at filen stemte ved kontrollen. En senere status sjekker filen på nytt. Avtalte men uferdige data og lokale metadata ligger i private journaler. Kvitteringer hos mottaker beholdes normalt i opptil sju døgn.
+- `sync` deler navn, størrelser og SHA-256 allerede ved forhåndsvisning. Bare nye filer kopieres etter kontroll av planens hash, partner og utvalg. Ingen undermapper, sletting, overskriving eller automatisk retur til innboksen. Kontroller hver fil etter et avbrudd.

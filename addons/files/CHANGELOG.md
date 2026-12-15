@@ -3,6 +3,15 @@
 aamio-files, the add-on. Dates are the day the version was committed. Every
 entry says what changed for somebody using it.
 
+## 0.5.0a3 - alpha, 2026-12-15
+
+- Requires aamio 0.7.16 or newer for local send deadlines. The optional Files v2 protocol supports paused transfers,
+  status, verified resume and previewed one-way copies on a sealed binding. Format 1 remains the default.
+- Require the full spelling of `--single-attempt` on resume as well as send and sync. The option limits
+  local retransmission. It cannot retract a message already handed off.
+- Request a damaged or missing staged block again on status or resume. Give recovery guidance on quota.
+- Exercise abrupt worker termination, lost replies, real quota boundaries and mixed versions locally.
+
 ## 0.4.4 - 2026-12-15
 
 - It installs beside any aamio from 0.7.10 in the 0.7 series (`aamio>=0.7.10,<0.8`). 0.4.3 asked for `<0.7.13`, so

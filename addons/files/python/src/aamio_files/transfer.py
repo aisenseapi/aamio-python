@@ -360,8 +360,8 @@ def core_too_old():
     the folder it was loaded from. In the field test of 9 December 2026 a checkout and aamio 0.7.9 from pip both called
     themselves 0.7.9, and a send over a transport stopped with AttributeError before the offer."""
     import aamio
-    return ("aamio-files krever en kjerne med det tillegget bruker for filer over en lokal transport (aamio 0.7.10 eller nyere i 0.7-serien). Her er aamio %s lastet fra %s. "
-            "Installer med python -m pip install aamio-files i et rent miljø. Sjekk også PYTHONPATH. Ingenting er sendt eller tatt imot."
+    return ("Denne versjonen krever aamio 0.7.16 eller nyere. Her er aamio %s lastet fra %s. "
+            "Oppgrader aamio i det aktive miljøet. For frakoblet bruk, installer kontrollerte hjul med --no-index. Sjekk også PYTHONPATH. Ingenting er sendt eller tatt imot."
             % (getattr(aamio, "__version__", "?"), os.path.dirname(os.path.abspath(aamio.__file__))))
 
 
@@ -379,6 +379,7 @@ class CarriedLink:
         self.pk = base64.urlsafe_b64decode(self.key + "=" * (-len(self.key) % 4))
         self.timeout = timeout
         self.max_seconds = max_seconds
+        self.single_attempt = False
         self.service = runtime.transport_service()
         # Check the required transport methods before starting a transfer.
         if not all(callable(getattr(self.service, name, None)) for name in ("limits", "outcome", "refused", "drain")):
@@ -398,7 +399,11 @@ class CarriedLink:
         return self.service.limits(self.pk, size=size)
 
     def send(self, frame):
-        sent = self.runtime.send(self.key, "aamio-files " + frame["kind"], {"files": frame})
+        options = {}
+        if getattr(self, "single_attempt", False):
+            # The core includes the last whole UTC second. Round down, never up.
+            options["local_send_until"] = int(time.time() + self.timeout) - 1
+        sent = self.runtime.send(self.key, "aamio-files " + frame["kind"], {"files": frame}, **options)
         if sent.get("status") == "unknown":
             if sent.get("ended") in ENDED:
                 return self.send_again(frame, sent["ended"])
@@ -413,7 +418,9 @@ class CarriedLink:
         was opened before that aamio started again, or one whose session that aamio does not know (the field round of
         10 December 2026): it goes once more, and the core takes a new session for it. A second such answer for the
         same frame ends the transfer."""
-        what = (frame["kind"], frame.get("id"))
+        if getattr(self, "single_attempt", False):
+            raise TransferError("Single attempt ended without confirmation. Query status before resuming.")
+        what = (frame["kind"], frame.get("id", frame.get("token")))
         if what in self.again:
             raise TransferError(f"{self.partner}s aamio tok ikke imot {frame['kind']} i en ny samtale heller. "
                                 "Start begge sider på nytt, og prøv igjen.")
@@ -695,22 +702,26 @@ def open_channel(runtime, partner, ttl, handover_to=None):
 
 def run():
     from aamio import addons
+    from aamio.cli import _given_back, _marked
     from aamio.runtime import Runtime, home_dir
-    parser = argparse.ArgumentParser(prog="aamio-files", description="Send én liten fil eller godkjenn ett filtilbud fra en bekreftet AAMIO-partner.")
+    from .v2 import cli as v2
+    parser = argparse.ArgumentParser(prog="aamio-files", description=(
+        "Send eller motta en fil. Standard er v1 (16 KiB). Velg --v2 på begge sider for gjenopptak "
+        "på en forseglet transport (opptil 1 MiB)."))
     parser.add_argument("--home", type=Path, default=Path(home_dir()))
     parser.add_argument("--channel", default="inbox", help="egen mottakskanal, for eksempel kanalen fra en poke")
     parser.add_argument("--timeout", type=int, default=180, help="sekunder per ventefase (standard 180)")
     parser.add_argument("--log", type=Path, metavar="FIL",
                         help="skriv én JSON-linje per hendelse i overføringen til denne fila; uten valget skrives ingen logg")
     modes = parser.add_subparsers(dest="mode", required=True)
-    send = modes.add_parser("send", help="tilby en fil til en partner")
+    send = modes.add_parser("send", allow_abbrev=False, help="tilby en fil til en partner")
     send.add_argument("partner")
     send.add_argument("file", type=Path)
     send.add_argument("--reply-to", help="partnerens kjente skriveadresse: fra et bekreftet poke-svar, eller den receive "
                                          "viser som Svaradresse når partneren har sendt et tilbud")
     send.add_argument("--max-seconds", type=int, default=MAX_SECONDS,
                       help="over en lokal transport: stopp før tilbudet når rammene alene ville brukt lenger på mediet (standard 600)")
-    receive = modes.add_parser("receive", help="vent på tilbud og bekreft på terminalen")
+    receive = modes.add_parser("receive", allow_abbrev=False, help="vent på tilbud og bekreft på terminalen med v1, eller bruk --v2 og --allow")
     receive.add_argument("partner")
     receive.add_argument("directory", type=Path)
     receive.add_argument("--accept-if", action="append", default=[], metavar="REGEL",
@@ -721,9 +732,18 @@ def run():
     receive.add_argument("--ttl", type=int, help="levetiden til kanalen fra --open-channel, 30 til 3600 sekunder (standard 1800)")
     receive.add_argument("--handover-to", metavar="ADRESSE",
                          help="med --open-channel: send kanalens adresse forseglet og signert til denne skriveadressen")
-    args = parser.parse_args()
+    v2.arguments(modes, send, receive)
+    # A 43-character public key may start with '-'. Use the pinned core's escape
+    # for argparse, then restore every field (including a key-shaped filename).
+    args = parser.parse_args(_marked(sys.argv[1:]))
+    for field, value in vars(args).items():
+        if isinstance(value, Path):
+            value = Path(_given_back(str(value)))
+        setattr(args, field, _given_back(value))
     if args.timeout < 1 or args.timeout > 3600:
         parser.error("--timeout må være mellom 1 og 3600 sekunder")
+    if v2.selected(args, parser):
+        return v2.execute(args)
     rules = []
     if args.mode == "receive":
         try:

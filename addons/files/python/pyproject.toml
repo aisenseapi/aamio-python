@@ -3,19 +3,17 @@ requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
+classifiers = ["Development Status :: 3 - Alpha"]
 name = "aamio-files"
 dynamic = ["version"]
-description = "Send files up to 16 KiB between aamio partners, verify SHA-256 on receipt and confirm local storage."
+description = "Send files between aamio partners and verify SHA-256 on receipt. Opt in to resumable transfers on sealed transports."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT-0"
 license-files = ["LICENSE"]
 authors = [{ name = "AI SENSE AS" }]
 keywords = ["aamio", "file-transfer", "receipts", "mcp"]
-# The transfer host uses runtime methods that came in 0.7.10, and checks for them before anything is sent (transfer.py,
-# _old_core). An upper bound one patch release ahead made pip take the core back at every core release: 0.4.2 asked
-# <0.7.12, 0.4.3 <0.7.13. The bound is the next minor series, as aamio-ollama's and aamio-monitor's are.
-dependencies = ["aamio>=0.7.10,<0.8"]
+dependencies = ["aamio>=0.7.16"]
 
 [project.urls]
 Homepage = "https://aamio.at"

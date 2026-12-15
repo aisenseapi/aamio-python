@@ -5,7 +5,6 @@ import os
 from pathlib import Path
 import queue
 import re
-import signal
 import socket
 import subprocess
 import sys
@@ -255,18 +254,6 @@ def udp_ports(count):
             udp.close()
 
 
-def end_with_all_it_started(process):
-    """Ends a process at once, and what it started. On Windows the interpreter of a virtual environment is a child of
-    its launcher, and Popen.kill ends the launcher alone; elsewhere the process was started in a session of its own."""
-    if os.name == "nt":
-        subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True)
-    else:
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-
-
 def enable_sim_radio(cli, home):
     """The suite can supply the module directly. An installed wheel needs consent in each test home."""
     modules = {name.strip() for name in os.environ.get("AAMIO_ADDONS", "").split(",")}
@@ -292,7 +279,7 @@ class Radio(unittest.TestCase):
             root = Path(tmp)
             card, pc = root / "card-home", root / "pc-home"
             ports = dict(zip((card, pc), udp_ports(2)))
-            base = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", AAMIO_HOST="http://127.0.0.1:9")
+            base = radio_environment(tmp)
 
             def env(home, frame=255, rate=4000):
                 other = pc if home == card else card
@@ -382,7 +369,7 @@ class Radio(unittest.TestCase):
             root = Path(tmp)
             card, pc = root / "card-home", root / "pc-home"
             ports = dict(zip((card, pc), udp_ports(2)))
-            base = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", AAMIO_HOST="http://127.0.0.1:9")
+            base = radio_environment(tmp)
 
             # A radio slow enough that the word takes over a second to arrive, so the sender is gone well before it.
             def env(home):
@@ -397,9 +384,10 @@ class Radio(unittest.TestCase):
                 return json.loads(r.stdout)
 
             def transfer(home, *words):
-                return subprocess.Popen([sys.executable, "-u", "-m", "aamio_files", "--home", str(home), "--timeout", "20", *words],
+                worker = [Path(__file__).with_name("stop_at_file.py")] if home == card else ["-m", "aamio_files"]
+                return subprocess.Popen([sys.executable, "-u", *worker, "--home", str(home), "--timeout", "20", *words],
                                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                        env=env(home), start_new_session=os.name != "nt", **encoding)
+                                        env=dict(env(home), TEST_STOP_FILE=str(root / "stop-sender")), **encoding)
 
             a, b = cli(card, "whoami"), cli(pc, "whoami")
             cli(card, "partner", "add", "pc", b["key"])
@@ -424,19 +412,25 @@ class Radio(unittest.TestCase):
                     if not line:
                         self.fail("the receiver ended before it had stored the file: " + seen + receive.stderr.read())
                     seen += line
-                end_with_all_it_started(sent)
+                (root / "stop-sender").touch()
+                self.assertEqual(sent.wait(timeout=10), 87, "the sender must actually stop before the receipt")
                 out, err = receive.communicate(timeout=300)
             finally:
                 if sent is not None:
-                    end_with_all_it_started(sent)
-                    sent.communicate()
-                end_with_all_it_started(receive)
-                receive.communicate()
+                    Pilot.stop(sent)
+                Pilot.stop(receive)
             self.assertEqual(receive.returncode, 4, seen + out + err)
             self.assertIn("Fila er lagret og kontrollert her", err)
             self.assertIn("card har ikke kvittert", err)
             self.assertNotIn("har kvittert for beskjeden", seen + out)
             self.assertEqual((folder / "liten.bin").read_bytes(), src.read_bytes())
+
+
+def radio_environment(root):
+    # Keep the transport's working directories beside the two temporary homes.
+    return dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", LOCALAPPDATA=root,
+                XDG_STATE_HOME=root, AAMIO_HOST="http://127.0.0.1:9", AAMIO_BOARD="http://127.0.0.1:9",
+                NO_PROXY="127.0.0.1,localhost")
 
 
 if __name__ == "__main__":
