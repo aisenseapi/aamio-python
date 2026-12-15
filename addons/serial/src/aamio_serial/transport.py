@@ -64,7 +64,7 @@ import threading
 import time
 from pathlib import Path
 
-NAME, VERSION = "serial", "0.1.2"
+NAME, VERSION = "serial", "0.1.3"
 CREDIT = 1               # one frame at a time: the modem answers each before the next is given
 BAUD = 115200
 MAX_FRAME, RATE = 64, 200.0   # the careful corner: what the smallest and the slowest of the known modems take

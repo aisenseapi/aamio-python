@@ -4,6 +4,15 @@ aamio-serial, the add-on. Dates are the day the version was committed; it is
 tagged on release, and the two are the same day. Every entry says what changed
 for somebody using it.
 
+## 0.1.3 - 2026-12-15
+
+- **A port is closed once, and never while the modem waits for it.** On Windows a send whose frame had gone through
+  could end with a traceback from the serial driver as the port was closed, `'NoneType' object has no attribute
+  'hEvent'`: in the field test over Bluetooth of 15 December 2026 it was 7 of 20 confirmed sends. The reader, a failed
+  write and the stop could each close the same handle, and close it while they held the modem's lock. Now one of them
+  takes the handle, and only if it is still the open port, so an old write error cannot close a port opened again
+  since, and closes it after letting go of the lock.
+
 ## 0.1.2 - 2026-12-14
 
 - **Through a modem, the next frame waits for this one's time at the rate.** A
