@@ -225,6 +225,16 @@ The times elsewhere in this README are FSK's. Band performance depends
 on both devices and the room. Use the local decoder for a complete signed
 pair. The generic web receiver reads one message at a time.
 
+Measured on 15 December 2026 on a PC, from a monitor's speakers to a webcam's
+microphone, with live listening and the signed card starting three seconds
+after `listen`: fsk was heard and verified; afsk was heard, but its proof in the
+band above was not, so the card stayed unverified, also at a louder volume;
+chirp was not heard, also at a louder volume, and a recording of it did not
+decode either. fsk corrects errors with Reed-Solomon, while chirp and afsk only
+find them with CRC32, so one wrong bit loses a frame. Try a method on the
+speakers and microphones you will use before you rely on it, and keep fsk
+where you have not.
+
 ## The flow
 
 The owner of the scope:
