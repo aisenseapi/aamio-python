@@ -987,7 +987,7 @@ class Service:
         profile = self.profile_for(pk)
         return carrier.usable_session(pk, profile["lifetime"] - profile["challenge_window"])
 
-    def send(self, pk, content, wait=WAIT_DEFAULT, stretch=False, queued=None):
+    def send(self, pk, content, wait=WAIT_DEFAULT, stretch=False, queued=None, *, local_send_until=None):
         """content to pk over its first transport, in an open session or in a new one: its mark, the sha256 of its
         envelope and how far it came, and for the trace its size and whether it went sealed.
 
@@ -1048,7 +1048,8 @@ class Service:
         with self.lock:
             carrier = self._carrier(name)
             try:
-                key = carrier.send(pk, self._session(carrier, pk), content)
+                local = {} if local_send_until is None else {"local_send_until": local_send_until}
+                key = carrier.send(pk, self._session(carrier, pk), content, **local)
             except CarryRefused as refused:
                 raise CodedValueError(refused.code, "%s. Nothing was sent." % refused) from None
             self.wake.set()

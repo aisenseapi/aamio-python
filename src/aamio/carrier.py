@@ -190,10 +190,10 @@ class Carrier:
         field round of 10 December 2026), so the least a message takes is told apart from it here."""
         return self.frame_seconds * (size + carry.FRAME_HEADER * self._frames(size)) / self.frame_limit
 
-    def _queue(self, envelope, to, key=None, counted=True):
+    def _queue(self, envelope, to, key=None, counted=True, cutoff=None):
         """An envelope in frames, waiting for room. counted says whether the try it is has been counted in the state:
         the first try of a message is, when the message is written, and a later one is counted as it begins."""
-        self.queue.append([carry.split(envelope, self.frame_limit), to, key, [], counted])
+        self.queue.append([carry.split(envelope, self.frame_limit), to, key, [], counted, cutoff])
 
     def _control(self, envelope, to, kind, pair, most, window):
         """A challenge or an open, sent again with the same bytes one turn after it went, as long as it can still arrive
@@ -257,12 +257,23 @@ class Carrier:
         due = [entry["next"] for (pk, _session), entry in self.asks.items() if pk == partner_pk]
         return None if not due else max(0.0, min(due) - self.clock())
 
-    def send(self, partner_pk, session, content, deadline=0):
+    def send(self, partner_pk, session, content, deadline=0, *, local_send_until=None):
         """A message in an open session, sent again with the same bytes until its receipt comes: its mark."""
-        envelope = self.state.send(partner_pk, session, content, self.profile_of(partner_pk), deadline=deadline, most=self.tries)
+        cutoff = None
+        if local_send_until is not None:
+            if type(local_send_until) is not int or not 1 <= local_send_until <= 0xffffffff:
+                raise ValueError("local_send_until must be a positive UTC second up to 2^32-1")
+            mono, wall = self.clock(), self.wall()
+            if wall >= local_send_until + 1:
+                raise CarryRefused("carry_local_expired", "the local send window closed before queueing")
+            cutoff = (local_send_until + 1, mono + (local_send_until + 1 - wall))
+        # Existing state format. The reservation consumes its sole try atomically
+        # before queueing. No owner after a crash can send these bytes again.
+        envelope = self.state.send(partner_pk, session, content, self.profile_of(partner_pk),
+                                   deadline=deadline, most=1 if cutoff else self.tries)
         key = carry_state.mark(partner_pk, session, self.state.counter_of(partner_pk, session))
         self.messages[key] = {"envelope": envelope, "pair": (partner_pk, session), "next": self.clock() + self._turn(envelope, self.retry_seconds)}
-        self._queue(envelope, self.addresses.get(partner_pk), key)
+        self._queue(envelope, self.addresses.get(partner_pk), key, cutoff=cutoff)
         return key
 
     def confirmed(self, key):
@@ -587,9 +598,21 @@ class Carrier:
                 # not asked for good: every second ask goes to nobody in particular, as AAMIO_BT_PEERS or a broadcast.
                 self._queue(envelope, self.addresses.get(pk) if tries % 2 == 1 else None)
 
+    def _drop_if_expired(self, key, cutoff):
+        if self.wall() < cutoff[0] and self.clock() < cutoff[1]:
+            return False
+        self.state.give_up(key)
+        self.messages.pop(key, None)
+        self.queue.pop(0)
+        return True
+
     def _flush(self):
-        while self.queue and self.process.room() > 0:
-            frames, to, key, ids, counted = self.queue[0]
+        while self.queue:
+            frames, to, key, ids, counted, cutoff = self.queue[0]
+            if self.process.room() <= 0:
+                if cutoff and self._drop_if_expired(key, cutoff):
+                    continue
+                break
             if key is not None and not ids:
                 # A try at a message begins here, so here is where it may still be stopped: when the message is over
                 # (its receipt came, or its tries are used), or when the partner's profile is of another mode now than
@@ -610,6 +633,9 @@ class Carrier:
                     self.queue[0][4] = True
                 # The next try is one turn after this one began, however long it waited for room.
                 entry["next"] = self.clock() + self._turn(entry["envelope"], self.retry_seconds)
+            # Check again for each frame, including a partially sent message.
+            if cutoff and self._drop_if_expired(key, cutoff):
+                continue
             frame = frames.pop(0)
             frame_id = self.process.send(frame, to=to)
             if frame_id is None:

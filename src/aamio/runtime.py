@@ -3783,8 +3783,13 @@ class Runtime:
 
     # ------------------------------------------------------------- send --
 
-    def send(self, to, text=None, data=None, reply_to=None, answers=None, readable=False, allow_secret=False):
+    def send(self, to, text=None, data=None, reply_to=None, answers=None, readable=False, allow_secret=False,
+             *, local_send_until=None):
         """to: a partner name, or a write address learned from presence or from a message.
+
+        local_send_until gives one transport attempt, in this carrier only, through this UTC second.
+        It prevents resumption of this message. Frames already handed off can still arrive later.
+        It does not set the deadline inside the envelope or affect an ordinary send.
 
         answers is the sha256 of the message this one answers, as read shows it.
         It goes in the sealed body as re, so the other side can tell which of its
@@ -3804,9 +3809,16 @@ class Runtime:
             raise CodedValueError("invalid_arguments", "readable and allow_secret are true or false")
         # A partner bound to a transport goes over it, and never over HTTPS instead.
         bound = self._bound_partner(to)
+        if local_send_until is not None:
+            if type(local_send_until) is not int or not 1 <= local_send_until <= 0xffffffff:
+                raise CodedValueError("invalid_arguments", "local_send_until must be a positive UTC second up to 2^32-1")
+            if bound is None:
+                raise CodedValueError("transport_unbound", "local_send_until requires a transport-bound partner")
         if bound is not None:
             if readable:
                 raise CodedValueError("readable_with_key", "%s is a partner, and what goes to a partner is sealed to their key. Leave readable out: it is for an inbox whose owner holds no key, as one opened through the hosted endpoint at aamio.at" % bound["name"])
+            if local_send_until is not None:
+                return self._send_carried(bound, text, data, answers, local_send_until=local_send_until)
             return self._send_carried(bound, text, data, answers)
         if readable:
             return self._send(self._readable_address(to), None, None, text, data, reply_to, answers=answers, allow_secret=allow_secret)
@@ -8001,7 +8013,7 @@ class Runtime:
             return None
         return partner if service.config.routes(partner["key"]) else None
 
-    def _send_carried(self, partner, text, data, answers, archived_data=None):
+    def _send_carried(self, partner, text, data, answers, archived_data=None, *, local_send_until=None):
         """A message to a partner bound to a transport: the body HTTPS carries, without reply_to, and sealed by the carrier.
 
         archived_data stands in for data in the archive, as it does over HTTPS:
@@ -8020,7 +8032,8 @@ class Runtime:
         budget = getattr(self, "work_budget", None)
         wait = WAIT_DEFAULT if budget is None else max(1, min(WAIT_DEFAULT, int(budget)))
         # Without a work budget, as on the command line, a send waits as long as the medium needs: over sound, minutes.
-        result = self.transport_service().send(unb64url(partner["key"]), content, wait=wait, stretch=budget is None)
+        local = {} if local_send_until is None else {"local_send_until": local_send_until}
+        result = self.transport_service().send(unb64url(partner["key"]), content, wait=wait, stretch=budget is None, **local)
         # The sha256 is of the envelope the transport carries: what their
         # runtime reads it under and names as seen, as the sha256 of a send
         # over HTTPS is what the service stored.
