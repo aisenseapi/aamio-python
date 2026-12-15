@@ -48,10 +48,10 @@ class _Input:
         return array.array("h", raw)
 
 
-def capture(seconds, on_chunk, device=None):
+def capture(seconds, on_chunk, device=None, *, max_seconds=40):
     """Feed (sample rate, native int16 samples) until on_chunk says stop. Return seconds fed."""
-    if type(seconds) is not int or not 1 <= seconds <= 40:
-        raise ValueError("live listening needs 1 to 40 whole seconds")
+    if type(seconds) is not int or max_seconds not in (40, 60) or not 1 <= seconds <= max_seconds:
+        raise ValueError("live listening needs 1 to %d whole seconds" % max_seconds)
     device = audio._sounddevice() if device is None else device
     if device is None:
         raise audio.Unavailable("no_recorder", "Live listening needs sounddevice and PortAudio on this machine.")

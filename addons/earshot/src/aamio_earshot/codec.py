@@ -301,7 +301,7 @@ EXTENSIBLE = 0xFFFE
 PCM_SUBTYPE = bytes.fromhex("0100000000001000800000aa00389b71")
 
 
-def _layout(data):
+def _layout(data, *, max_seconds=MAX_SECONDS):
     """The format of a WAV and where its samples lie, with the checks aisense makes, as (fmt, (start, length), samples).
 
     One header more is taken than aisense takes: WAVE_FORMAT_EXTENSIBLE, which many
@@ -351,8 +351,8 @@ def _layout(data):
     if fmt["align"] != stride or fmt["bytes_per_second"] != fmt["rate"] * stride or chunk[1] % stride != 0:
         raise BadRecording("Invalid WAV sample alignment.")
     samples = chunk[1] // stride
-    if samples < 1 or samples > MAX_SECONDS * fmt["rate"]:
-        raise BadRecording("Recording must contain at most 40 seconds of audio.")
+    if samples < 1 or samples > max_seconds * fmt["rate"]:
+        raise BadRecording("Recording must contain at most %d seconds of audio." % max_seconds)
     return fmt, chunk, samples
 
 
@@ -369,9 +369,9 @@ def classic_wav(data):
     return wav(bytes(data[chunk[0]:chunk[0] + chunk[1]]), fmt["rate"], fmt["channels"])
 
 
-def parse_wav(data):
+def parse_wav(data, *, max_seconds=MAX_SECONDS):
     """The samples of the stronger channel and the recording's shape, with the same checks aisense makes and the one header more that _layout takes."""
-    fmt, chunk, samples = _layout(data)
+    fmt, chunk, samples = _layout(data, max_seconds=max_seconds)
     values = array.array("h")
     values.frombytes(data[chunk[0]:chunk[0] + chunk[1]])
     if sys.byteorder == "big":

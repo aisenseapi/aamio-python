@@ -4,6 +4,23 @@ aamio-earshot, the add-on, called aamio-sound up to 0.2.0. Dates are the day the
 tagged on release, and the two are the same day. Every entry says what changed
 for somebody using it.
 
+## 0.9.0 - 2026-12-15
+
+- **Hop, a method that keeps reading through the echo of a room**, in the Python edition: `--method hop`
+  on `broadcast`, `broadcast-signed`, `listen` and `decode`, and `method: "hop"` over MCP. One of 16 tones
+  per symbol and three sets of tones in turn, Reed-Solomon (15,9) with interleaving, and CRC16. The card
+  and its proof both play in the audible band, as one WAV of about 41 seconds, so `listen` and `decode`
+  take up to 60 seconds for hop; the other methods keep 40. Hop is local only: the aisense engine and the
+  higher bands are refused before anything is recorded or sent. Cards keep fsk as the default. In the
+  field test of 15 December 2026 a tone-hopping modem came through both ways in the room, while fsk came
+  through once in one direction and chirp and afsk not at all.
+- **earshot-link 0.2.0 sends its frames with hop by default** in the audible band. High and ultrasound keep
+  fsk, and `AAMIO_EARSHOT_METHOD=fsk` reaches a peer with an older version. Both ends must use the same
+  method, and the status says which is in use. A frame is at most 128 bytes, about 24 seconds of sound.
+- **earshot-link plays through `pw-play`, `paplay` or `aplay` on Linux** when PortAudio has no speaker, as
+  on a CardputerZero whose speaker PipeWire holds. An output that was chosen is never changed.
+- The Node and PHP editions take the same manifest and refuse hop by name, as they refuse chirp, afsk and ook.
+
 ## 0.8.0 - 2026-12-15
 
 - **Listening as the sound arrives:** `listen --engine live`, or `engine: live` over MCP, reads the microphone in

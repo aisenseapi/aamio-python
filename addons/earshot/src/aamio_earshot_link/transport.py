@@ -1,12 +1,12 @@
 """Earshot link: aamio's frames through the air, as a transport under contract 3.
 
-Each frame the core gives is played as one Earshot packet, aisense-audio-v2
-made on this machine by aamio_earshot.codec, and every packet heard is given
+Each frame the core gives is played as one Earshot packet, made locally
+using hop or the existing aisense-audio-v2 FSK, and every packet heard is given
 to the core as a received frame. The air is shared and half duplex: everyone
 within earshot hears every frame, so there are no addresses, and a frame is
 played only when no packet is being heard, after a short random wait, so two
 runtimes with something to say seldom start at once. A packet begins with a
-quarter of a second of quiet, and nobody can hear in it that it has begun: the
+short quiet lead, and nobody can hear in it that it has begun: the
 transport listens through it, and when someone else begins meanwhile, it stops
 before its first tone and waits again. When two still start at once, both
 frames are lost and the core sends them again. A runtime hears its own sound
@@ -15,13 +15,14 @@ too, and lets go of every packet it played itself.
 The microphone is open only while this process runs, which is while an aamio
 that owns the home runs it, and the process says so in a status line the core
 shows: listening on the device, in the band. What is heard is read here, by
-aamio_earshot.stream, and is never written anywhere or sent: the reader keeps
+the selected reader, and is never written anywhere or sent: the reader keeps
 a little more than the longest packet.
 
 The core seals and verifies (contract 3, part A). Sound is not encrypted, and
 everyone within earshot can record that frames go, how long they are and the
 hints in them.
 
+    AAMIO_EARSHOT_METHOD     hop by default for audible, fsk for older peers and the two higher bands
     AAMIO_EARSHOT_MODE       audible, the default; or high, 14 to 16.2 kHz, or ultrasound, 18 to 20.2 kHz,
                              which many speakers and microphones lose
     AAMIO_EARSHOT_INPUT      the microphone, by its number or part of its name; the system's default if left out
@@ -37,6 +38,7 @@ hints in them.
 import array
 import base64
 import collections
+import contextlib
 import hashlib
 import json
 import operator
@@ -49,8 +51,9 @@ import threading
 import time
 
 from aamio_earshot import codec, stream
+from . import NAME, __version__ as VERSION
+from .playback import play_local
 
-NAME, VERSION = "earshot-link", "0.1.0"
 CREDIT = 1
 CHUNK = 960                 # samples in one piece of sound: 20 ms at 48 kHz
 OWN_SECONDS = 600           # how long a packet played here is remembered as this runtime's own
@@ -82,8 +85,24 @@ LEAD_STOPS_MOST = 4         # how often a frame stops in its quiet for someone e
 AIR_MAGIC = b"EA1"
 
 
-def packet_seconds(size):
+def method_for(mode):
+    method = (os.environ.get("AAMIO_EARSHOT_METHOD") or "").strip().lower()
+    if not method:
+        return "hop" if mode == "audible" else "fsk"
+    if method not in ("hop", "fsk"):
+        raise ValueError("AAMIO_EARSHOT_METHOD must be hop or fsk")
+    if method == "hop" and mode != "audible":
+        raise ValueError("hop requires AAMIO_EARSHOT_MODE=audible. Set AAMIO_EARSHOT_METHOD=fsk for other bands")
+    return method
+
+
+def packet_seconds(size, method=None):
     """How long a packet of size bytes lasts in the air, its quiet before and after included."""
+    if method is None:
+        method = method_for((os.environ.get("AAMIO_EARSHOT_MODE") or "audible").strip().lower())
+    if method == "hop":
+        from aamio_earshot import hop
+        return hop.duration_seconds(size)
     return len(codec.symbols(b"\x00" * size)) * codec.SYMBOL_SECONDS + 2 * codec.LEAD_SECONDS
 
 
@@ -126,6 +145,9 @@ class Devices:
                 break
             except Exception as error:
                 failed = error
+                if self.stream is not None:
+                    with contextlib.suppress(Exception):
+                        self.stream.close()
                 self.stream = None
         if self.stream is None:
             raise OSError("the microphone could not be opened: %s" % failed)
@@ -145,7 +167,15 @@ class Devices:
         quiet before the packet, when stop_in_quiet says so: someone else began, or the frame was cancelled. Whether it
         was played."""
         step = 2 * (codec.SAMPLE_RATE // 50)
-        with self.sd.RawOutputStream(samplerate=codec.SAMPLE_RATE, channels=1, dtype="int16", device=self.output) as out:
+        with contextlib.ExitStack() as stack:
+            try:
+                out = stack.enter_context(self.sd.RawOutputStream(
+                    samplerate=codec.SAMPLE_RATE, channels=1, dtype="int16", device=self.output))
+            except Exception:
+                # Never change an explicitly chosen output, or retry after handing any tones to a driver.
+                if self.output is not None or not sys.platform.startswith("linux"):
+                    raise
+                return play_local(pcm, lead, stop_in_quiet)
             for at in range(0, lead, step):
                 if stop_in_quiet is not None and stop_in_quiet():
                     out.abort()
@@ -257,6 +287,12 @@ class Link:
         if mode not in codec.MODES:
             raise ValueError("AAMIO_EARSHOT_MODE is audible, high or ultrasound, not %r" % mode)
         self.mode = mode
+        self.method = method_for(mode)
+        if self.method == "hop":
+            from aamio_earshot import hop
+            self.encoder, self.reader_type = hop, hop.Reader
+        else:
+            self.encoder, self.reader_type = codec, stream.Reader
         self.speed = env_speed()
         self.out = threading.Lock()
         self.lock = threading.Lock()
@@ -292,7 +328,7 @@ class Link:
             sys.stdout.flush()
 
     def describe(self):
-        rate = round(codec.MAX_BYTES / packet_seconds(codec.MAX_BYTES) * self.speed, 3)
+        rate = round(codec.MAX_BYTES / packet_seconds(codec.MAX_BYTES, self.method) * self.speed, 3)
         return {"t": "describe", "name": NAME, "version": VERSION, "aamio_addon": 3, "medium": "sound",
                 "properties": {"max_frame_up": codec.MAX_BYTES, "max_frame_down": codec.MAX_BYTES, "rate_up": rate, "rate_down": rate,
                                "direction": "half", "addressing": "none", "link_ack": False, "airtime": None,
@@ -313,13 +349,19 @@ class Link:
             audio = Air(self.heard) if os.environ.get("AAMIO_EARSHOT_AIR") else Devices(self.heard)
         except Exception as error:
             return "%s: %s" % (error.__class__.__name__, error)
+        try:
+            self.reader = self.reader_type(self.mode, audio.rate)
+        except Exception as error:
+            audio.close()
+            return "%s: %s" % (error.__class__.__name__, error)
         self.audio = audio
-        self.reader = stream.Reader(self.mode, audio.rate)
         threading.Thread(target=self.listen, daemon=True).start()
         threading.Thread(target=self.speak, daemon=True).start()
         self.say({"t": "ready", "credit": CREDIT, "sends_read": self.sends_read})
         # The user sees that the microphone is open, and where.
-        self.say({"t": "status", "state": "up", "reason": "listening on %s, in the %s band" % (audio.describe(), self.mode)})
+        self.say({"t": "status", "state": "up", "reason": "listening on %s, in the %s band using %s. "
+                  "Both ends must use the same method and band. For older peers select AAMIO_EARSHOT_METHOD=fsk."
+                  % (audio.describe(), self.mode, self.method)})
         return None
 
     def hear(self):
@@ -344,14 +386,15 @@ class Link:
                 data = None
             self._say_let_go(time.monotonic())
             if data:
-                piece = array.array("h")
-                piece.frombytes(data[:len(data) - len(data) % 2])
-                if sys.byteorder == "big":
-                    piece.byteswap()
+                piece = data[:len(data) - len(data) % 2]
+                if self.method == "fsk":
+                    piece = array.array("h", piece)
+                    if sys.byteorder == "big":
+                        piece.byteswap()
                 with self.lock:
                     self.reader.feed(piece)
                     self._level()
-                fed += len(piece)
+                fed += len(data) // 2
                 if fed < READ_EVERY * self.audio.rate:
                     continue
             elif fed == 0:
@@ -359,12 +402,16 @@ class Link:
             fed = 0
             with self.lock:
                 found = self.reader.packets()
-            now = time.monotonic()
-            for stale in [digest for digest, when in self.own.items() if now - when > OWN_SECONDS]:
-                del self.own[stale]
+                now = time.monotonic()
+                for stale in [digest for digest, when in self.own.items() if now - when > OWN_SECONDS]:
+                    del self.own[stale]
             for packet in found:
-                if hashlib.sha256(packet["data"]).digest() in self.own:
+                # Hop also carries cards up to 255 bytes. The link contract stays at 128.
+                if not 1 <= len(packet["data"]) <= codec.MAX_BYTES:
                     continue
+                with self.lock:
+                    if hashlib.sha256(packet["data"]).digest() in self.own:
+                        continue
                 self.say({"t": "received", "from": None, "frame": base64.urlsafe_b64encode(packet["data"]).decode("ascii").rstrip("=")})
 
     def _say_let_go(self, now):
@@ -388,11 +435,14 @@ class Link:
 
     def _level(self):
         """The band's level over the last few hundredths of a second, against the quiet of the last few seconds. Under the lock."""
-        zr, zi = self.reader.baseband.zr, self.reader.baseband.zi
-        n = min(len(zr), max(1, int(self.reader.fs * LEVEL_SECONDS)))
-        if not n:
-            return
-        level = sum(zr[-k] * zr[-k] + zi[-k] * zi[-k] for k in range(1, n + 1)) / n
+        if self.method == "hop":
+            level = (self.reader.level() * 32768) ** 2
+        else:
+            zr, zi = self.reader.baseband.zr, self.reader.baseband.zi
+            n = min(len(zr), max(1, int(self.reader.fs * LEVEL_SECONDS)))
+            if not n:
+                return
+            level = sum(zr[-k] * zr[-k] + zi[-k] * zi[-k] for k in range(1, n + 1)) / n
         self.levels.append(level)
         if len(self.levels) % 25 == 0 or len(self.levels) < 25:
             ordered = sorted(self.levels)
@@ -440,7 +490,7 @@ class Link:
         band loud for longer than LOUD_CAP_PACKETS packets is a room, not a
         sender, and is not waited out either.
         """
-        longest = (stream.LONGEST_SYMBOLS * codec.SYMBOL_SECONDS + 2 * codec.LEAD_SECONDS) / self.speed
+        longest = packet_seconds(codec.MAX_BYTES, self.method) / self.speed
         began = time.monotonic()
 
         def taken():
@@ -511,12 +561,13 @@ class Link:
             if self.cancelled_before_play(message["id"]):
                 self.not_played(message)
                 continue
-            pcm = codec.encode(frame, self.mode)[44:]
-            lead = 2 * int(codec.LEAD_SECONDS * codec.SAMPLE_RATE)
             digest = hashlib.sha256(frame).digest()
-            self.own[digest] = time.monotonic()
             kept_back = False
             try:
+                pcm = self.encoder.encode(frame, self.mode)[44:]
+                lead = 2 * int(self.encoder.LEAD_SECONDS * codec.SAMPLE_RATE)
+                with self.lock:
+                    self.own[digest] = time.monotonic()
                 # Stopped in its own quiet because someone else began, the frame waits for the quiet after them; after
                 # LEAD_STOPS_MOST stops, as in a room where a sound begins every few seconds, it is played regardless.
                 # A cancel is heard all through that quiet, up to the first tone. It was asked only before the quiet,
@@ -537,7 +588,8 @@ class Link:
                 self.say({"t": "error", "id": message["id"], "code": "send_failed", "message": "the frame could not be played: %s: %s" % (error.__class__.__name__, error)})
             else:
                 if kept_back:
-                    self.own.pop(digest, None)
+                    with self.lock:
+                        self.own.pop(digest, None)
                     self.not_played(message)
                     continue
                 self.say({"t": "sent", "id": message["id"]})

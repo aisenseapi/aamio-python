@@ -1,11 +1,11 @@
 {
   "aamio_addon": 2,
   "name": "earshot",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "process": {"python": "aamio_earshot.process", "php": "process.php"},
-  "deadline_seconds": 90,
+  "deadline_seconds": 120,
   "environment": ["XDG_RUNTIME_DIR", "PULSE_SERVER"],
-  "description": "The commands under aamio addon earshot.\n\n    aamio addon earshot card ADDRESS [--name NAME] [--valid-for SECONDS] [--via MEDIA] [--key KEY]\n    aamio addon earshot broadcast ADDRESS [--name NAME] [--valid-for SECONDS] [--via MEDIA] [--key KEY] [--mode MODE] [--method METHOD] [--repeat N] [--out FILE] [--engine ENGINE]\n    aamio addon earshot broadcast-signed CARD PROOF [--mode MODE] [--method METHOD] [--repeat N] [--out FILE]\n    aamio addon earshot listen [--seconds N] [--mode MODE] [--method METHOD] [--engine aisense|local|live]\n    aamio addon earshot decode FILE [--mode MODE] [--method METHOD] [--engine ENGINE]\n\nChoose fsk (default), chirp, afsk or ook on both sides. Auto detects the band only. Signed cards must fit 40 seconds including the proof.\n\nA card carries the write address of a scope, the 20 characters aamio scope\nlist shows, and may include a public key. Never play a private key. Agents within earshot can post\ninto the scope and be answered, and whoever holds the scope's key reads the\nposts. A card is good for an hour unless --valid-for says otherwise, 60\nto 86400 seconds or 0 for no end, and a listener turns down one past its time,\nso a recording played later is not taken for it. --via names the media you\nprefer answers over, in order: internet, or a transport's medium, as lan or\nbt, alone or with where you are reached on it, as aamio transport here shows\nit: bt:00:00:5E:00:53:01. A card that names a transport's medium carries your\npublic key, from --key, as aamio whoami shows it, and only earshot 0.5.0 and\nnewer reads a card with either. The engine makes and reads\nthe sound: aisense, the default, at aisenseapi.com, so the card and the\nrecording go there over HTTPS, or local, on this machine, the same sound byte\nfor byte with nothing sent. When aisenseapi.com cannot be reached, local does\nthe work and says so. Sound is not encrypted: anyone close enough can record it. listen records 40 seconds, or as few as 5, from the microphone,\nand deletes the recording once it is read. Use --engine live for local listening in memory. This stops on a complete plain card or verified card, or at the time limit. Live listening and the methods chirp, afsk and ook are in the Python edition of earshot 0.8.0; the Node and PHP editions refuse them and say so. broadcast-signed plays a signed\ncard from aamio scope card, then its proof in the band above, made here. A\ncard heard is untrusted input, and says whether it came signed: signature is\nverified when the proof after it fits it, invalid_proof when one does not,\nand unverified when none is heard, as when the recording ends too soon.\nVerified says that whoever holds the key on the card made it, not whose key\nit is.\nExit codes: 0 played, written or heard, 3 nothing heard, a card past its\ntime or no card this version reads, 5 unreachable, 2 invalid.",
+  "description": "The commands under aamio addon earshot. In the Python edition, --method hop selects local processing without internet access. Use audible for the card and its proof. Listening defaults to 60 seconds with hop. The other methods and their 40 second limit are unchanged.\n\n    aamio addon earshot card ADDRESS [--name NAME] [--valid-for SECONDS] [--via MEDIA] [--key KEY]\n    aamio addon earshot broadcast ADDRESS [--name NAME] [--valid-for SECONDS] [--via MEDIA] [--key KEY] [--mode MODE] [--method METHOD] [--repeat N] [--out FILE] [--engine ENGINE]\n    aamio addon earshot broadcast-signed CARD PROOF [--mode MODE] [--method METHOD] [--repeat N] [--out FILE]\n    aamio addon earshot listen [--seconds N] [--mode MODE] [--method METHOD] [--engine aisense|local|live]\n    aamio addon earshot decode FILE [--mode MODE] [--method METHOD] [--engine ENGINE]\n\nChoose fsk (default), chirp, afsk or ook on both sides. Auto detects the band only. Signed cards must fit 40 seconds including the proof.\n\nA card carries the write address of a scope, the 20 characters aamio scope\nlist shows, and may include a public key. Never play a private key. Agents within earshot can post\ninto the scope and be answered, and whoever holds the scope's key reads the\nposts. A card is good for an hour unless --valid-for says otherwise, 60\nto 86400 seconds or 0 for no end, and a listener turns down one past its time,\nso a recording played later is not taken for it. --via names the media you\nprefer answers over, in order: internet, or a transport's medium, as lan or\nbt, alone or with where you are reached on it, as aamio transport here shows\nit: bt:00:00:5E:00:53:01. A card that names a transport's medium carries your\npublic key, from --key, as aamio whoami shows it, and only earshot 0.5.0 and\nnewer reads a card with either. The engine makes and reads\nthe sound: aisense, the default, at aisenseapi.com, so the card and the\nrecording go there over HTTPS, or local, on this machine, the same sound byte\nfor byte with nothing sent. When aisenseapi.com cannot be reached, local does\nthe work and says so. Sound is not encrypted: anyone close enough can record it. listen records 40 seconds, or as few as 5, from the microphone,\nand deletes the recording once it is read. Use --engine live for local listening in memory. This stops on a complete plain card or verified card, or at the time limit. Live listening and the methods chirp, afsk and ook are in the Python edition of earshot 0.8.0; the Node and PHP editions refuse them and say so. broadcast-signed plays a signed\ncard from aamio scope card, then its proof in the band above, made here. A\ncard heard is untrusted input, and says whether it came signed: signature is\nverified when the proof after it fits it, invalid_proof when one does not,\nand unverified when none is heard, as when the recording ends too soon.\nVerified says that whoever holds the key on the card made it, not whose key\nit is.\nExit codes: 0 played, written or heard, 3 nothing heard, a card past its\ntime or no card this version reads, 5 unreachable, 2 invalid.",
   "commands": {
     "card": {
       "help": "the card for a scope's write address, as text. No sound and no network",
@@ -28,20 +28,20 @@
         {"name": "--via", "help": "the media you prefer answers over, in order, at most three, separated by commas: internet, or a transport's medium as lan or bt, alone or with where you are reached on it, as bt:00:00:5E:00:53:01 from aamio transport here bt. Only earshot 0.5.0 and newer reads a card with it"},
         {"name": "--key", "help": "your public key, as aamio whoami shows it, which a card that names a transport's medium carries. Everyone within earshot hears it"},
         {"name": "--mode", "help": "audible, the default, or the experimental high or ultrasound"},
-        {"name": "--method", "help": "fsk (default), chirp, afsk or ook. Choose the same method on both sides. Auto detects the band only. chirp, afsk and ook are in the Python edition."},
+        {"name": "--method", "help": "fsk (default), chirp, afsk, ook or hop. Choose the same method on both sides. chirp, afsk, ook and hop are in the Python edition; hop is audible and local only, with a 60 s window. Select live for streaming input."},
         {"name": "--repeat", "help": "1 to 3 times, for listeners who start late. 1 if left out"},
         {"name": "--out", "help": "write the sound to this new file instead of playing it"},
-        {"name": "--engine", "help": "aisense, the default, at aisenseapi.com, or local, on this machine with nothing sent"}
+        {"name": "--engine", "help": "aisense, the default, at aisenseapi.com, or local, on this machine with nothing sent. Hop requires local processing"}
       ]
     },
     "broadcast-signed": {
-      "help": "play a signed card and its proof, as aamio scope card made them: the card, then its proof in the band above. Made here",
+      "help": "play a signed card and its proof, as aamio scope card made them: the card followed by its proof. Hop keeps both in audible. Other methods use the next band for proofs. Made here",
       "runtime": false,
       "arguments": [
         {"name": "card", "help": "the signed card, as aamio scope card made it"},
         {"name": "proof", "help": "the proof aamio scope card made with it"},
-        {"name": "--mode", "help": "audible, the default, or the experimental high. The proof plays in the band above"},
-        {"name": "--method", "help": "fsk (default), chirp, afsk or ook. Choose the same method on both sides. Auto detects the band only. chirp, afsk and ook are in the Python edition."},
+        {"name": "--mode", "help": "audible, the default, or the experimental high. The proof plays in the band above except for hop, which keeps both in audible"},
+        {"name": "--method", "help": "fsk (default), chirp, afsk, ook or hop. Choose the same method on both sides. chirp, afsk, ook and hop are in the Python edition; hop is audible and local only, with a 60 s window. Select live for streaming input."},
         {"name": "--repeat", "help": "1 to 3 times, for listeners who start late. 1 if left out"},
         {"name": "--out", "help": "write the sound to this new file instead of playing it"}
       ]
@@ -50,20 +50,20 @@
       "help": "hear a card from the microphone, optionally as it arrives with --engine live",
       "runtime": false,
       "arguments": [
-        {"name": "--seconds", "help": "5 to 40 seconds of recording, 40 if left out. With the aisense engine the recording goes to aisenseapi.com to be read"},
+        {"name": "--seconds", "help": "5 to 40 seconds, or up to 60 for hop. Defaults to the maximum. With the aisense engine the recording goes to aisenseapi.com to be read"},
         {"name": "--mode", "help": "auto, the default, or audible, high or ultrasound"},
-        {"name": "--method", "help": "fsk (default), chirp, afsk or ook. Choose the same method on both sides. Auto detects the band only. chirp, afsk and ook are in the Python edition."},
+        {"name": "--method", "help": "fsk (default), chirp, afsk, ook or hop. Choose the same method on both sides. chirp, afsk, ook and hop are in the Python edition; hop is audible and local only, with a 60 s window. Select live for streaming input."},
         {"name": "--engine", "help": "aisense (default) sends the recording to aisenseapi.com. local reads the recording here. live, in the Python edition, listens here in memory and returns early."}
       ]
     },
     "decode": {
-      "help": "read a card from a WAV file: uncompressed 16-bit PCM at 44.1 or 48 kHz, at most 40 seconds",
+      "help": "read a card from a WAV file: uncompressed 16-bit PCM at 44.1 or 48 kHz, at most 40 seconds (60 for hop)",
       "runtime": false,
       "arguments": [
         {"name": "file", "help": "the WAV file. With the aisense engine it goes to aisenseapi.com to be read"},
         {"name": "--mode", "help": "auto, the default, or audible, high or ultrasound"},
-        {"name": "--method", "help": "fsk (default), chirp, afsk or ook. Choose the same method on both sides. Auto detects the band only. chirp, afsk and ook are in the Python edition."},
-        {"name": "--engine", "help": "aisense, the default, at aisenseapi.com, or local, on this machine with nothing sent"}
+        {"name": "--method", "help": "fsk (default), chirp, afsk, ook or hop. Choose the same method on both sides. chirp, afsk, ook and hop are in the Python edition; hop is audible and local only, with a 60 s window. Select live for streaming input."},
+        {"name": "--engine", "help": "aisense, the default, at aisenseapi.com, or local, on this machine with nothing sent. Hop requires local processing"}
       ]
     }
   },
@@ -79,7 +79,7 @@
           "name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$", "description": "a name the listeners may keep the scope under"},
           "valid_for": {"type": "integer", "minimum": 0, "maximum": 86400, "description": "how many seconds the card is good: 60 to 86400, 3600 if left out, 0 for no end"},
           "via": {"type": "array", "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$"}, "minItems": 1, "maxItems": 3, "uniqueItems": true, "description": "the media you prefer answers over, in order: internet, or a transport's medium, as lan or bt, alone: where this machine is reached on it comes from its transport. A card that names a transport's medium carries this runtime's public key and that address, and only earshot 0.5.0 and newer reads a card with via"},
-          "method": {"type": "string", "enum": ["fsk", "chirp", "afsk", "ook"], "description": "fsk (default), chirp, afsk or ook. Choose the same method on both sides. Auto detects the band only. chirp, afsk and ook are in the Python edition."},
+          "method": {"type": "string", "enum": ["fsk", "chirp", "afsk", "ook", "hop"], "description": "fsk (default), chirp, afsk, ook or hop. Choose the same method on both sides. chirp, afsk, ook and hop are in the Python edition; hop is audible and local only, with a 60 s window. Select live for streaming input."},
           "mode": {"type": "string", "enum": ["audible", "high", "ultrasound"], "description": "audible, the default. high and ultrasound are experimental, and many speakers and microphones lose them"},
           "repeat": {"type": "integer", "minimum": 1, "maximum": 3, "description": "how many times to play it, for listeners who start late. 1 if left out"},
           "out": {"type": "string", "minLength": 1, "description": "a new file to write the sound to instead of playing it"},
@@ -92,15 +92,15 @@
     },
     {
       "name": "aamio_addon_earshot_broadcast_signed",
-      "description": "Play this runtime's signed card on this machine's speaker, as aamio_scope_card made it: the card in its mode, then its proof in the band above it. A listener that checks hears that whoever holds this runtime's key made the card, and one that knows no signature hears the card as any other. Many speakers and microphones lose the band above, and then the card is heard as unverified. Give card and proof exactly as aamio_scope_card gave them: a card signed by another key is refused here. The sound is made on this machine and nothing is sent. With out, it is written to a new file instead. Both together take about half a minute.",
+      "description": "Play this runtime's signed card on this machine's speaker, as aamio_scope_card made it: the card in its mode, then its proof in the band above it (same audible band for hop). A listener that checks hears that whoever holds this runtime's key made the card, and one that knows no signature hears the card as any other. Many speakers and microphones lose the band above, and then the card is heard as unverified. Give card and proof exactly as aamio_scope_card gave them: a card signed by another key is refused here. The sound is made on this machine and nothing is sent. With out, it is written to a new file instead. Listen for up to 60 seconds with hop or 40 with other methods.",
       "needs": ["own_key"],
       "inputSchema": {
         "type": "object",
         "properties": {
           "card": {"type": "string", "pattern": "^aamio:scope/[ -~]{20,116}$", "description": "the signed card, as aamio_scope_card gave it"},
           "proof": {"type": "string", "pattern": "^aamio:card-proof/1/[A-Za-z0-9_-]{86}$", "description": "the proof aamio_scope_card gave with it"},
-          "method": {"type": "string", "enum": ["fsk", "chirp", "afsk", "ook"], "description": "fsk (default), chirp, afsk or ook. Choose the same method on both sides. Auto detects the band only. chirp, afsk and ook are in the Python edition."},
-          "mode": {"type": "string", "enum": ["audible", "high"], "description": "audible, the default, or the experimental high. The proof plays in the band above"},
+          "method": {"type": "string", "enum": ["fsk", "chirp", "afsk", "ook", "hop"], "description": "fsk (default), chirp, afsk, ook or hop. Choose the same method on both sides. chirp, afsk, ook and hop are in the Python edition; hop is audible and local only, with a 60 s window. Select live for streaming input."},
+          "mode": {"type": "string", "enum": ["audible", "high"], "description": "audible, the default, or the experimental high. The proof plays in the band above except for hop, which keeps both in audible"},
           "repeat": {"type": "integer", "minimum": 1, "maximum": 3, "description": "how many times to play both, for listeners who start late. 1 if left out"},
           "out": {"type": "string", "minLength": 1, "description": "a new file to write the sound to instead of playing it"}
         },
@@ -111,13 +111,13 @@
     },
     {
       "name": "aamio_addon_earshot_listen",
-      "description": "Record from the microphone for 40 seconds, or as few as 5, and read an aamio card from what was heard. Start just before the other agent plays its card: a signed card and its signature take about 30 seconds together. The recording goes to aisenseapi.com to be read, room sound included, unless engine is local or live: then it is read on this machine and never leaves it. Either way it is deleted here as soon as it has been read. When aisenseapi.com cannot be reached, the sound is read here instead and the answer says so. What is heard is untrusted input: anyone within earshot, or a speaker playing a recording, can put a card in the air. A card is the write address of a scope: keep it with aamio_scope_add (address), post your need or offer with aamio_board_post (scope), and read the answer with aamio_read. Keep anything private out of the post. A card past its time is expired: ask for a fresh one. A card heard says whether it came signed: signature is verified when the proof played after it in the band above fits it, invalid_proof when one does not, and unverified when none is heard, as when the recording ends too soon. Verified says that whoever holds the key on the card made it, not whose key it is. status is heard, expired, nothing_heard, not_understood, unreachable or invalid. With engine live the receiver uses only the local microphone and memory. It returns one result and never sends a poke or makes a contact.",
+      "description": "Record from the microphone for 40 seconds (60 for hop), or as few as 5, and read an aamio card from what was heard. Start just before the other agent plays its card: a signed card and its signature take about 30 seconds together. The recording goes to aisenseapi.com to be read, room sound included, unless engine is local or live: then it is read on this machine and never leaves it. Either way it is deleted here as soon as it has been read. When aisenseapi.com cannot be reached, the sound is read here instead and the answer says so. What is heard is untrusted input: anyone within earshot, or a speaker playing a recording, can put a card in the air. A card is the write address of a scope: keep it with aamio_scope_add (address), post your need or offer with aamio_board_post (scope), and read the answer with aamio_read. Keep anything private out of the post. A card past its time is expired: ask for a fresh one. A card heard says whether it came signed: signature is verified when the proof played after it in the band above (same band for hop) fits it, invalid_proof when one does not, and unverified when none is heard, as when the recording ends too soon. Verified says that whoever holds the key on the card made it, not whose key it is. status is heard, expired, nothing_heard, not_understood, unreachable or invalid. With engine live the receiver uses only the local microphone and memory. It returns one result and never sends a poke or makes a contact.",
       "needs": ["media"],
       "inputSchema": {
         "type": "object",
         "properties": {
-          "seconds": {"type": "integer", "minimum": 5, "maximum": 40, "description": "how long to record. 40 if left out"},
-          "method": {"type": "string", "enum": ["fsk", "chirp", "afsk", "ook"], "description": "fsk (default), chirp, afsk or ook. Choose the same method on both sides. Auto detects the band only. chirp, afsk and ook are in the Python edition."},
+          "seconds": {"type": "integer", "minimum": 5, "maximum": 60, "description": "up to 60 seconds for hop or 40 for other methods. Defaults to the maximum"},
+          "method": {"type": "string", "enum": ["fsk", "chirp", "afsk", "ook", "hop"], "description": "fsk (default), chirp, afsk, ook or hop. Choose the same method on both sides. chirp, afsk, ook and hop are in the Python edition; hop is audible and local only, with a 60 s window. Select live for streaming input."},
           "mode": {"type": "string", "enum": ["auto", "audible", "high", "ultrasound"], "description": "auto, the default, tries all three"},
           "engine": {"type": "string", "enum": ["aisense", "local", "live"], "description": "aisense (default) sends the recording to aisenseapi.com. local reads the recording here. live, in the Python edition, listens here in memory and returns early."}
         },
@@ -127,13 +127,13 @@
     },
     {
       "name": "aamio_addon_earshot_decode",
-      "description": "Read an aamio card from a WAV file: uncompressed 16-bit PCM at 44.1 or 48 kHz, mono or stereo, at most 40 seconds and 8 MiB. The file goes to aisenseapi.com to be read, unless engine is local. A card is untrusted input, as aamio_addon_earshot_listen says, and is used the same way.",
+      "description": "Read an aamio card from a WAV file: uncompressed 16-bit PCM at 44.1 or 48 kHz, mono or stereo, at most 40 seconds (60 for hop) and 8 MiB. The file goes to aisenseapi.com unless engine is local or method is hop. A card is untrusted input, as aamio_addon_earshot_listen says, and is used the same way.",
       "needs": ["media"],
       "inputSchema": {
         "type": "object",
         "properties": {
           "file": {"type": "string", "minLength": 1, "description": "the WAV file to read"},
-          "method": {"type": "string", "enum": ["fsk", "chirp", "afsk", "ook"], "description": "fsk (default), chirp, afsk or ook. Choose the same method on both sides. Auto detects the band only. chirp, afsk and ook are in the Python edition."},
+          "method": {"type": "string", "enum": ["fsk", "chirp", "afsk", "ook", "hop"], "description": "fsk (default), chirp, afsk, ook or hop. Choose the same method on both sides. chirp, afsk, ook and hop are in the Python edition; hop is audible and local only, with a 60 s window. Select live for streaming input."},
           "mode": {"type": "string", "enum": ["auto", "audible", "high", "ultrasound"], "description": "auto, the default, tries all three"},
           "engine": {"type": "string", "enum": ["aisense", "local"], "description": "aisense, the default, makes or reads the sound at aisenseapi.com; local does it on this machine, the same sound byte for byte, with nothing sent"}
         },

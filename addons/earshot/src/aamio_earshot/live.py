@@ -4,7 +4,7 @@ from . import card, codec, stream
 
 
 class Listener:
-    """Keep the first well-formed card. Only the next band can supply its proof.
+    """Keep the first well-formed card. Hop sends its proof later on the same band.
 
     Progress contains no microphone input or address. Only the final result may
     contain a verified card. Do not pair a new card with an earlier signature.
@@ -32,7 +32,10 @@ class Listener:
         if self.rate is None:
             self.rate = rate
             bands = codec.MODES if self.mode == "auto" else (self.mode, codec.band_after(self.mode))
-            if self.method == "fsk":
+            if self.method == "hop":
+                from . import hop
+                self.readers = {"audible": hop.Reader("audible", rate)}
+            elif self.method == "fsk":
                 self.readers = {band: stream.Reader(band, rate) for band in bands if band}
             else:
                 from . import method_rx
@@ -60,6 +63,10 @@ class Listener:
         return self.expired_seen
 
     def accept(self, band, packet):
+        # The hop modem can also carry larger, non-card payloads.
+        if self.method == "hop" and len(packet["data"]) > card.MAX_BYTES:
+            self.other = True
+            return False
         try:
             text = packet["data"].decode("ascii")
         except UnicodeDecodeError:
@@ -74,14 +81,19 @@ class Listener:
                 self.other = True
                 return False
             protocol = codec.PROTOCOL if self.method == "fsk" else "aisense-audio-" + self.method + "-v1"
+            if self.method == "hop":
+                protocol = "aamio-hop-v1"
             self.packet = {"text": text, "mode": band, "protocol": protocol,
                            "corrected_bits": packet["corrected_bits"]}
             self.expires = found["expires_at"]
             self.end = packet["end"]
-            self.above = codec.band_after(band)
+            self.above = band if self.method == "hop" else codec.band_after(band)
             if self.expired(self.clock()) or "key" not in found or self.above is None:
                 return True
             self.progress("unverified")
+        elif self.method == "hop" and packet["start"] >= self.end and text.startswith(card.PREFIX):
+            # A second invitation closes the first pair. Never attach a later proof across it.
+            return True
         elif band == self.above and packet["start"] >= self.end and card.is_proof(text):
             self.proof = text
             # A foreign proof need not prevent the right one reaching us.

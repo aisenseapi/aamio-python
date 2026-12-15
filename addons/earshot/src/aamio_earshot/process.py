@@ -51,6 +51,7 @@ REPEAT_MAX = 3
 SECONDS_DEFAULT = 40
 SECONDS_MIN = 5
 SECONDS_MAX = 40
+HOP_SECONDS = 60
 PAUSE = 1.0
 # How long a card is good, in seconds: an hour unless the caller says, a day at most, 0 for no end.
 VALID_FOR_DEFAULT = 3600
@@ -121,7 +122,11 @@ def _by(kind, line, tool):
     return tool if kind == "tool" else line
 
 
-def _engine(value):
+def _engine(value, method="fsk"):
+    if method == "hop":
+        if value not in (None, "", "local"):
+            raise card.Refused("invalid_engine", "Hop is local only. Select local, or live when listening.")
+        return "local"
     if value is None or value == "":
         return "aisense"
     if value in ENGINES:
@@ -178,14 +183,20 @@ def _method(arguments):
     method = arguments.get("method")
     if method is None or method == "":
         return "fsk"
-    if method not in service.METHODS:
-        raise card.Refused("invalid_method", "Use fsk, chirp, afsk or ook on both sides. Morse and DTMF cannot preserve a card.")
+    if method == "hop":
+        if arguments.get("mode") not in (None, "", "auto", "audible"):
+            raise card.Refused("invalid_mode", "Hop uses the audible band for both card and proof.")
+    elif method not in service.METHODS:
+        raise card.Refused("invalid_method", "Use fsk, chirp, afsk, ook or local hop on both sides.")
     return method
 
 
 def _make_sound(text, mode, engine, encode, method="fsk"):
     """The WAV for a card, from the engine asked for, or here when aisense cannot be reached."""
     reserve = None
+    if method == "hop":
+        from . import hop
+        return hop.encode(text.encode("ascii"), mode), "local", None
     if engine != "local":
         try:
             if method == "fsk":
@@ -359,7 +370,7 @@ def broadcast(arguments, kind, encode, play, pause, now, own_key=None, here=None
         text, expires, unknown, silent = _card_of(arguments, kind, own_key, here, now)
         mode = _mode(arguments.get("mode"), service.MODES, "audible")
         repeat = _whole(arguments.get("repeat"), 1, REPEAT_MAX, 1, "repeat")
-        engine = _engine(arguments.get("engine"))
+        engine = _engine(arguments.get("engine"), method)
         out = _out_file(arguments.get("out"))
     except card.Refused as error:
         return refused(error.reason, error.fix)
@@ -399,10 +410,11 @@ def _signed_of(arguments, kind, own_key, now):
 
 
 def broadcast_signed(arguments, kind, play, pause, now, own_key=None):
-    """A signed card and its proof, as aamio scope card made them: the card in its mode, then its proof in the band above
-    it, made here as one sound, and played or written."""
+    """Play the card then its detached proof in one local file. Hop keeps both in audible."""
     try:
         method = _method(arguments)
+        if method == "hop":
+            _engine(arguments.get("engine"), method)
         text, proof, expires = _signed_of(arguments, kind, own_key, now)
         if arguments.get("mode") == "ultrasound":
             raise card.Refused("no_band_above_ultrasound", "The proof plays in the band above the card's, so that a listener that knows no proof hears the card as before, "
@@ -412,7 +424,16 @@ def broadcast_signed(arguments, kind, play, pause, now, own_key=None):
         out = _out_file(arguments.get("out"))
     except card.Refused as error:
         return refused(error.reason, error.fix)
-    if method == "fsk":
+    if method == "hop":
+        from . import hop
+        # Both encoders return canonical mono PCM16 at 48 kHz. Each end
+        # already has 0.5 s of silence, giving one second between frames.
+        first = hop.encode(text.encode("ascii"), mode)
+        second = hop.encode(proof.encode("ascii"), mode)
+        if len(first) + len(second) - 88 > HOP_SECONDS * codec.SAMPLE_RATE * 2:
+            return refused("signed_audio_too_long", "Card and proof must fit in 60 seconds.", method=method)
+        sound = codec.wav(first[44:] + second[44:])
+    elif method == "fsk":
         sound = codec.encode_after(text.encode("ascii"), proof.encode("ascii"), mode, PAUSE)
     else:
         from . import method_tx
@@ -420,7 +441,8 @@ def broadcast_signed(arguments, kind, play, pause, now, own_key=None):
             sound = method_tx.encode_after(text.encode("ascii"), proof.encode("ascii"), mode, method, PAUSE)
         except ValueError as error:
             return refused("signed_audio_too_long", str(error), method=method)
-    said = {"card": text, "proof": proof, "signed_by": card.read(text)["key"], "mode": mode, "proof_mode": codec.band_after(mode),
+    said = {"card": text, "proof": proof, "signed_by": card.read(text)["key"], "mode": mode,
+            "proof_mode": mode if method == "hop" else codec.band_after(mode),
             "duration_seconds": _seconds_of(sound), "expires_at": expires, "engine": "local"}
     if method != "fsk":
         said["method"] = method
@@ -431,6 +453,9 @@ def _signed_note(said):
     """What a listener hears of a signed card's sound, or an empty string for a card played alone."""
     if "proof" not in said:
         return ""
+    if said.get("method") == "hop":
+        return (" Hop plays the card and proof in sequence on the audible band. Listen from the beginning for up to "
+                "60 seconds. A missing proof leaves the card unverified. A valid proof signs the card with its own key.")
     return (" The card plays in %s, and its signature after it in %s, which many speakers and microphones lose: a listener then hears the card "
             "as unverified. A listener that checks hears that whoever holds the key on the card made it, not whose key it is, and one that knows "
             "no signature hears the card as before. Both together take %s seconds: listen for 40 from before it starts." % (said["mode"], said["proof_mode"], said["duration_seconds"]))
@@ -438,6 +463,8 @@ def _signed_note(said):
 
 def _sound_out(said, sound, out, repeat, play, pause, kind, text, expires, unknown, silent, proof):
     """The sound written to the new file asked for, or played repeat times on this machine's speaker, and what was done, said."""
+    if out is None and said.get("method") == "hop" and repeat * said["duration_seconds"] + (repeat - 1) * PAUSE > 110:
+        return refused("repeat_too_long", "Choose fewer repetitions to fit the playback deadline.")
     if out is not None:
         reason, failure = _write_new(out, sound)
         if reason == "out_exists":
@@ -491,6 +518,15 @@ def _framed_proofs(sound, said, method, engine):
 
 def _heard(sound, mode, kind, decode, now, engine, media=None, core=None, method="fsk"):
     """What a recording carries, read by the engine asked for, or here when aisense cannot be reached."""
+    if method == "hop":
+        from . import live
+        listener = live.Listener(mode, lambda: now, lambda state: None, method=method)
+        try:
+            decoded = codec.parse_wav(sound, max_seconds=HOP_SECONDS)
+            listener.feed(decoded["sample_rate"], decoded["samples"])
+        except ValueError as error:
+            return refused("not_readable", str(error), engine="local", method=method)
+        return dict(_listener_result(listener, kind, now, media, core, method), engine="local")
     used = engine
     reserve = None
     try:
@@ -713,10 +749,17 @@ def _listen_live(seconds, mode, kind, clock, media, core, method="fsk"):
 
     listener = live.Listener(mode, clock, progress, method=method)
     try:
-        elapsed = live_input.capture(seconds, listener.feed)
+        if method == "hop":
+            elapsed = live_input.capture(seconds, listener.feed, max_seconds=HOP_SECONDS)
+        else:
+            elapsed = live_input.capture(seconds, listener.feed)
     except audio.Unavailable as error:
         return dict(unreachable(error.reason, error.fix), engine="live")
-    now = clock()
+    result = _listener_result(listener, kind, clock(), media, core, method)
+    return dict(result, engine="live", recorded_seconds=round(elapsed, 3), recorder="sounddevice")
+
+
+def _listener_result(listener, kind, now, media, core, method):
     if listener.packet is None:
         if listener.other:
             result = {"status": "not_understood", "reason": "no_card", "note": NOT_UNDERSTOOD}
@@ -733,21 +776,23 @@ def _listen_live(seconds, mode, kind, clock, media, core, method="fsk"):
     if method != "fsk":
         result["method"] = method
         if listener.packet is not None:
-            result["integrity"] = "crc32"
-    return dict(result, engine="live", recorded_seconds=round(elapsed, 3), recorder="sounddevice")
+            result["integrity"] = "crc16" if method == "hop" else "crc32"
+    return result
 
 
 def listen(arguments, kind, decode, record, clock, media=None, core=None):
-    """Records for up to 40 seconds and reads what was heard. The card is judged by the clock when the recording
+    """Record up to 40 seconds (60 for hop). The card is judged by the clock when the recording
     ended, the latest it can have been played, not when the call began: a card that runs out while the microphone
     is open is turned down."""
     try:
-        seconds = _whole(arguments.get("seconds"), SECONDS_MIN, SECONDS_MAX, SECONDS_DEFAULT, "seconds")
         method = _method(arguments)
+        limit = HOP_SECONDS if method == "hop" else SECONDS_MAX
+        seconds = _whole(arguments.get("seconds"), SECONDS_MIN, limit,
+                         HOP_SECONDS if method == "hop" else SECONDS_DEFAULT, "seconds")
         mode = _mode(arguments.get("mode"), service.DECODE_MODES, "auto")
         if arguments.get("engine") == "live":
             return _listen_live(seconds, mode, kind, clock, media, core, method)
-        engine = _engine(arguments.get("engine"))
+        engine = _engine(arguments.get("engine"), method)
     except card.Refused as error:
         return refused(error.reason, error.fix)
     with tempfile.TemporaryDirectory(prefix="aamio-earshot-", ignore_cleanup_errors=True) as folder:
@@ -774,12 +819,13 @@ def decode_file(arguments, kind, decode, clock, media=None, core=None):
     try:
         method = _method(arguments)
         mode = _mode(arguments.get("mode"), service.DECODE_MODES, "auto")
-        engine = _engine(arguments.get("engine"))
+        engine = _engine(arguments.get("engine"), method)
     except card.Refused as error:
         return refused(error.reason, error.fix)
     name = arguments.get("file")
     if not isinstance(name, str) or name == "":
-        return refused("no_file", "Give the WAV file to read: uncompressed 16-bit PCM at 44.1 or 48 kHz, at most 40 seconds and 8 MiB.")
+        return refused("no_file", "Give the WAV file to read. Use uncompressed 16-bit PCM at 44.1 or 48 kHz, at most %d seconds and 8 MiB." %
+                       (HOP_SECONDS if method == "hop" else SECONDS_MAX))
     try:
         size = os.path.getsize(name)
         with open(name, "rb") as handle:
@@ -787,7 +833,8 @@ def decode_file(arguments, kind, decode, clock, media=None, core=None):
     except OSError as error:
         return refused("no_such_file", "%s cannot be read here: %s." % (name, error.strerror or error))
     if size > service.MAX_RECORDING_BYTES or len(sound) > service.MAX_RECORDING_BYTES:
-        return refused("too_big", "%s is over 8 MiB, more than aisenseapi.com reads. Record at most 40 seconds of mono 16-bit PCM." % name)
+        return refused("too_big", "%s is over 8 MiB. Record at most %d seconds of mono 16-bit PCM." %
+                       (name, HOP_SECONDS if method == "hop" else SECONDS_MAX))
     if not service.is_wav(sound):
         return refused("not_a_wav", "%s is not a WAV file. Record or convert it to uncompressed 16-bit PCM WAV at 44.1 or 48 kHz: MP3, AAC and WebM are not read." % name)
     return _heard(sound, mode, kind, decode, clock(), engine, media, core, method)

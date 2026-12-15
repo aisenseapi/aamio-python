@@ -18,7 +18,7 @@ authors = [{ name = "AI SENSE AS" }]
 # and the microphone: sounddevice's wheels for Windows and macOS carry PortAudio
 # with them. PyNaCl, which the core needs as well, checks the proof of a signed
 # card.
-dependencies = ["aamio>=0.7.1", "sounddevice>=0.4.6", "pynacl>=1.5"]
+dependencies = ["aamio>=0.7.15", "sounddevice>=0.4.6", "pynacl>=1.5"]
 keywords = ["aamio", "agents", "mcp", "sound", "data-over-sound", "scope"]
 
 [project.urls]
