@@ -1,4 +1,5 @@
-"""Local hop frame pilot. Audio only. Integrity and peer authentication belong to Aamio."""
+"""Hop frames for sound in one room: one of 16 tones per symbol, in three sets in turn. Audio only. Integrity and peer
+authentication belong to Aamio."""
 from array import array
 from functools import lru_cache
 import math
