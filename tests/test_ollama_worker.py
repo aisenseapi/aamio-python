@@ -107,6 +107,13 @@ class Pair:
         self.a.transport_service().environ = dict(os.environ, **lan_variables(self.port_a, self.port_b))
         self.a.work_budget = 5
         self.a.start(require_inbox=False)
+        self.wait_for_lan(self.a, "asker")
+
+    @staticmethod
+    def wait_for_lan(runtime, side):
+        # start() launches the child. Only ready, after bind, means it can receive the first UDP frame.
+        service = runtime.transport_service()
+        until(lambda: service.status().get("lan") == "up", seconds=10, what=side + " LAN did not become ready")
 
     def runtime(self):
         rt = Runtime(home=self.config.home, host=NOWHERE, archive=False)
@@ -115,6 +122,7 @@ class Pair:
 
     def open_worker(self):
         self.worker = Worker(self.config, runtime_factory=self.runtime, log=self.lines.append).open()
+        self.wait_for_lan(self.worker.rt, "worker")
         return self.worker
 
     def start(self):
@@ -165,6 +173,13 @@ class Pair:
             db.row_factory = sqlite3.Row
             row = db.execute("SELECT * FROM jobs WHERE request_id=?", (request_id,)).fetchone()
         return dict(row) if row is not None else {}
+
+    def receive_only(self, request_id, seconds=30):
+        """Stop before inference. A full step after an empty read could already answer the question."""
+        deadline = time.monotonic() + seconds
+        while self.job(request_id).get("state") != "received":
+            assert time.monotonic() < deadline, self.lines
+            self.worker.intake(1)
 
     def serve_until(self, condition, seconds=30):
         deadline = time.monotonic() + seconds
@@ -248,7 +263,7 @@ def test_a_stop_after_the_model_answered_sends_the_answer_at_the_next_start_with
     p = pair()
     worker = p.open_worker()
     request_id = p.send_ask("Hva er 3 + 3?")
-    p.serve_until(lambda: worker.intake(1) or p.job(request_id).get("state") == "received")
+    p.receive_only(request_id)
     assert worker.answer_next() and p.job(request_id)["state"] == "ready"
     p.halt()
     p.start()
@@ -263,7 +278,7 @@ def test_a_route_made_readable_between_the_question_and_the_answer_stops_the_ans
     p = pair()
     worker = p.open_worker()
     request_id = p.send_ask("Et spørsmål som ikke skal ut i klartekst")
-    p.serve_until(lambda: worker.intake(1) or p.job(request_id).get("state") == "received")
+    p.receive_only(request_id)
     transports.profile_add(worker.rt, "open", readable=True)
     transports.unbind(worker.rt, "asker")
     transports.bind(worker.rt, "asker", "lan", "open")
@@ -282,7 +297,7 @@ def test_after_a_receipt_of_kind_3_the_answer_goes_again_at_once_in_a_new_sessio
     p.serve_until(lambda: p.job(first).get("state") == "delivered")
     assert p.reply(first) is not None
     second = p.send_ask("Andre spørsmål")
-    p.serve_until(lambda: worker.intake(1) or p.job(second).get("state") == "received")
+    p.receive_only(second)
     p.restart_asker()
     assert worker.answer_next()
     assert worker.deliver_next()
@@ -305,7 +320,7 @@ def test_after_a_receipt_of_kind_4_the_answer_waits_until_the_question_is_asked_
     p.serve_until(lambda: p.job(first).get("state") == "delivered")
     assert p.reply(first) is not None
     second = p.send_ask("Andre spørsmål")
-    p.serve_until(lambda: worker.intake(1) or p.job(second).get("state") == "received")
+    p.receive_only(second)
     p.restart_asker(forget=True)
     assert worker.answer_next()
     assert worker.deliver_next()

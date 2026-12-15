@@ -127,25 +127,27 @@ def pump_until(carriers, condition, seconds=30):
 
 
 def test_a_fresh_envelope_moves_the_address_and_an_ask_played_again_from_another_machine_does_not(tmp_path):
-    """An ask can be played again from anywhere: had it moved the address, every message would go to the machine that
-    played it. A's ask is caught on its way to a B that is not there yet, and played to B from a third machine."""
+    """An ask can be played again from anywhere. Even when B challenges its sender at that address,
+    B must not keep the address of the machine that played the ask."""
     port_a, port_b, port_c = free_ports(3)
-    caught = []
-    radio_a = bt(tmp_path / "a", port_a, [port_b])
-    started(radio_a, tmp_path / "a")
-    given = radio_a.send
-
-    def catching(frame, to=None, deadline_ms=30_000):
-        caught.append(frame)
-        return given(frame, to=to, deadline_ms=deadline_ms)
-
-    radio_a.send = catching
+    # Capture A's ask at C. If A sends to B as well, its transport can retry as B comes up, and then
+    # B rightly refuses C's copy as carry_session_in_use instead of answering C.
+    radio_a = bt(tmp_path / "a", port_a, [port_c])
+    radio_c = bt(tmp_path / "c", port_c)
     radio_b = None
     try:
+        started(radio_c, tmp_path / "c")
+        started(radio_a, tmp_path / "a")
         profile = carry_state.profile(mode="sealed")
         at_a = Carrier(CarryState(A, str(tmp_path / "a" / "carry.json")), radio_a, profile, [B.public_raw], ask_retry_seconds=60.0)
         at_a.open(B.public_raw)
-        pump_until([at_a], lambda: caught)
+        caught = []
+
+        def captured():
+            caught.extend(event[2] for event in radio_c.poll(timeout=0.01) if event[0] == "received")
+            return caught
+
+        pump_until([at_a], captured)
         ask = caught[0]
         radio_b = bt(tmp_path / "b", port_b)
         started(radio_b, tmp_path / "b")
@@ -167,6 +169,7 @@ def test_a_fresh_envelope_moves_the_address_and_an_ask_played_again_from_another
         assert A.public_raw not in at_b.addresses and heard == [], "an ask moves no address"
     finally:
         radio_a.stop()
+        radio_c.stop()
         if radio_b is not None:
             radio_b.stop()
 
