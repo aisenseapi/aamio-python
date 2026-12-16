@@ -3,6 +3,13 @@
 aamio-files, the add-on. Dates are the day the version was committed. Every
 entry says what changed for somebody using it.
 
+## 0.5.0a4 - alpha, 2026-12-16
+
+- A pause with `--pause-after`, and a `status` that says the transfer can go on (`partial`), leave the receiver
+  waiting for `status` and `resume` until its own `--timeout`, as a sender that stops without a word does. Both sent
+  `finish`, so the receiver closed, and `status` and `resume` got code 4 until a new receiver was started (field round
+  3, 16 December 2026).
+
 ## 0.5.0a3 - alpha, 2026-12-15
 
 - Requires aamio 0.7.16 or newer for local send deadlines. The optional Files v2 protocol supports paused transfers,

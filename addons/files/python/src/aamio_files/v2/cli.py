@@ -113,6 +113,11 @@ def run(args):
             result = sender.lookup(args.id)
         else:
             result = sender.sync(args.directory, args.select, args.apply, args.chunk or CHUNK, args.plan_sha256)
+        if result.get("state") == "paused" or (args.mode == "status" and result.get("state") == "partial"):
+            # A pause is not the end, and neither is a status that says the transfer can go on: the receiver waits for
+            # status and resume until its own --timeout, as it does for a sender that stops without a word. Both closed
+            # it, and resume got no answer, code 4, until a new receiver was started (field round 3, 16 December 2026).
+            return result
         try:
             route.finish()
         except (TransferError, OSError, RuntimeError, LookupError, ValueError):

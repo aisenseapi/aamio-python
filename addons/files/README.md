@@ -1,4 +1,4 @@
-# aamio-files 0.5.0a3
+# aamio-files 0.5.0a4
 
 **Alpha pre-release.** Exchange a file with one verified partner. Ordinary send and receive use format 1 (up to 16 KiB). Format 2 is opt-in at both ends on a sealed transport. It supports resumable transfers up to 1 MiB, with at most 256 blocks. Keep existing installations in a separate environment when evaluating this version.
 
@@ -7,7 +7,7 @@
 Use Python 3.10 or later in a new virtual environment. This release requires aamio 0.7.16 or later. The example uses the LAN transport.
 
 ```sh
-python -m pip install "aamio-files==0.5.0a3" "aamio-lan==0.2.0"
+python -m pip install "aamio-files==0.5.0a4" "aamio-lan==0.2.0"
 python -m pip check
 python -m aamio_files --help
 ```
@@ -22,7 +22,7 @@ aamio-files send bob report.txt --v2 --single-attempt
 aamio-files list bob
 ```
 
-After an interruption, use `aamio-files status bob ID` with the original transfer ID. An unknown outcome can mean the file was already stored. If the journal shows missing blocks, use `aamio-files resume bob report.txt ID --single-attempt` with the unchanged source. Only `saved` confirms a matching file at the time of the check. A transport receipt confirms less. Single attempt limits each outgoing message locally and cannot retract frames already handed off.
+A pause with `--pause-after`, and a status that says the transfer can go on, leave the receiver waiting for `status` and `resume` until its own `--timeout`, as a sender that stops without a word does. After an interruption, use `aamio-files status bob ID` with the original transfer ID. An unknown outcome can mean the file was already stored. If the journal shows missing blocks, use `aamio-files resume bob report.txt ID --single-attempt` with the unchanged source. Only `saved` confirms a matching file at the time of the check. A transport receipt confirms less. Single attempt limits each outgoing message locally and cannot retract frames already handed off.
 
 ## Evidence and field limits
 
@@ -47,9 +47,9 @@ Bruk bare én prosess per hjem om gangen. Bruk aamio 0.7.16 eller nyere for `loc
 
 [Detaljer om format 1 og 2](python/README.md) · [Endringer](CHANGELOG.md)
 
-## Filformat 2 i 0.5.0a3
+## Filformat 2 i 0.5.0a4
 
-Velg en eksisterende privat mottaksmappe utenfor hjemmet. `--allow` er forhåndssamtykke til å lagre filer med navnet eller mønsteret du velger. Bruk en konkret regel, gjerne også `--max-bytes`. Start en ny mottaker for hver nettverkskommando. Begge skal ha valgt hverandres nøkkel og samme transport.
+Velg en eksisterende privat mottaksmappe utenfor hjemmet. `--allow` er forhåndssamtykke til å lagre filer med navnet eller mønsteret du velger. Bruk en konkret regel, gjerne også `--max-bytes`. Start en ny mottaker for hver nettverkskommando. Etter en pause med `--pause-after`, og etter `status` for en overføring som kan gå videre, venter mottakeren i stedet på `status` og `resume` til sin egen `--timeout` er ute, slik den gjør når avsenderen stopper uten å si fra. Begge skal ha valgt hverandres nøkkel og samme transport.
 
 ```text
 aamio-files receive anna mottatt --v2 --allow "rapport.txt" --max-bytes 1048576

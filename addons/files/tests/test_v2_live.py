@@ -118,20 +118,47 @@ class Live(unittest.TestCase):
             return json.loads(sender.stderr.splitlines()[0])
         return json.loads(sender.stdout)
 
-    def resume(self, medium):
+    def sender(self, op, *args):
+        done = subprocess.run([sys.executable, "-B", "-m", "aamio_files", "--home", self.a, "--timeout", "32", op, "peer", *args],
+                              env=self.env[self.a], capture_output=True, timeout=160, encoding="utf8")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        return json.loads(done.stdout)
+
+    def resume(self, medium, pause_closes=False):
+        """A pause leaves the receiver waiting: status answers, and resume goes to the same receiver. The pause closed it,
+        and status and resume got code 4 until a new receiver was started (field round 3, 16 December 2026). A sender
+        before 0.5.0a4 still closes it with its pause, so a mixed pair starts a new receiver for resume."""
         self.prepare(medium)
         path = self.source / "payload.bin"
         path.write_bytes(bytes(range(256)) * 256)
-        first = self.pair("send", path, "--pause-after", "3")
-        self.assertEqual(first["state"], "paused")
-        self.assertEqual(first["parts"], [0, 1, 2])
-        self.assertFalse((self.target / path.name).exists())
-        listing = subprocess.run([sys.executable, "-B", "-m", "aamio_files", "--home", self.a, "list", "peer"],
-                                 env=self.env[self.a], capture_output=True, timeout=30, encoding="utf8")
-        self.assertEqual(listing.returncode, 0, listing.stderr + listing.stdout)
-        local = json.loads(listing.stdout)["local"]
-        self.assertEqual([(row["id"], row["last_seen"]) for row in local], [(first["id"], "partial")])
-        second = self.pair("resume", path, first["id"])
+        if pause_closes:
+            first = self.pair("send", path, "--pause-after", "3")
+            self.assertEqual((first["state"], first["parts"]), ("paused", [0, 1, 2]))
+            second = self.pair("resume", path, first["id"])
+            self.assertEqual((second["parts"], second["state"]), ([3, 4, 5, 6, 7], "saved"))
+            self.assertEqual((self.target / path.name).read_bytes(), path.read_bytes())
+            return
+        cmd = [sys.executable, "-B", "-u", "-m", "aamio_files", "--home", self.b, "--timeout", "32",
+               "receive", "peer", self.target, "--v2", "--allow", "*.bin", "--allow", "*.txt"]
+        with subprocess.Popen(cmd, env=self.env[self.b], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              encoding="utf8") as receiver:
+            ready = receiver.stderr.readline()
+            self.assertIn('"ready"', ready, ready + (receiver.stdout.read() if not ready else ""))
+            first = self.sender("send", path, "--pause-after", "3", "--v2")
+            self.assertEqual(first["state"], "paused")
+            self.assertEqual(first["parts"], [0, 1, 2])
+            self.assertFalse((self.target / path.name).exists())
+            self.assertIsNone(receiver.poll(), "the pause leaves the receiver waiting for resume")
+            status = self.sender("status", first["id"])
+            self.assertEqual((status["state"], status["next"]), ("partial", 3))
+            listing = subprocess.run([sys.executable, "-B", "-m", "aamio_files", "--home", self.a, "list", "peer"],
+                                     env=self.env[self.a], capture_output=True, timeout=30, encoding="utf8")
+            self.assertEqual(listing.returncode, 0, listing.stderr + listing.stdout)
+            local = json.loads(listing.stdout)["local"]
+            self.assertEqual([(row["id"], row["last_seen"]) for row in local], [(first["id"], "partial")])
+            second = self.sender("resume", path, first["id"])
+            out, err = receiver.communicate(timeout=60)
+        self.assertEqual(receiver.returncode, 0, out + err)
         self.assertEqual(second["parts"], [3, 4, 5, 6, 7])
         self.assertEqual(second["state"], "saved")
         self.assertEqual(first["payload_bytes"] + second["payload_bytes"], 65536)
@@ -163,9 +190,18 @@ class Live(unittest.TestCase):
         path.write_bytes(bytes(range(256)) * 128)
         interrupted = self.pair("send", path, die=True, code=4)
         self.assertFalse((self.target / path.name).exists())
-        status = self.pair("status", interrupted["id"])
-        self.assertEqual((status["state"], status["next"]), ("partial", 2))
-        final = self.pair("resume", path, interrupted["id"])
+        # A status that says the transfer can go on leaves the receiver waiting for resume.
+        cmd = [sys.executable, "-B", "-u", "-m", "aamio_files", "--home", self.b, "--timeout", "32",
+               "receive", "peer", self.target, "--v2", "--allow", "*.bin", "--allow", "*.txt"]
+        with subprocess.Popen(cmd, env=self.env[self.b], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              encoding="utf8") as receiver:
+            self.assertIn('"ready"', receiver.stderr.readline())
+            status = self.sender("status", interrupted["id"])
+            self.assertEqual((status["state"], status["next"]), ("partial", 2))
+            self.assertIsNone(receiver.poll(), "a partial status leaves the receiver waiting for resume")
+            final = self.sender("resume", path, interrupted["id"])
+            out, err = receiver.communicate(timeout=60)
+        self.assertEqual(receiver.returncode, 0, out + err)
         self.assertEqual((final["state"], final["parts"]), ("saved", [2, 3]))
         self.assertEqual(final["payload_bytes"], 16384)
         self.assertEqual((self.target / path.name).read_bytes(), path.read_bytes())

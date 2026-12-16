@@ -106,8 +106,6 @@ class Abort(unittest.TestCase):
         out, err = status.communicate(timeout=30)
         self.assertEqual(status.returncode, 0, (out, err))
         answer = json.loads(out)
-        report, other = receiver.communicate(timeout=30)
-        self.assertEqual(receiver.returncode, 0, (report, other))
         print("single_attempt", limited, "already_at_peer", delayed, "file_before_lookup",
               arrived, "state", answer["state"], "next", answer.get("next"), flush=True)
         self.assertEqual(arrived, delayed or not limited)
@@ -117,6 +115,17 @@ class Abort(unittest.TestCase):
         else:
             self.assertEqual((answer["state"], answer["next"]), ("partial", 0))
             self.assertFalse(dest.exists())
+            # A status that says the transfer can go on leaves the receiver waiting, and resume goes to the same one
+            # (field round 3, 16 December 2026).
+            self.assertIsNone(receiver.poll())
+            done = self.child(self.a, ["-m", "aamio_files", "--home", self.a, "--timeout", "12",
+                                       "resume", "peer", source, tid])
+            out, err = done.communicate(timeout=60)
+            self.assertEqual(done.returncode, 0, (out, err))
+            self.assertEqual(json.loads(out)["state"], "saved")
+            self.assertEqual(source.read_bytes(), dest.read_bytes())
+        report, other = receiver.communicate(timeout=30)
+        self.assertEqual(receiver.returncode, 0, (report, other))
 
     def test_unrelated_command_replays_default(self):
         self.run_case(False)

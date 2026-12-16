@@ -20,6 +20,7 @@ WHEELS = {
 class Mixed(unittest.TestCase):
     core = test_v2_live.Live.core
     pair = test_v2_live.Live.pair
+    sender = test_v2_live.Live.sender
 
     def prepare(self, medium):
         test_v2_live.Live.prepare(self, medium)
@@ -31,11 +32,12 @@ class Mixed(unittest.TestCase):
                                    env=self.env[home], capture_output=True, text=True, timeout=20, check=True)
             self.assertEqual(probe.stdout.strip(), expected)
 
-    current = "0.7.16 0.5.0a3"
+    current = "0.7.19 0.5.0a4"
 
     def format_two(self, old_sends):
         self.old_sends, self.old_version, self.legacy = old_sends, "0.7.12rc1 0.5.0a2", self.old_pair
-        test_v2_live.Live.resume(self, "lan")
+        # An older sender still closes the receiver with its pause.
+        test_v2_live.Live.resume(self, "lan", pause_closes=old_sends)
 
     def format_one(self, old_sends):
         self.old_sends, self.old_version, self.legacy = old_sends, "0.7.15 0.4.4", self.stable
