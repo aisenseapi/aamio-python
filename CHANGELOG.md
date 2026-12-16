@@ -4,6 +4,22 @@ Dates are the day the version was committed; this project tags on release and
 the two are the same day. Every entry says what changed for somebody using it,
 not what moved in the source.
 
+## 0.7.19 - 2026-12-16
+
+- `aamio carry export` and `aamio carry import` carry sealed messages as files, for a medium that goes one way: a relay
+  such as aamio-relay, a memory stick or a folder carried by hand. Each message goes in a session of its own without a
+  challenge, with one deadline, a day unless `--valid` gives 600 to 518400 seconds, so the files stand alone and may
+  arrive in any order. A file is never written over, and `--again MARK` writes the same bytes again for one that went
+  astray. The receiver takes a message only from a partner it allowed with `aamio carry allow` and names with `--from`
+  at the import, only sealed, and only while it trusts its clock; `aamio carry revoke` takes the allowance back. Its
+  receipt is written as a file and goes back the same way, and imported where the message was exported it makes it
+  `confirmed`; a receipt needs only `--from`. A message taken in is read with `aamio read`, under the channel `carry`.
+  `aamio carry list` says whom files are taken from and how each exported message stands. Field round 3 could not try
+  aamio-relay, since no released core made such a file from a home or took one into another.
+- A carrier never takes up a message in a session without a challenge from the outbox: it waits for the receipt to the
+  file it went as. Taken up by the carrier of a transport the partner was bound to as well, it went over that medium
+  too, was refused there and ended as unknown by a receipt of kind 4 while the file was still on its way.
+
 ## 0.7.18 - 2026-12-16
 
 - A transport whose last partner is unbound in the pause after a stop is no longer started again. The bindings were
