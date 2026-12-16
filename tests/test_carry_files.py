@@ -313,6 +313,36 @@ def test_a_carrier_never_takes_up_a_message_exported_as_a_file():
     assert list(carrier.messages) == [over], "the message over the transport is taken up, the file's is not"
 
 
+def test_a_carrier_state_that_cannot_be_written_takes_and_exports_nothing(tmp_path, monkeypatch):
+    """A message whose taking in was not kept gets no receipt, and the next file in the same import is refused too: the
+    state in memory may hold what the file does not. A new import takes both. An export whose state was not kept writes
+    no file."""
+    a, b, _ka, _kb = homes(tmp_path)
+    relay, back = folder(tmp_path, "relay"), folder(tmp_path, "back")
+    ok(b, "carry", "allow", "ada")
+    ok(a, "carry", "export", "bob", "first", "--out", relay / "1.amc")
+    ok(a, "carry", "export", "bob", "second", "--out", relay / "2.amc")
+    from aamio import storage
+
+    replace = storage.replace
+
+    def full(source, target, tries=None):
+        if os.path.basename(target) == "carry.json":
+            raise OSError(28, "No space left on device")
+        return replace(source, target, tries)
+
+    monkeypatch.setattr(storage, "replace", full)
+    code, said, _ = run(b, "carry", "import", relay / "1.amc", relay / "2.amc", "--from", "ada", "--receipts", back)
+    assert code == 1 and said["refused"] == 2 and {row["error_code"] for row in said["files"]} == {"carry_storage_failed"}
+    assert os.listdir(back) == [], "no receipt for a message that was not kept"
+    code, said, _ = run(a, "carry", "export", "bob", "third", "--out", relay / "3.amc")
+    assert code == 1 and said["error_code"] == "carry_storage_failed" and not (relay / "3.amc").exists()
+    monkeypatch.setattr(storage, "replace", replace)
+    again = ok(b, "carry", "import", relay / "1.amc", relay / "2.amc", "--from", "ada", "--receipts", back)
+    assert [row["status"] for row in again["files"]] == ["accepted", "accepted"] and len(os.listdir(back)) == 2
+    assert [row["status"] for row in ok(a, "carry", "list")["exported"]] == ["waiting", "waiting"]
+
+
 def test_a_file_not_written_keeps_its_message_for_again(tmp_path, monkeypatch):
     a, _b, _ka, _kb = homes(tmp_path)
     relay = folder(tmp_path, "relay")
