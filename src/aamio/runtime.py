@@ -4797,6 +4797,12 @@ class Runtime:
         """Something a caller has to hear about, even though the read returned no messages."""
         self._note_trouble(channel.label, state, what, w=channel.w, seqs=seqs)
 
+    # The same trouble in the same words goes to the log once, and again after TROUBLE_LOG_AGAIN seconds with how many
+    # times it came meanwhile. An owner with no service in reach said every two seconds that its inbox could not be
+    # opened again, and the lines of its transports drowned in it (field round 3, 16 December 2026). attention holds
+    # every note for the read that comes, as before.
+    TROUBLE_LOG_AGAIN = 600
+
     def _note_trouble(self, where, state, what, w=None, seqs=None):
         note = {"channel": where, "w": w, "state": state, "what": what, "at": int(time.time())}
         with self.lock:
@@ -4809,7 +4815,18 @@ class Runtime:
                 note["details"] = previous.get("details", []) + [what]
                 note["what"] = "%d message(s) (seq %s): %s" % (note["count"], ", ".join(str(seq) for seq in note["seqs"]), " ".join(note["details"]))
             self.attention[(where, state)] = note
-        self.log("%s: %s" % (where, what))
+            said = self.__dict__.setdefault("trouble_said", {})
+            last = said.get((where, state))
+            now = time.monotonic()
+            if last is not None and last["what"] == what and now - last["at"] < self.TROUBLE_LOG_AGAIN:
+                last["more"] += 1
+                line = None
+            else:
+                more = last["more"] if last is not None and last["what"] == what else 0
+                said[(where, state)] = {"what": what, "at": now, "more": 0}
+                line = "%s: %s" % (where, what) + (" (and %d more time(s) since it was last logged)" % more if more else "")
+        if line is not None:
+            self.log(line)
 
     def attention_taken(self):
         """What the reads since the last call could not do, once, and then cleared."""
