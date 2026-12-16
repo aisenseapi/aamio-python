@@ -131,6 +131,20 @@ def test_nothing_is_taken_from_a_partner_not_allowed_and_revoke_stops_it_again(t
     assert ok(b, "carry", "list")["allowed"] == []
 
 
+def test_an_allowance_that_cannot_be_read_takes_nothing(tmp_path):
+    a, b, _ka, _kb = homes(tmp_path)
+    relay, back = folder(tmp_path, "relay"), folder(tmp_path, "back")
+    ok(b, "carry", "allow", "ada")
+    ok(a, "carry", "export", "bob", "hi", "--out", relay / "1.amc")
+    (b / "transports" / "carry-allowed.json").write_bytes(b"{half")
+    code, said, _ = run(b, "carry", "import", relay / "1.amc", "--from", "ada", "--receipts", back)
+    assert code == 1 and said["error_code"] == "carry_allowed_unreadable"
+    assert carried(b) == [] and os.listdir(back) == []
+    code, said, _ = run(b, "carry", "allow", "ada")
+    assert code == 1 and said["error_code"] == "carry_allowed_unreadable", "and nothing is written over what could not be read"
+    assert (b / "transports" / "carry-allowed.json").read_bytes() == b"{half"
+
+
 def test_a_message_from_someone_not_named_with_from_is_refused(tmp_path):
     a, b, _ka, _kb = homes(tmp_path)
     cid = Keys.generate()
