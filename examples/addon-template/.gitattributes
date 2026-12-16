@@ -1,8 +1,11 @@
 * text=auto eol=lf
 
-# What Composer installs is the PHP half. The Python half, the tests and the
-# tools for authors stay in the repository.
+# Composer archives only need the PHP files and the shared manifest.
 /python export-ignore
+/package.json export-ignore
+/package-lock.json export-ignore
+/process.js export-ignore
+/test export-ignore
 /tests export-ignore
 /check.py export-ignore
 /rename.py export-ignore

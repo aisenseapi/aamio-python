@@ -2,7 +2,7 @@
   "aamio_addon": 2,
   "name": "example",
   "version": "0.1.0",
-  "process": {"python": "aamio_example.process", "php": "process.php"},
+  "process": {"python": "aamio_example.process", "php": "process.php", "node": "process.js"},
   "deadline_seconds": 10,
   "description": "The commands under aamio addon example.\n\n    aamio addon example wave [--to NAME]    answer with a greeting\n\nMade from https://github.com/aisenseapi/aamio-addon-template.",
   "commands": {

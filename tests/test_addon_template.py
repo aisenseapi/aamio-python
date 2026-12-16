@@ -2,7 +2,7 @@
 
 Its check passes as it stands, a copy renamed with its own rename.py passes it
 too and runs through this core, nothing of the old name is left behind, and the
-template's own Python tests pass. The PHP half has its own tests, run with PHP.
+template's own Python tests pass. PHP and Node have their own tests, run with their respective interpreters.
 """
 
 import json
@@ -45,6 +45,10 @@ def test_a_renamed_copy_checks_out_and_runs_through_the_core(tmp_path):
     assert not (copy / "python" / "src" / "aamio_example").exists() and (copy / "python" / "src" / "aamio_weather" / "aamio-addon.json").exists()
     manifest = json.loads((copy / "aamio-addon.json").read_text(encoding="utf-8"))
     assert manifest["name"] == "weather" and manifest["process"]["python"] == "aamio_weather.process" and manifest["tools"][0]["name"] == "aamio_addon_weather_wave"
+    package = json.loads((copy / "package.json").read_text(encoding="utf-8"))
+    assert package["name"] == "aamio-weather" and package["aamioAddon"] == "./aamio-addon.json"
+    assert manifest["process"]["node"] == "process.js"
+    assert manifest["process"]["php"] == "process.php"
     composer = json.loads((copy / "composer.json").read_text(encoding="utf-8"))
     assert composer["name"] == "your-vendor/aamio-weather" and composer["extra"]["aamio-addon"]["name"] == "weather" and composer["autoload"]["psr-4"] == {"AamioWeather\\": "src/"}
     assert "namespace AamioWeather;" in (copy / "src" / "Process.php").read_text(encoding="utf-8")
@@ -67,36 +71,58 @@ def test_a_renamed_copy_checks_out_and_runs_through_the_core(tmp_path):
 def test_rename_refuses_a_name_the_core_would_not_take(tmp_path):
     copy = tmp_path / "copy"
     shutil.copytree(TEMPLATE, copy, ignore=IGNORE)
-    for name in ("Weather", "my-tool", "9lives", "list", "example", "a" * 33):
+    for name in ("Weather", "my-tool", "9lives", "list", "example", "con", "lpt9", "a" * 33):
         done = run(sys.executable, str(copy / "rename.py"), name)
         assert done.returncode == 2 and "Give the new name" in done.stderr, name
     assert (copy / "python" / "src" / "aamio_example").exists(), "nothing was changed"
 
 
 def test_rename_runs_once_and_says_so_when_it_is_run_again(tmp_path):
-    php_half = ("aamio-addon.json", "composer.json", "autoload.php", "process.php", "src", "tests")
-    for halves in ("both", "php", "python"):
-        copy = tmp_path / halves
+    files = {
+        "python": ("python",),
+        "php": ("composer.json", "autoload.php", "process.php", "src", "tests"),
+        "node": ("package.json", "process.js", "test"),
+    }
+    for keep in ("python php node", "python php", "python node", "php node", "php", "node", "python"):
+        copy = tmp_path / keep
         shutil.copytree(TEMPLATE, copy, ignore=IGNORE)
-        if halves == "php":
-            shutil.rmtree(copy / "python")
-        if halves == "python":
-            for name in php_half:
-                target = copy / name
-                shutil.rmtree(target) if target.is_dir() else target.unlink()
+        for runtime, paths in files.items():
+            if runtime not in keep.split():
+                for name in paths:
+                    target = copy / name
+                    shutil.rmtree(target) if target.is_dir() else target.unlink()
+        if keep == "python":
+            (copy / "aamio-addon.json").unlink()
         first = run(sys.executable, str(copy / "rename.py"), "weather")
-        assert first.returncode in (0, 1) and "example is weather now" in first.stdout, (halves, first.stdout, first.stderr)
+        assert first.returncode == 0 and "example is weather now" in first.stdout, (keep, first.stdout, first.stderr)
         again = run(sys.executable, str(copy / "rename.py"), "garden")
-        assert again.returncode == 2 and "Nothing was changed" in again.stderr and "is named weather" in again.stderr and "garden now" not in again.stdout, (halves, again.stdout, again.stderr)
-        if halves != "python":
+        assert again.returncode == 2 and "Nothing was changed" in again.stderr and "is named weather" in again.stderr and "garden now" not in again.stdout, (keep, again.stdout, again.stderr)
+        if keep != "python":
             assert json.loads((copy / "aamio-addon.json").read_text(encoding="utf-8"))["name"] == "weather", "the first name stays"
-        if halves != "php":
+        if "python" in keep.split():
             assert json.loads((copy / "python" / "src" / "aamio_weather" / "aamio-addon.json").read_text(encoding="utf-8"))["name"] == "weather"
+        if "node" in keep.split():
+            assert json.loads((copy / "package.json").read_text(encoding="utf-8"))["name"] == "aamio-weather"
     empty = tmp_path / "empty"
     empty.mkdir()
     shutil.copy(os.path.join(TEMPLATE, "rename.py"), empty / "rename.py")
     done = run(sys.executable, str(empty / "rename.py"), "weather")
-    assert done.returncode == 2 and "neither half" in done.stderr
+    assert done.returncode == 2 and "No runtime" in done.stderr and "Nothing was changed" in done.stderr
+
+
+def test_bad_node_metadata_stops_rename_before_any_write(tmp_path):
+    copy = tmp_path / "bad"
+    shutil.copytree(TEMPLATE, copy, ignore=IGNORE)
+    package = copy / "package.json"
+    spec = json.loads(package.read_text(encoding="utf-8"))
+    spec["version"] = "9.9.9"
+    package.write_text(json.dumps(spec), encoding="utf-8")
+    checked = run(sys.executable, str(copy / "check.py"))
+    assert checked.returncode == 1 and "FIX   package.json" in checked.stdout, checked.stdout
+    before = {p: p.read_bytes() for p in copy.rglob("*") if p.is_file()}
+    done = run(sys.executable, str(copy / "rename.py"), "weather")
+    assert done.returncode == 2 and "Nothing was changed" in done.stderr
+    assert before == {p: p.read_bytes() for p in copy.rglob("*") if p.is_file()}
 
 
 def test_the_template_s_own_python_tests_pass(tmp_path):

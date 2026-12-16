@@ -1,0 +1,11 @@
+{
+  "name": "aamio-example",
+  "version": "0.1.0",
+  "description": "An add-on to aamio.",
+  "type": "module",
+  "aamioAddon": "./aamio-addon.json",
+  "files": ["aamio-addon.json", "process.js", "README.md", "LICENSE"],
+  "scripts": {"test": "node --test"},
+  "engines": {"node": ">=20"},
+  "license": "MIT-0"
+}

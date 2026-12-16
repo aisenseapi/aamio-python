@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-// The PHP half's tests, with nothing but PHP: the process answers the probe,
+// With PHP alone, check that the process answers the probe,
 // its command and its tool, refuses what it does not know with a fix, and
 // speaks JSON on standard output when run as aamio runs it.
 //
@@ -24,6 +24,14 @@ $manifest = json_decode((string) file_get_contents(dirname(__DIR__) . '/aamio-ad
 $check(Process::handle($request('probe', 'probe')) === ['result' => ['ok' => true, 'name' => $manifest['name'], 'version' => $manifest['version'], 'aamio_addon' => 2], 'exit_code' => 0, 'is_error' => false], 'the probe says who this is, as the manifest does');
 $check(Process::handle($request('command', 'wave', ['to' => 'Kari']))['result'] === ['hello' => 'Kari'], 'the command answers');
 $check(Process::handle($request('command', 'wave'))['result'] === ['hello' => 'world'], 'with its default when the option is left out');
+foreach ([null, ''] as $to) {
+    $check(Process::handle($request('command', 'wave', ['to' => $to]))['result'] === ['hello' => 'world'], 'the default for ' . json_encode($to));
+}
+$name = str_repeat('🐝', 64);
+$check(Process::handle($request('command', 'wave', ['to' => $name]))['result'] === ['hello' => $name], '64 Unicode code points fit');
+foreach ([0, false, [], new stdClass(), $name . '🐝'] as $to) {
+    $check(Process::handle($request('command', 'wave', ['to' => $to]))['result']['reason'] === 'invalid_to', 'refuse ' . (is_string($to) ? '65 Unicode code points' : json_encode($to)));
+}
 $check(Process::handle($request('tool', 'aamio_addon_' . Process::NAME . '_wave', ['to' => 'Ola']))['result'] === ['hello' => 'Ola'], 'and so does the tool');
 $said = Process::handle($request('command', 'wave', ['to' => str_repeat('x', 65)]));
 $check($said['exit_code'] === 2 && $said['is_error'] === true && ($said['result']['fix'] ?? '') !== '', 'a refusal has a fix');

@@ -25,7 +25,7 @@ namespace AamioExample;
  * The answer is {"result": ..., "exit_code": n, "is_error": bool}, with
  * "stderr" for a line to the user on the command line if you like. Write
  * nothing else to standard output, and give every refusal a fix that says what
- * to do instead. The Python half in python/ answers the same.
+ * to do instead. The Python and Node processes answer the same.
  */
 final class Process
 {
@@ -55,7 +55,8 @@ final class Process
         if ($to === null || $to === '') {
             $to = 'world';
         }
-        if (!is_string($to) || strlen($to) > 64) {
+        // Count Unicode code points as in the manifest's maxLength. No mbstring needed.
+        if (!is_string($to) || preg_match('/\A.{1,64}\z/us', $to) !== 1) {
             return self::refused('invalid_to', 'to is a name of at most 64 characters.');
         }
 

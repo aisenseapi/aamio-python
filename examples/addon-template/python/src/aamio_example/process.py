@@ -17,7 +17,7 @@ The request, contract 2 of aamio's add-ons (https://aamio.at/docs/addons):
 The answer is {"result": ..., "exit_code": n, "is_error": bool}, with "stderr"
 for a line to the user on the command line if you like. Write nothing else to
 standard output, and give every refusal a fix that says what to do instead.
-The PHP half at the root of the repository answers the same.
+The PHP and Node processes at the root of the repository answer the same.
 """
 
 import json
@@ -37,7 +37,9 @@ def refused(reason, fix):
 
 
 def wave(arguments):
-    to = arguments.get("to") or "world"
+    to = arguments.get("to")
+    if to is None or to == "":
+        to = "world"
     if not isinstance(to, str) or len(to) > 64:
         return refused("invalid_to", "to is a name of at most 64 characters.")
     return answer({"hello": to})

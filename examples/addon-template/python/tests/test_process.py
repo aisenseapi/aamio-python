@@ -1,4 +1,4 @@
-"""The Python half's tests: the process on its own, and through aamio's core when aamio is installed.
+"""Test the Python process on its own and through aamio's core when aamio is installed.
 
     cd python && python -m pytest
 """
@@ -33,11 +33,17 @@ def test_the_command_and_the_tool_answer():
     assert process.handle(request("command", "wave", to="Kari"))["result"] == {"hello": "Kari"}
     assert process.handle(request("command", "wave"))["result"] == {"hello": "world"}
     assert process.handle(request("tool", "aamio_addon_%s_wave" % NAME, to="Ola"))["result"] == {"hello": "Ola"}
+    for to in (None, ""):
+        assert process.handle(request("command", "wave", to=to))["result"] == {"hello": "world"}
+    name = "🐝" * 64
+    assert process.handle(request("command", "wave", to=name))["result"] == {"hello": name}
 
 
 def test_a_refusal_has_a_fix_and_the_unknown_is_refused():
     said = process.handle(request("command", "wave", to="x" * 65))
     assert said["exit_code"] == 2 and said["is_error"] is True and said["result"]["fix"]
+    for to in (0, False, [], {}, "🐝" * 65):
+        assert process.handle(request("command", "wave", to=to))["result"]["reason"] == "invalid_to"
     assert process.handle(request("command", "shout"))["result"]["reason"] == "unknown_call"
     assert process.handle({"aamio_addon": 3})["result"]["reason"] == "not_contract_2"
 
