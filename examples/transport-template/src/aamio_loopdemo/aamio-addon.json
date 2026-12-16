@@ -1,0 +1,13 @@
+{
+  "aamio_addon": 3,
+  "name": "loopdemo",
+  "version": "0.1.0",
+  "description": "An example transport that carries a frame between two UDP ports on this computer.",
+  "transport": {
+    "medium": "loopdemo",
+    "start": {"python": "aamio_loopdemo.transport"},
+    "platforms": ["linux", "darwin", "win32"],
+    "permissions": ["network_local"]
+  },
+  "environment": ["AAMIO_LOOPDEMO_PORT", "AAMIO_LOOPDEMO_PEER"]
+}

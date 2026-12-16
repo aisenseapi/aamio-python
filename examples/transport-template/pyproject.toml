@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aamio-loopdemo"
+dynamic = ["version"]
+description = "A local two-port example of an aamio transport under contract 3"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "AI SENSE AS" }]
+classifiers = ["Private :: Do Not Upload"]
+dependencies = ["aamio>=0.7.16,<0.8"]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.entry-points."aamio.addons"]
+loopdemo = "aamio_loopdemo"
+
+[tool.setuptools.dynamic]
+version = { attr = "aamio_loopdemo.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+aamio_loopdemo = ["aamio-addon.json"]
