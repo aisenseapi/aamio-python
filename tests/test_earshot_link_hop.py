@@ -210,7 +210,8 @@ class PlayerTests(unittest.TestCase):
         self.assertTrue(playback.play_local(self.packet, self.lead, lambda: False))
         self.assertEqual(self.sent, self.packet)
         args, kw = self.launch.call_args
-        self.assertEqual(args[0][0], "/usr/bin/pw-play")
+        self.assertEqual(args[0], ["/usr/bin/pw-play", "--raw", "--rate=48000",
+                                   "--channels=1", "--format=s16", "-"])
         self.assertFalse(kw.get("shell", False))
 
     def test_cancel_exactly_after_quiet_kills_player_before_first_tone(self):

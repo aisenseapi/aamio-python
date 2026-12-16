@@ -143,7 +143,7 @@ def test_file_and_capture_limits_unchanged_for_other_methods():
 def test_manifest_and_probe():
     manifest = json.loads(Path(process.__file__).with_name("aamio-addon.json").read_text("utf8"))
     probe = process.handle({"kind": "probe", "aamio_addon": 2})["result"]
-    assert probe["version"] == manifest["version"] == "0.9.0"
+    assert probe["version"] == manifest["version"] == "0.9.1"
     assert all("hop" in spec["inputSchema"]["properties"]["method"]["enum"] for spec in manifest["tools"])
     assert process._method({}) == "fsk" and "hop" not in service.METHODS
 

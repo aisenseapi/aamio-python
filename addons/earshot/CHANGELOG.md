@@ -4,6 +4,12 @@ aamio-earshot, the add-on, called aamio-sound up to 0.2.0. Dates are the day the
 tagged on release, and the two are the same day. Every entry says what changed
 for somebody using it.
 
+## 0.9.1 - 2026-12-16
+
+- On Linux, earshot-link now tells `pw-play` to read raw PCM from standard input.
+  This fixes playback on CardputerZero when PipeWire owns the sound card and
+  PortAudio cannot open a default speaker. WAV file playback is unchanged.
+
 ## 0.9.0 - 2026-12-15
 
 - **Hop, a method that keeps reading through the echo of a room**, in the Python edition: `--method hop`

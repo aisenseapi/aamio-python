@@ -115,6 +115,20 @@ def test_the_manifest_is_read_as_a_transport_over_sound_that_uses_the_microphone
     assert data["transport"]["start"] == {"python": "aamio_earshot_link.transport"}
     assert sorted(data["transport"]["permissions"]) == ["microphone", "speaker"]
     assert {"AAMIO_EARSHOT_MODE", "AAMIO_EARSHOT_AIR", "AAMIO_EARSHOT_AIR_PEERS", "AAMIO_EARSHOT_SPEED"} <= set(data["environment"])
+    assert {"XDG_RUNTIME_DIR", "PULSE_SERVER"} <= set(manifest.environment)
+
+
+def test_linux_audio_session_is_only_forwarded_at_runtime(tmp_path):
+    manifest = read_manifest("aamio_earshot_link", None, "leave it out")
+    audio = {"XDG_RUNTIME_DIR": "/run/user/123", "PULSE_SERVER": "unix:/run/user/123/pulse/native"}
+    for supplied in ({}, {"XDG_RUNTIME_DIR": audio["XDG_RUNTIME_DIR"]},
+                     {"PULSE_SERVER": audio["PULSE_SERVER"]}, audio):
+        base = dict(supplied, UNRELATED_LOCAL_SETTING="do not pass")
+        actual = transports.environment_for(manifest, str(tmp_path), base=base)
+        probe = transports.environment_for(manifest, str(tmp_path), base=base, declared=False)
+        assert {k: actual[k] for k in audio if k in actual} == supplied
+        assert not set(audio).intersection(probe)
+        assert "UNRELATED_LOCAL_SETTING" not in actual
 
 
 @pytest.mark.parametrize("mode", ["audible", "ultrasound"])

@@ -7,7 +7,7 @@ import time
 from aamio_earshot import codec, programs
 
 PLAYERS = (
-    ("pw-play", "--rate=48000", "--channels=1", "--format=s16", "-"),
+    ("pw-play", "--raw", "--rate=48000", "--channels=1", "--format=s16", "-"),
     ("paplay", "--raw", "--format=s16le", "--rate=48000", "--channels=1", "-"),
     ("aplay", "-q", "-t", "raw", "-f", "S16_LE", "-r", "48000", "-c", "1", "-"),
 )
