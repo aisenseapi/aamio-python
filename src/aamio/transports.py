@@ -514,8 +514,9 @@ class Service:
                 # on the local network from a home that ran as serve before it, what the contact sent was never handed
                 # over (step 4c of first contact).
                 self.offer = getattr(self.runtime, "_offer_carried", None)
-            self._add(self.wanted())
-            self._start_due()
+            wanted = self.wanted()
+            self._add(wanted)
+            self._start_due(wanted)
             if self.offer is not None:
                 self._offer()
             # Under the lock with the rest, so stop either finds this thread or has stopped this start before it.
@@ -800,14 +801,31 @@ class Service:
         machine has, and a transport over Bluetooth LE announces this machine as it starts (19 November 2026)."""
         return [{"transport": name, "medium": manifest.medium} for name, manifest in sorted(self.manifests().items())]
 
-    def _start_due(self):
+    def _start_due(self, wanted=None):
         now = time.monotonic()
-        for name, entry in self.running.items():
+        unreadable = False
+        for name, entry in list(self.running.items()):
             if entry["carrier"] is not None or entry["manifest"] is None or entry["down"] is not None or now < entry["next"]:
                 continue
             if name in self.learning:
                 # Started for a moment just now, to say where it is reached: the ordinary start waits for that one to end.
                 continue
+            if entry["next"] > 0:
+                # A one-second retry can fall between two binding refreshes. Recheck once per
+                # batch of retries, including starts requested directly by a send or read.
+                if wanted is None and not unreadable:
+                    try:
+                        wanted = self.wanted()
+                    except RuntimeError as error:
+                        self.runtime.log("transports: %s" % error)
+                        unreadable = True
+                if unreadable:
+                    entry["next"] = now + KNOWN_REFRESH
+                    continue
+                if name not in wanted:
+                    del self.running[name]
+                    self.runtime.log("transport %s: retry cancelled, no longer bound" % name)
+                    continue
             manifest = entry["manifest"]
             folder = working_folder(self.runtime.home, name)
             process = TransportProcess(name, manifest.__version__, process_command(manifest.start_module), folder,
