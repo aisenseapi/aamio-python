@@ -1,7 +1,7 @@
 {
   "aamio_addon": 3,
   "name": "earshot-link",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Half-duplex sound for sealed frames and receipts. Both ends must use the same method and band. Audible defaults to hop, which keeps reading through the echo of a room; high and ultrasound use fsk, and AAMIO_EARSHOT_METHOD=fsk reaches a peer with an older version. The microphone is open only while this transport runs. Sound is decoded locally. Everyone in range can hear traffic. A short message and receipt may take several minutes.",
   "transport": {
     "medium": "sound",

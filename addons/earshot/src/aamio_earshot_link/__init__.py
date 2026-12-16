@@ -12,6 +12,6 @@ the core reads a manifest from the top-level package an add-on names.
 transport.py is the process the core runs while it owns the home.
 """
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 NAME = "earshot-link"

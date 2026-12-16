@@ -6,9 +6,12 @@ for somebody using it.
 
 ## 0.9.1 - 2026-12-16
 
-- On Linux, earshot-link now tells `pw-play` to read raw PCM from standard input.
-  This fixes playback on CardputerZero when PipeWire owns the sound card and
-  PortAudio cannot open a default speaker. WAV file playback is unchanged.
+- **earshot-link 0.2.1 gives `pw-play` raw PCM** when it plays through it on Linux, as
+  when PortAudio has no speaker because PipeWire holds it. 0.2.0 sent the samples
+  without `--raw`, PipeWire read them as a file with a header and stopped, and the
+  transport played nothing: in field round 3 on 16 December 2026 a message on a
+  CardputerZero waited 484 seconds and was not sent. Cards are WAV files with
+  their header and play as before.
 
 ## 0.9.0 - 2026-12-15
 
