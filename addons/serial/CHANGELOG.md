@@ -9,10 +9,15 @@ for somebody using it.
 - **A modem that refuses every frame is a medium that is down.** Three refusals in a row, `TXERR` or `TXERRID` in
   tagged mode, say the medium does not reach the other end, as when the radio link to it is gone while the port is
   here. The transport says down with the modem's reason, before it answers that frame, and gives no room until the core
-  starts it again, which it does with the pauses of a reported outage. A message then waits in the core's queue instead
-  of using its tries: in field round 3 on 16 December 2026 a message used all its tries in about a minute and ended
-  unknown, while a message on the other side, where the port itself was gone, waited queued and went when the link came
-  back. A `TXOK` starts the count again. Needs aamio 0.7.20, which counts frames waiting for room from the last answer.
+  starts it again, which it does with the pauses of a reported outage. In field round 3 on 16 December 2026 a message
+  used all its tries in about a minute and ended unknown, while a message on the other side, where the port itself was
+  gone, waited queued and went when the link came back. Now a message uses none of its tries while the transport is
+  down, and two at each start the modem still refuses, so the core's 30 tries last about 40 minutes of refusals. It
+  goes at the first start after the link is back: in the field 40 seconds later, after 322 seconds without the link,
+  and up to about three minutes with the longest pause. The session still sets the limit: past its lifetime, 600
+  seconds unless the profile says more, the receiver answers that it did not store the message, and it can be sent
+  again as a new one. A `TXOK` starts the count again. Needs aamio 0.7.20, which counts frames waiting for room from
+  the last answer.
 
 ## 0.1.3 - 2026-12-15
 

@@ -113,8 +113,13 @@ Three refusals in a row, `TXERR` or `TXERRID`, say that the medium does not
 reach the other end, as when the radio link is gone while the port is here.
 The transport says down with the modem's reason and gives no room until the
 core starts it again, after 1, 5, 30 and 60 seconds and then every 120
-seconds, so a message waits in the queue instead of using its tries. A `TXOK`
-starts the count again. This needs aamio 0.7.20 or later.
+seconds. While it is down, a message that waits uses none of its tries; each
+start the modem still refuses uses two, so the core's 30 tries last about 40
+minutes of refusals. The message goes at the first start after the link is
+back, up to about three minutes later. The session sets the real limit: past
+its lifetime, 600 seconds unless the profile says more, the receiver answers
+that it did not store the message, and it can be sent again as a new one. A
+`TXOK` starts the count again. This needs aamio 0.7.20 or later.
 
 ### An answer a legacy modem never gives
 
