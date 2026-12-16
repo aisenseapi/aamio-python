@@ -227,6 +227,54 @@ def test_a_frame_the_modem_refuses_is_not_sent_and_its_words_are_kept(tmp_path, 
         process.stop()
 
 
+@pytest.mark.parametrize("tagged", [False, True])
+def test_three_refusals_in_a_row_say_the_medium_is_down_and_give_no_room(tmp_path, modem, tagged):
+    """The modem has the port and refuses every frame, as when the radio link to the other end is gone: each frame used a
+    try of its message, and the message was unknown within a minute while a message on the other side waited queued
+    (field round 3, 16 December 2026). At the third refusal in a row down is said, before that frame is answered."""
+    there = modem(answers="err", tagged=tagged)
+    process = transport(tmp_path / "t", port=there.url, **({"protocol": "tagged"} if tagged else {}))
+    try:
+        process.start("0.0.0-test", "python", str(tmp_path / "t"))
+        seen = []
+        for frame in (FRAME, OTHER):
+            seen += with_room(process)
+            assert sent(process, frame)[:2] == ("not_sent", "send_failed")
+        assert not any(event[0] == "status" and event[1] == "down" for event in seen)
+        seen += with_room(process)
+        frame_id = process.send(FRAME)
+        events = until_event(process, lambda event: event[0] == "status" and event[1] == "down")
+        down = next(event for event in events if event[0] == "status" and event[1] == "down")
+        assert "refused 3 frames in a row" in down[2] and "channel busy" in down[2], down
+        while process.status(frame_id) == "waiting":
+            process.poll(timeout=0.05)
+        assert process.status(frame_id) == "not_sent"
+        until = time.monotonic() + 2
+        while time.monotonic() < until:
+            process.poll(timeout=0.05)
+            assert process.room() <= 0, "no room after the third refusal"
+        assert len(there.taken) == 3
+    finally:
+        process.stop()
+
+
+def test_a_txok_between_refusals_starts_the_count_again(tmp_path, modem):
+    there = modem(answers="err")
+    process = transport(tmp_path / "t", port=there.url)
+    seen = []
+    try:
+        process.start("0.0.0-test", "python", str(tmp_path / "t"))
+        for answers in ("err", "err", "ok", "err", "err", "ok"):
+            there.answers = answers
+            seen += with_room(process)
+            assert sent(process, FRAME)[0] == ("sent" if answers == "ok" else "not_sent")
+            seen += process.poll(timeout=0.05)
+        assert not any(event[0] == "status" and event[1] == "down" for event in seen), seen
+        seen += with_room(process)
+    finally:
+        process.stop()
+
+
 def test_a_modem_that_does_not_answer_in_time_is_a_frame_not_sent_and_says_what_is_not_known(tmp_path, modem):
     there = modem(answers="silent")
     process = transport(tmp_path / "t", port=there.url, answer=1, late=2)

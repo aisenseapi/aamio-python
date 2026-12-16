@@ -4,6 +4,16 @@ aamio-serial, the add-on. Dates are the day the version was committed; it is
 tagged on release, and the two are the same day. Every entry says what changed
 for somebody using it.
 
+## 0.1.4 - 2026-12-16
+
+- **A modem that refuses every frame is a medium that is down.** Three refusals in a row, `TXERR` or `TXERRID` in
+  tagged mode, say the medium does not reach the other end, as when the radio link to it is gone while the port is
+  here. The transport says down with the modem's reason, before it answers that frame, and gives no room until the core
+  starts it again, which it does with the pauses of a reported outage. A message then waits in the core's queue instead
+  of using its tries: in field round 3 on 16 December 2026 a message used all its tries in about a minute and ended
+  unknown, while a message on the other side, where the port itself was gone, waited queued and went when the link came
+  back. A `TXOK` starts the count again. Needs aamio 0.7.20, which counts frames waiting for room from the last answer.
+
 ## 0.1.3 - 2026-12-15
 
 - **A port is closed once, and never while the modem waits for it.** On Windows a send whose frame had gone through

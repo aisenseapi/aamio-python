@@ -19,6 +19,9 @@ leaves it down after three such stops, so one that waited for good for an answer
 nothing again, in either direction, until somebody removed a file by hand. The README says what this leaves open.
 Tagged mode closes it.
 
+Three refusals in a row, TXERR or TXERRID, say the medium does not reach the other end: down is said and no room is
+given until the core starts the transport again, with the pauses of a reported outage. A TXOK starts the count again.
+
 In tagged mode, TXID <id> <frame> requests transmission and TXOKID <id> or TXERRID <id> <reason> answers it.
 Each attempt has a fresh 32-digit lowercase hex id. RX is unchanged. A timeout or disconnect retires the id.
 Only the matching reply can acknowledge an attempt, including after a restart.
@@ -64,8 +67,9 @@ import threading
 import time
 from pathlib import Path
 
-NAME, VERSION = "serial", "0.1.3"
+NAME, VERSION = "serial", "0.1.4"
 CREDIT = 1               # one frame at a time: the modem answers each before the next is given
+REFUSED_DOWN = 3         # refusals in a row (TXERR) that say the medium does not reach the other end
 BAUD = 115200
 MAX_FRAME, RATE = 64, 200.0   # the careful corner: what the smallest and the slowest of the known modems take
 ANSWER_SECONDS = 12.0
@@ -197,6 +201,12 @@ class Modem:
         self.link = threading.Lock()       # port, outstanding TX and publication of up/down/credit
         self.reported_up = None
         self.reported_reason = None
+        # Frames the modem refused in a row with TXERR. At REFUSED_DOWN the medium does not reach the other end, as when
+        # the radio link to it is gone while the port is here: down is said and no room is given, so a message waits
+        # in the core's queue instead of using its tries in a minute, and the core starts the transport again with the
+        # pauses of a reported outage (field round 3, 16 December 2026). A TXOK starts the count again.
+        self.refused = 0
+        self.refused_down = False
         self.tx_state = "idle"             # idle -> waiting (write attempted) -> answered -> idle (marker removed)
         self.tx_id = None                  # tagged attempt whose terminal reply the reader can still accept
         self.pending_file = None
@@ -258,7 +268,10 @@ class Modem:
             self.reported_up, self.reported_reason = up, reason
 
     def ready(self):
-        """With self.link held, publish credit only for a connected port with no outstanding reply."""
+        """With self.link held, publish credit only for a connected port with no outstanding reply, and none while the
+        modem refuses every frame: a start of the transport tries the medium again."""
+        if self.refused_down:
+            return
         if self.port is not None and self.tx_state == "idle" and not self.stopping:
             reason = "a line on %s straight to another aamio" if self.settings.direct else "a modem on %s"
             self.status(True, reason % self.settings.port)
@@ -596,6 +609,7 @@ class Modem:
         if wire_id is None:
             self.retire_answer()
         if said.split(None, 1)[0] in ("TXOK", "TXOKID"):
+            self.refused = 0
             # A modem answers when it has the frame, not when the air has carried it: the next one waits for this one's
             # time at the rate, as on a line. One that sent the next at once lost frames without a TXERR (the field
             # test of 9 December 2026, Zigbee from a C6 modem).
@@ -604,6 +618,16 @@ class Modem:
                 self.say({"t": "sent", "id": frame_id})
                 return {"t": "link_ack", "id": frame_id}
             return {"t": "sent", "id": frame_id}
+        if said.split(None, 1)[0] in ("TXERR", "TXERRID"):
+            self.refused += 1
+            if self.refused >= REFUSED_DOWN:
+                # Said before the frame is answered, so the core sees the down first, and the frames that wait wait
+                # because of it.
+                with self.link:
+                    self.refused_down = True
+                    self.status(False, "the modem refused %d frames in a row, the last with %s: the medium does not reach "
+                                "the other end now. No frame is given until the transport is started again"
+                                % (self.refused, said[:120]))
         return failed("send_failed", "the modem said %s" % said[:200])
 
     def run(self):

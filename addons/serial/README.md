@@ -107,6 +107,15 @@ While the port is open, incoming `RX` frames can still be read.
 `AAMIO_SERIAL_LATE` controls when the transport reports a missing answer as
 link down. The transport goes on waiting.
 
+### A modem that refuses every frame
+
+Three refusals in a row, `TXERR` or `TXERRID`, say that the medium does not
+reach the other end, as when the radio link is gone while the port is here.
+The transport says down with the modem's reason and gives no room until the
+core starts it again, after 1, 5, 30 and 60 seconds and then every 120
+seconds, so a message waits in the queue instead of using its tries. A `TXOK`
+starts the count again. This needs aamio 0.7.20 or later.
+
 ### An answer a legacy modem never gives
 
 A modem that restarts in the middle of a `TX`, as one whose power dips when it

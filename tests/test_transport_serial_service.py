@@ -226,3 +226,56 @@ def test_an_answer_the_modem_never_gives_stops_the_transport_for_a_while_and_not
             sender.join(60)
         a.close()
         b.close()
+
+
+def test_a_medium_that_refuses_every_frame_holds_the_message_until_it_carries_again(serial_env, air, monkeypatch):
+    """As aamio serve runs it. A's modem has the port and refuses every frame, as when the radio link to B is gone. Each
+    try of a message used one, and with four tries the message was unknown in eight seconds and never sent again (field
+    round 3, 16 December 2026). Now the transport says down after three refusals in a row, the core starts it again
+    after a pause, and the message, still waiting in the queue, goes when the modem carries again."""
+    from aamio import carrier as carrier_module
+
+    original = carrier_module.Carrier.__init__
+
+    def four_tries(self, *args, **kwargs):
+        kwargs["tries"] = 4
+        original(self, *args, **kwargs)
+
+    monkeypatch.setattr(carrier_module.Carrier, "__init__", four_tries)
+    monkeypatch.setattr(transport_host, "HANG_ROOM_SECONDS", 3)
+    monkeypatch.setattr(transports, "RETRY_DOWN_AFTER", (10, 10, 10, 10, 10))
+    a, b = pair(serial_env, air, max_frame=240, rate=20000)
+    logged = []
+    a.log = logged.append
+    sender = threading.Thread(target=lambda: a.send("b", "to"), daemon=True)
+    try:
+        a.start(require_inbox=False)
+        b.start(require_inbox=False)
+        assert a.send("b", "en")["status"] == "confirmed"
+        assert [message["body"].get("text") for message in b.read(wait=10)] == ["en"]
+
+        air[0].answers = "err"
+        taken = len(air[0].taken)
+        sender.start()
+        until = time.monotonic() + 30
+        while len(air[0].taken) < taken + 3 and time.monotonic() < until:
+            time.sleep(0.05)
+        assert len(air[0].taken) == taken + 3, "three tries, each refused"
+        # Past the four tries of two seconds each the message had: nothing more is given while the transport is down.
+        time.sleep(8)
+        assert len(air[0].taken) == taken + 3, [line for line in logged if "transport serial" in line]
+
+        air[0].answers = "ok"
+        got = b.read(wait=40)
+        said = [line for line in logged if "transport serial" in line]
+        assert [message["body"].get("text") for message in got] == ["to"], (got, said)
+        until = time.monotonic() + 30
+        while time.monotonic() < until and [row["outcome"] for row in a.transport_service().outbox()] != ["confirmed", "confirmed"]:
+            time.sleep(0.1)
+        assert [row["outcome"] for row in a.transport_service().outbox()] == ["confirmed", "confirmed"], said
+        assert any("retry in" in line for line in said) and not any("stays down" in line for line in said), said
+    finally:
+        if sender.ident is not None:
+            sender.join(60)
+        a.close()
+        b.close()
