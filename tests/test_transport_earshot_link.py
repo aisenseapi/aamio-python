@@ -417,6 +417,9 @@ def test_sound_let_go_because_reading_fell_behind_is_said_at_most_once_a_minute(
         class baseband:
             zr, zi = [0.0], [0.0]
 
+        def level(self):
+            return 0.0
+
         def feed(self, samples):
             pass
 

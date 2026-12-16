@@ -96,38 +96,49 @@ class LinkMethods(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "METHOD"):
             configured("unsupported")
 
-    def test_real_time_profile_windows_follow_the_advertised_rate(self):
+    def _check_window(self, method, tries):
         # A 600-second maximum is enough for two worst-case hop attempts. Never
         # apply the old FSK estimate or mistake simulated speed for real speed.
-        for method, tries in (("hop", 2), ("fsk", 3)):
-            with self.subTest(method=method), patch.dict(os.environ, {
-                    "AAMIO_EARSHOT_AIR": "", "AAMIO_EARSHOT_MODE": "audible",
-                    "AAMIO_EARSHOT_METHOD": method}):
-                props = link.Link().describe()["properties"]
-                carrier = Carrier(CarryState(Keys.generate()), Mock(properties=props), {}, [])
-                self.assertGreater(carrier.handshake_seconds(), 60)
-                self.assertLessEqual(carrier.window_for_opens(tries), 600)
-                self.assertGreater(carrier.window_for_opens(tries + 1), 600)
+        with patch.dict(os.environ, {
+                "AAMIO_EARSHOT_AIR": "", "AAMIO_EARSHOT_MODE": "audible",
+                "AAMIO_EARSHOT_METHOD": method}):
+            props = link.Link().describe()["properties"]
+            carrier = Carrier(CarryState(Keys.generate()), Mock(properties=props), {}, [])
+            self.assertGreater(carrier.handshake_seconds(), 60)
+            self.assertLessEqual(carrier.window_for_opens(tries), 600)
+            self.assertGreater(carrier.window_for_opens(tries + 1), 600)
+
+    def test_real_time_profile_windows_follow_the_advertised_rate(self):
+        self._check_window("hop", 2)
+
+    def test_fsk_windows_follow_the_advertised_rate(self):
+        self._check_window("fsk", 3)
+
+    def _check_limit_and_echo(self, method):
+        raw = bytes(range(128))
+        pieces, messages = send_pcm(configured(method), raw)
+        self.assertEqual(messages[0], {"t": "sent", "id": "one"})
+        self.assertEqual(messages[1]["credit"], 1)
+        self.assertAlmostEqual(sum(map(len, pieces)) / 96000, link.packet_seconds(128, method))
+        self.assertEqual(receive_pcm(configured(method), pieces),
+                         [{"t": "received", "from": None, "frame": b64(raw)}])
+        own = configured(method)
+        own.own[hashlib.sha256(raw).digest()] = link.time.monotonic()
+        self.assertEqual(receive_pcm(own, pieces), [])
 
     def test_sound_passes_at_link_limit_and_echo_is_filtered(self):
-        raw = bytes(range(128))
-        for method in ("hop", "fsk"):
-            with self.subTest(method=method):
-                pieces, messages = send_pcm(configured(method), raw)
-                self.assertEqual(messages[0], {"t": "sent", "id": "one"})
-                self.assertEqual(messages[1]["credit"], 1)
-                self.assertAlmostEqual(sum(map(len, pieces)) / 96000, link.packet_seconds(128, method))
-                self.assertEqual(receive_pcm(configured(method), pieces),
-                                 [{"t": "received", "from": None, "frame": b64(raw)}])
-                own = configured(method)
-                own.own[hashlib.sha256(raw).digest()] = link.time.monotonic()
-                self.assertEqual(receive_pcm(own, pieces), [])
+        self._check_limit_and_echo("hop")
+
+    def test_fsk_sound_passes_at_link_limit_and_echo_is_filtered(self):
+        self._check_limit_and_echo("fsk")
 
     def test_wrong_method_never_claims_receipt(self):
-        for tx, rx in [("fsk", "hop"), ("hop", "fsk")]:
-            with self.subTest(tx=tx):
-                pieces, _ = send_pcm(configured(tx), bytes(range(30)))
-                self.assertEqual(receive_pcm(configured(rx), pieces), [])
+        pieces, _ = send_pcm(configured("fsk"), bytes(range(30)))
+        self.assertEqual(receive_pcm(configured("hop"), pieces), [])
+
+    def test_fsk_never_claims_receipt_of_hop(self):
+        pieces, _ = send_pcm(configured("hop"), bytes(range(30)))
+        self.assertEqual(receive_pcm(configured("fsk"), pieces), [])
 
     def test_hop_card_limit_does_not_enlarge_link_contract(self):
         raw = bytes(range(129))
