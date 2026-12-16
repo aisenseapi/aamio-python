@@ -350,6 +350,17 @@ def check_usage(args):
     elif command == "receipt":
         if not args.channel:
             raise Usage("--channel names a channel, as a message's channel field does: inbox, board or an older generation.")
+    elif command == "carry":
+        if args.carry_command == "export":
+            if args.again is not None:
+                if args.partner is not None or args.text is not None or args.data is not None or args.re is not None or args.valid is not None:
+                    raise Usage("--again writes a message exported before with the same bytes, so it takes --out and nothing more.")
+            else:
+                if args.partner is None or args.text is None:
+                    raise Usage("carry export takes a partner and the text, or --again with the mark of a message exported before.")
+                check_re(args.re)
+                _json(args.data, "--data is not JSON. Give a JSON value, quoted for the shell.")
+                args.valid = _whole(args.valid, "--valid", 600, 518400)
     elif command == "outbox":
         if args.outbox_command == "retry" and args.id is not None and not args.id:
             raise Usage("--id names one message, as outbox pending shows it.")
@@ -682,6 +693,25 @@ def main(argv=None):
     ofg = os_.add_parser("forget")
     ofg.add_argument("id")
 
+    carry_said = ("sealed envelopes as files, for a medium that goes one way, as a relay or a memory stick: export, import, and whom "
+                  "files are taken from")
+    p = sub.add_parser("carry", help=carry_said, description=carry_said)
+    cas = p.add_subparsers(dest="carry_command", required=True)
+    ce = cas.add_parser("export", help="one message sealed to a partner as a file, in a session of its own that ends at its deadline")
+    ce.add_argument("partner", nargs="?", default=None, help="a partner's name or key")
+    ce.add_argument("text", nargs="?", default=None)
+    ce.add_argument("--out", required=True, help="the file to write, never one that is there already")
+    ce.add_argument("--data", default=None, help="JSON object")
+    ce.add_argument("--re", default=None, help="the sha256 of the message this answers, as read shows it")
+    ce.add_argument("--valid", default=None, help="seconds the partner takes it in, 600 to 518400, 86400 if left out")
+    ce.add_argument("--again", default=None, metavar="MARK", help="the same bytes again, for a file that went astray: the mark export gave")
+    ci = cas.add_parser("import", help="files taken in: messages from partners allowed here and named with --from, and receipts for messages exported here")
+    ci.add_argument("files", nargs="+")
+    ci.add_argument("--from", dest="senders", action="append", required=True, help="a partner the files are from; give it again for more")
+    ci.add_argument("--receipts", required=True, help="the folder the receipts are written to, one file for each message taken in")
+    cas.add_parser("allow", help="take files from this partner, when an import names it with --from as well").add_argument("partner")
+    cas.add_parser("revoke", help="take no file from this partner any more").add_argument("partner")
+    cas.add_parser("list", help="whom files are taken from, and how each message exported here stands")
     p = sub.add_parser("serve")
     p.add_argument("--monitor", action="store_true", help="write private counts for aamio status")
     p = sub.add_parser("transport", help="transports beside HTTPS: security profiles, which partner goes over which, and what was carried")
@@ -1034,6 +1064,25 @@ def run(args, runtime):
             out(runtime.scope_remove(args.name))
     elif args.command == "addon":
         return addons.by_name(args.addon).command(args, runtime)
+    elif args.command == "carry":
+        from . import carry_files
+
+        if args.carry_command == "export" and args.again is not None:
+            out(carry_files.export_again(runtime, args.again, args.out))
+        elif args.carry_command == "export":
+            data = json.loads(args.data) if args.data is not None else None
+            out(carry_files.export(runtime, args.partner, args.text, args.out, data=data, answers=args.re, valid=args.valid))
+        elif args.carry_command == "import":
+            taken = carry_files.import_files(runtime, args.files, args.senders, args.receipts)
+            out(taken)
+            # A file that was refused, or a receipt that was not written, is the command's failure, also when the others went.
+            return 1 if taken["refused"] or taken["receipts_not_written"] else 0
+        elif args.carry_command == "allow":
+            out(carry_files.allow(runtime, args.partner))
+        elif args.carry_command == "revoke":
+            out(carry_files.revoke(runtime, args.partner))
+        else:
+            out(carry_files.listing(runtime))
     elif args.command == "outbox":
         if args.outbox_command == "pending":
             out({"pending": runtime.outbox_pending()})

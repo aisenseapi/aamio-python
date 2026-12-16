@@ -119,6 +119,7 @@ The server holds the home for as long as it runs, so the command line cannot cha
 | `~/.aamio/wake.sqlite3` | only with automatic waking: one row per poke and target, with the poke's id, the sender's prefix and where it was found, the words of a partner's poke as the worker is told of them and never a stranger's, and the round's state and answer. Kept until you remove them |
 | `aamio-wake-grant.json` beside grok's receipts | only for grok with places, while a round handed to the routine runs: the loopback address of this runtime's bridge, a token for that one round, and its post id. Mode 600, taken away when the round ends, and written again with a new token after a restart |
 | `~/.aamio/trace.json` | per counterpart, for up to a hundred, the last fifty messages each way as hashes and shapes, never content: address, seq, sha256, size, which fields, and which of yours a signed message from them names as read or answers. No text, but it says whom you talk to, when and how much, so mode 600. Delete it while aamio is stopped to clear it |
+| `~/.aamio/transports/` | which partner goes over which transport and under which profile, where each was last reached, and the carrier state, mode 600: the bytes of each envelope sent over a transport or exported as a file until its receipt comes, and its mark and sha256 after, each message taken in until it is read, and the marks that keep a copy from being taken twice. `carry-allowed.json` there holds the partners whose files are taken in, by key, from `aamio carry allow` |
 | `~/.aamio/config.json` | what this home does with its archive: keep, off, or so many days |
 | `~/.aamio/lock` | the pid of the runtime using this home, for the message a second one gives. One at a time |
 | `~/.aamio/owner.lock` | empty. The runtime using this home holds it locked, and the operating system lets go of the lock when that process ends |
@@ -672,6 +673,39 @@ A runtime older than 0.7.0 here, 0.4.0 in PHP or 0.8.0 in Node does not know the
 An add-on that holds a runtime and sends over a transport, as aamio-files does, uses these things of `runtime.transport_service()`. `limits(key, size)` says what the route to a partner's raw key takes: the transport and profile, whether it goes sealed, the most content one message carries there, the transport's largest frame, and two times for `size` bytes of content. `seconds` is how long a send waits when nothing is lost: an ask, its challenge and the open, the message and its receipt, with slack. `least` is the time the frames of the message take on the medium at the rate the transport gave, and nothing more. Set a wait by the first, and say the second when you say what a transfer cannot be quicker than. The most is the least of the profile's `max-content` and what 255 frames of the transport's largest hold after their headers and the envelope's own bytes, so a file can be refused before anything is sent. `entries()` gives what came over a transport and was not taken, in read's shape, each with its `mark`, and `taken(marks)` takes exactly those: the rest stays for `aamio read`. Sending is `runtime.send` to the partner, which goes over its transport and never over HTTPS instead.
 
 The core sends a message again until its receipt comes, long after a send has returned, and only while the process runs. `outcome(mark)` says how far a message has come by the mark send gave it: `status` as send says it, and `ended` when a receipt of the partner's ended it before its own, `not_stored` when the partner's aamio did not store it, since its session had run out there or was opened before that aamio started again, and `session_unknown` or `session_unknown_other` when that aamio does not know the session. The content can go again as a new message then, and the core takes a new session for it. `refused(key)` gives what this process turned away of a partner's, each once: `session`, `code` and `answered`, whether a receipt went back for it. `drain(seconds)` lets what the core has queued go out, as the receipt it owes for the last message that came, before the program leaves. A program whose last word must reach the partner stays until `outcome` says `confirmed` for it, as aamio-files does for the word that a file is saved.
+
+## Envelopes as files
+
+A medium that goes one way, as a relay, a memory stick or a folder carried by hand, takes sealed envelopes as files.
+`aamio carry export` seals one message to a partner as a file, and `aamio carry import` takes such files in:
+
+```
+aamio carry export nordlys "the gate code is 4711" --out m1.amc     # here
+aamio carry allow ada                                               # there, once
+aamio carry import m1.amc --from ada --receipts back/               # there
+aamio carry import back/RECEIPT.amc --from nordlys --receipts in/   # here again: confirmed
+```
+
+Each message goes in a session of its own without a challenge (contract 3, A6.4), with one deadline: a day unless
+`--valid` gives 600 to 518400 seconds. The files stand alone, so they may arrive in any order. A file is written
+privately beside its name as `.part`, synced, and named only when it is whole, and a file that is there is never written
+over. `aamio carry export --again MARK --out FILE` writes the same bytes again for a file that went astray; the partner
+takes a copy as a duplicate and gives the same receipt. `aamio carry list` says whom files are taken from, and how each
+message exported here stands: `waiting` until its receipt comes, `confirmed` when it came, and `unknown` once its deadline
+has passed without one, when the partner takes it no more and it may or may not have arrived before.
+
+A challenge shows that a message is fresh; a deadline does that only as well as the receiver's clock. So a message is
+taken in only from a partner allowed here with `aamio carry allow`, and named again with `--from` at the import, only
+sealed, and only while this home trusts its clock, as `aamio poke clock` says. `aamio carry revoke` takes the allowance
+back. A receipt needs only `--from`, since it can do nothing but confirm a message exported from here. Each file is taken
+in on its own: one that is refused, with its code, changes nothing, and the import ends with 1. A message taken in is
+read with `aamio read`, under the channel `carry`, and its receipt is written to the `--receipts` folder, named by its
+SHA-256; the same message again gives the same receipt byte for byte. Only sealed messages and receipts travel as files:
+an ask, a challenge or a message bound to one is refused, and so is anything signed and not sealed. The commands need the
+home, as the others do, so they answer that another aamio is using it while `aamio serve` runs.
+
+aamio-relay keeps such files in a queue between the two homes, one queue each way. It knows the recipient's public key
+and no private one, so it can neither read a file nor change one unseen.
 
 ## Sending a small file to a partner
 

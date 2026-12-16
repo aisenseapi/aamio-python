@@ -235,6 +235,13 @@ class Config:
     def profiles(self):
         return self._read("profiles.json", "profiles")
 
+    def carry_allowed(self):
+        """carry-allowed.json: the partners this home takes envelopes as files from (aamio carry allow), b64url key -> {"at"}."""
+        return self._read("carry-allowed.json", "allowed")
+
+    def set_carry_allowed(self, allowed):
+        self._write("carry-allowed.json", "allowed", allowed)
+
     def bindings(self):
         found = self._read("bindings.json", "partners")
         for key, routes in found.items():
@@ -1229,7 +1236,8 @@ class Service:
         """What was sent over a transport, as aamio transport list shows it: mark and outcome, oldest first."""
         with self.lock:
             state = self.carry()
-            return [{"mark": key, "outcome": state.outcome(key)} for key in state.durable["outbox"]]
+            # A message exported as a file is not a transport's: aamio carry list says how it stands, by its deadline.
+            return [{"mark": key, "outcome": state.outcome(key)} for key in state.durable["outbox"] if state.one_way_deadline(key) is None]
 
     def entries(self, skip=()):
         """What came over a transport and the program has not taken, in read's shape and in the order it came.

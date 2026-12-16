@@ -363,6 +363,15 @@ class CarryState:
         self._save()
         return session
 
+    def one_way_deadline(self, key):
+        """The deadline of a message of this party's that went in a session without a challenge (A6.4), as one exported
+        as a file does (aamio carry export), or None for one in a session with a challenge."""
+        pk, session, _counter = _parts(key)
+        out = self.durable["outgoing"].get(_pair(pk, session))
+        if out is None or out["answered"] or out["deadline"] is None:
+            return None
+        return out["deadline"]
+
     def remember_sent(self, partner_pk, session, counter, envelope, most=TRIES_DEFAULT):
         """An envelope sent before, for a receipt to be matched against."""
         self._check()

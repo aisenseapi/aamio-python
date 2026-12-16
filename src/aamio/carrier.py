@@ -127,6 +127,12 @@ class Carrier:
         self.counter = 0
         known_set = set(self.known)
         for key, pk, session, _counter, envelope in state.unconfirmed():
+            # A message in a session without a challenge went as a file (aamio carry export) and waits for the receipt
+            # that comes back the same way. Taken up here it went over the transport as well, where the partner's
+            # profile has a challenge: refused, and its receipt of kind 4 ended it as unknown while the file was still
+            # on its way (aamio carry export, 16 December 2026).
+            if state.one_way_deadline(key) is not None:
+                continue
             # Sent before this process started: taken up with the same bytes and the tries that are left, when they
             # were written as the partner's profile says now (B5).
             if pk in known_set and self._fits_profile(key, pk, envelope):
