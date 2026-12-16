@@ -559,6 +559,13 @@ class TransportProcess:
                 self.log("transport %s: %s" % (self.name, message.get("message", message.get("code"))))
                 return []
             answered = self._answer(message)
+            if answered:
+                # An answer shows the transport moves: frames that wait for room wait from here on (B3.2). Frames of a
+                # message that waited while the one before was out, as one frame at a time makes them, counted from
+                # before an answer that came with a down, and a transport that says down after it answered a frame was
+                # taken for one that stalled before the down: a crash, and three of them left it down for good
+                # (aamio-serial after three refusals in a row, 16 December 2026).
+                self.waiting_for_room_since = None
             return [("answer", answered)] if answered else []
         if kind == "received":
             try:

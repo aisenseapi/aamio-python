@@ -201,6 +201,23 @@ class Ended:
         pass
 
 
+def test_a_down_said_as_a_frame_is_answered_is_an_outage_and_not_a_stall(make_service):
+    """One frame at a time: the next frame of a message waits for room while the one before is out. aamio-serial says down
+    and then answers that frame when the modem has refused three in a row, and the wait that began before the down was
+    taken for a stall of its own: a crash, and three of them left it down for good (16 December 2026). An answer shows
+    the transport moves, so frames wait from it."""
+    service, _, advance, _ = make_service()
+    advance(0, READY)
+    service.running["serial"]["carrier"].queue.append([[b"first", b"second"], None, None, [], False, None])
+    advance(1)
+    process = service.running["serial"]["process"]
+    assert process.waiting_for_room_since == 1001, "the second frame waits while the first is out"
+    advance(2, DOWN, b'{"t":"error","id":"f-1","code":"send_failed","message":"the modem said TXERR channel busy"}')
+    advance(60)
+    entry = service.running["serial"]
+    assert entry["process"] is None and entry["crashes"] == [] and entry["outage"] is not None, entry
+
+
 def test_a_process_that_ended_after_it_said_down_counts_as_a_crash(make_service):
     """It said down and then exited before its last line was read: an exit, so a crash, in Python as in Node and PHP,
     and never a reported outage started again for good."""
