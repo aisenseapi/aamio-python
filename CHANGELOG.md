@@ -4,6 +4,18 @@ Dates are the day the version was committed; this project tags on release and
 the two are the same day. Every entry says what changed for somebody using it,
 not what moved in the source.
 
+## 0.7.20 - 2026-12-16
+
+- A transport that says down right after it answered a frame, while the next frames of a message wait for room, is a
+  reported outage and started again with pauses, not a crash. An answer shows the transport moves, so frames wait from
+  it (contract 3, B3.2). Before, the wait counted from before that answer, the stop was taken for a stall, and three of
+  them left the transport down for good. aamio-serial 0.1.4 says down in just this way when the modem refuses three
+  frames in a row.
+- The same trouble in the same words goes to the log once, and again after ten minutes with how many times it came
+  meanwhile. An owner with no service in reach logged every two seconds that its inbox could not be opened again, over
+  a hundred lines in five minutes, and the lines of its transports drowned in them (field round 3, 16 December 2026).
+  What a read says under `attention` is unchanged.
+
 ## 0.7.19 - 2026-12-16
 
 - `aamio carry export` and `aamio carry import` carry sealed messages as files, for a medium that goes one way: a relay
