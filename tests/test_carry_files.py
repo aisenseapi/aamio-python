@@ -313,6 +313,62 @@ def test_a_carrier_never_takes_up_a_message_exported_as_a_file():
     assert list(carrier.messages) == [over], "the message over the transport is taken up, the file's is not"
 
 
+def test_a_file_not_written_keeps_its_message_for_again(tmp_path, monkeypatch):
+    a, _b, _ka, _kb = homes(tmp_path)
+    relay = folder(tmp_path, "relay")
+    from aamio import carry_files
+
+    publish = carry_files._publish
+
+    def gone(raw, target):
+        raise OSError(5, "Input/output error")
+
+    monkeypatch.setattr(carry_files, "_publish", gone)
+    code, said, _ = run(a, "carry", "export", "bob", "kept", "--out", relay / "1.amc")
+    assert code == 1 and said["error_code"] == "carry_file_not_written" and "aamio carry export --again" in said["error"]
+    mark = said["error"].split("kept as ")[1].split(" until")[0]
+    monkeypatch.setattr(carry_files, "_publish", publish)
+    again = ok(a, "carry", "export", "--again", mark, "--out", relay / "1.amc")
+    assert again["mark"] == mark and (relay / "1.amc").exists()
+    assert [row["status"] for row in ok(a, "carry", "list")["exported"]] == ["waiting"]
+
+
+def test_a_folder_without_hard_links_gets_a_rename_and_still_no_file_written_over(tmp_path, monkeypatch):
+    """A FAT memory stick holds no hard links: the file is renamed into place, after a last look that nothing is there."""
+    from aamio import carry_files, storage
+
+    monkeypatch.setattr(storage, "is_windows", lambda: False)
+
+    def no_links(source, target):
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(os, "link", no_links)
+    carry_files._publish(b"one", str(tmp_path / "x.amc"))
+    assert (tmp_path / "x.amc").read_bytes() == b"one"
+    with pytest.raises(carry_files.CodedValueError) as caught:
+        carry_files._publish(b"two", str(tmp_path / "x.amc"))
+    assert caught.value.error_code == "carry_file_exists" and (tmp_path / "x.amc").read_bytes() == b"one"
+    assert [name for name in os.listdir(tmp_path) if name.endswith(".part")] == []
+
+
+def test_on_windows_a_name_a_sync_client_holds_for_a_moment_is_tried_again(tmp_path, monkeypatch):
+    from aamio import carry_files, storage
+
+    monkeypatch.setattr(storage, "is_windows", lambda: True)
+    monkeypatch.setattr(storage, "REPLACE_PAUSE", 0)
+    rename, tries = os.rename, []
+
+    def held(source, target):
+        tries.append(target)
+        if len(tries) < 3:
+            raise PermissionError(13, "held by another program")
+        return rename(source, target)
+
+    monkeypatch.setattr(os, "rename", held)
+    carry_files._publish(b"one", str(tmp_path / "x.amc"))
+    assert len(tries) == 3 and (tmp_path / "x.amc").read_bytes() == b"one"
+
+
 def test_transport_list_leaves_out_what_went_as_a_file(tmp_path):
     a, _b, _ka, _kb = homes(tmp_path)
     ok(a, "carry", "export", "bob", "hi", "--out", folder(tmp_path, "relay") / "1.amc")

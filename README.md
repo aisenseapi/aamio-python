@@ -707,6 +707,11 @@ home, as the others do, so they answer that another aamio is using it while `aam
 aamio-relay keeps such files in a queue between the two homes, one queue each way. It knows the recipient's public key
 and no private one, so it can neither read a file nor change one unseen.
 
+aamio before 0.7.19, and aamio for Node and PHP, know nothing of files yet. One of them that serves a home this version
+exported from, with the partner bound to a transport, takes the exported message up from the outbox and sends it over
+the transport as well. It is refused there, and the message stands as unknown until its receipt comes back as a file
+and confirms it. Serve such a home with aamio 0.7.19 or later.
+
 ## Sending a small file to a partner
 
 `aamio --home DIR files ...` runs the add-on aamio-files on that home. Install it in the same virtual environment as
