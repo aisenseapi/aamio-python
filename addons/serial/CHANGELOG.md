@@ -14,9 +14,10 @@ for somebody using it.
   gone, waited queued and went when the link came back. Now a message uses none of its tries while the transport is
   down, and two at each start the modem still refuses, so the core's 30 tries last about 40 minutes of refusals. It
   goes at the first start after the link is back: in the field 40 seconds later, after 322 seconds without the link,
-  and up to about three minutes with the longest pause. The session still sets the limit: past its lifetime, 600
-  seconds unless the profile says more, the receiver answers that it did not store the message, and it can be sent
-  again as a new one. A `TXOK` starts the count again. Needs aamio 0.7.20, which counts frames waiting for room from
+  and up to about three minutes with the longest pause. Whichever ends first sets the limit: the tries, or the
+  session's lifetime, 600 seconds unless the profile says otherwise. Past the lifetime the receiver answers that it did
+  not store the message, and it can be sent again as a new one; with the tries used it ends unknown. A `TXOK` starts
+  the count again. Needs aamio 0.7.20, which counts frames waiting for room from
   the last answer.
 
 ## 0.1.3 - 2026-12-15

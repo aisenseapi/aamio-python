@@ -116,10 +116,11 @@ core starts it again, after 1, 5, 30 and 60 seconds and then every 120
 seconds. While it is down, a message that waits uses none of its tries; each
 start the modem still refuses uses two, so the core's 30 tries last about 40
 minutes of refusals. The message goes at the first start after the link is
-back, up to about three minutes later. The session sets the real limit: past
-its lifetime, 600 seconds unless the profile says more, the receiver answers
-that it did not store the message, and it can be sent again as a new one. A
-`TXOK` starts the count again. This needs aamio 0.7.20 or later.
+back, up to about three minutes later. Whichever ends first sets the limit:
+the tries, or the session's lifetime, 600 seconds unless the profile says
+otherwise. Past the lifetime the receiver answers that it did not store the
+message, and it can be sent again as a new one; with the tries used it ends
+unknown. A `TXOK` starts the count again. This needs aamio 0.7.20 or later.
 
 ### An answer a legacy modem never gives
 
