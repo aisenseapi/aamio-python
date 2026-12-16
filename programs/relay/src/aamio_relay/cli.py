@@ -1,35 +1,60 @@
 """Manage a local opaque queue. Only the original endpoints can verify delivery."""
 import argparse
+import contextlib
+import io
 import json
 from pathlib import Path
 import sqlite3
 import sys
 import tempfile
-import time
 
-from aamio import carry_state
-from aamio.crypto import Keys
 from . import spool
 
 
+def _aamio(home, *words):
+    """One aamio command on one of the demo's homes, as the command line runs it: its answer, read as JSON."""
+    from aamio import cli as aamio_cli
+
+    said, told = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(said), contextlib.redirect_stderr(told):
+        code = aamio_cli.main(["--home", str(home), "--host", "http://127.0.0.1:9"] + [str(word) for word in words])
+    try:
+        answer = json.loads(said.getvalue())
+    except ValueError:
+        answer = None
+    if code != 0:
+        why = answer.get("error_code") if isinstance(answer, dict) else told.getvalue().strip()
+        raise ValueError("aamio %s: %s" % (" ".join(str(word) for word in words[:2]), why or code))
+    return answer
+
+
+def _status(home, mark):
+    return next(row["status"] for row in _aamio(home, "carry", "list")["exported"] if row["mark"] == mark)
+
+
 def demo():
+    """Two disposable homes with the relay between them, and the core's own commands at each end (aamio carry, from 0.7.19)."""
     with tempfile.TemporaryDirectory() as root:
-        forward, backward = Path(root) / "to.db", Path(root) / "from.db"
-        a, b = Keys.generate(), Keys.generate()
-        spool.init(forward, b.public)
-        spool.init(backward, a.public)
-        profile = carry_state.profile(challenge=False, accept_unchallenged=True)
-        sender, receiver = carry_state.CarryState(a), carry_state.CarryState(b)
-        now = int(time.time())
-        session = sender.one_way(b.public_raw, now + 300)
-        raw = sender.send(b.public_raw, session, b"test", profile)
-        ident = spool.put(forward, raw, 300)["id"]
-        mark = carry_state.mark(b.public_raw, session, 1)
-        _, proof, _ = receiver.deliver(spool.read(forward, ident), [a.public_raw], profile, 1, now)
-        ack = spool.put(backward, proof, 300)["id"]
-        before = sender.outcome(mark)
-        sender.deliver(spool.read(backward, ack), [b.public_raw], profile, 2, now)
-        return {"demo": True, "before_return": before, "sender_after_return": sender.outcome(mark),
+        root = Path(root)
+        a, b = root / "a", root / "b"
+        key_a, key_b = _aamio(a, "whoami")["key"], _aamio(b, "whoami")["key"]
+        _aamio(a, "partner", "add", "b", key_b)
+        _aamio(b, "partner", "add", "a", key_a)
+        _aamio(b, "carry", "allow", "a")
+        for name in ("out", "in", "receipts", "back", "unused"):
+            (root / name).mkdir()
+        forward, backward = root / "to.db", root / "from.db"
+        spool.init(forward, key_b)
+        spool.init(backward, key_a)
+        sent = _aamio(a, "carry", "export", "b", "test", "--out", root / "out" / "m.amc", "--valid", "600")
+        ident = spool.put(forward, (root / "out" / "m.amc").read_bytes(), 300)["id"]
+        spool.export(forward, ident, root / "in" / "m.amc")
+        taken = _aamio(b, "carry", "import", root / "in" / "m.amc", "--from", "a", "--receipts", root / "receipts")
+        ack = spool.put(backward, Path(taken["files"][0]["receipt"]).read_bytes(), 300)["id"]
+        spool.export(backward, ack, root / "back" / "r.amc")
+        before = _status(a, sent["mark"])
+        _aamio(a, "carry", "import", root / "back" / "r.amc", "--from", "b", "--receipts", root / "unused")
+        return {"demo": True, "before_return": before, "sender_after_return": _status(a, sent["mark"]),
                 "relay_confirmed": spool.stats(forward)["confirmed"]}
 
 

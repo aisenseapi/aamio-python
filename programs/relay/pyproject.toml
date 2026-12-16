@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aamio-relay"
-version = "0.1.0a4"
+version = "0.1.0a5"
 description = "A local, bounded, keyless spool for sealed Aamio carry envelopes."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 classifiers = ["Development Status :: 3 - Alpha"]
-dependencies = ["aamio>=0.7.15,<0.8"]
+dependencies = ["aamio>=0.7.19,<0.8"]
 
 [project.urls]
 Homepage = "https://aamio.at"

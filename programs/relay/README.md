@@ -1,23 +1,40 @@
-# Aamio Relay 0.1.0a4
+# Aamio Relay 0.1.0a5
 
 **Alpha pre-release.** Store sealed Aamio carry envelopes for a later handoff. Use one local SQLite database per direction. The operator controls when to import or export each binary envelope. The relay holds no partner keys, starts no network listener and cannot confirm end-to-end delivery.
 
 ```sh
-python -m pip install "aamio-relay==0.1.0a4"
+python -m pip install "aamio-relay==0.1.0a5"
 python -m pip check
 aamio-relay demo
 aamio-relay spool --help
 ```
 
-Use Python 3.10 or later in an isolated environment. The demo uses temporary endpoints. Expect `waiting` before the receipt comes back, `confirmed` only after the sender verifies the receipt, and zero confirmations from the relay. Delayed one-way delivery requires explicitly configured endpoints with reliable clocks. Never synchronize a live database or forward an unfinished file.
+Use Python 3.10 or later in an isolated environment. The demo uses two temporary homes and the core's own commands, `aamio carry export` and `aamio carry import`, from aamio 0.7.19. Expect `waiting` before the receipt comes back, `confirmed` only after the sender verifies the receipt, and zero confirmations from the relay. Delayed one-way delivery requires explicitly configured endpoints with reliable clocks. Never synchronize a live database or forward an unfinished file.
 
 The Windows pilot passed 20 tests. Restart, duplicate input, storage limits, a damaged queue, expiration and interrupted export were tested locally. Physical store-and-forward, power loss and atomic export on the target filesystem remain field checks. Verify both directions and the SHA-256 of each transferred envelope before use.
 
 ## Norsk bruksveiledning
 
-Bruk én lokal SQLite-kø per retning og Aamio fra 0.7.15 i 0.7-serien. Reléet tar imot forseglede AMC1-konvolutter som binærfiler. Det har ingen egne nøkler, kan verken lese eller endre den forseglede meldingen og kan aldri utstede sluttkvittering. Køformatet `aamio-carry-spool/1` er uendret fra 0.1.0a3. Bruk nye databaser til prøvene. Ingen automatisk migrering eller sletting.
+Bruk én lokal SQLite-kø per retning og Aamio fra 0.7.19 i 0.7-serien, som har `aamio carry export` og `aamio carry import`. Reléet tar imot forseglede AMC1-konvolutter som binærfiler. Det har ingen egne nøkler, kan verken lese eller endre den forseglede meldingen og kan aldri utstede sluttkvittering. Køformatet `aamio-carry-spool/1` er uendret fra 0.1.0a3. Bruk nye databaser til prøvene. Ingen automatisk migrering eller sletting.
 
-`aamio-relay demo` prøver hele reisen lokalt med midlertidige nøkler, separate køer og en ordinær forseglet kvittering. Avsenderen går fra `waiting` til `confirmed` først når kjernen har lest og kontrollert kvitteringen. En forsinket rute krever et eksplisitt avtalt enveisoppsett ved endepunktene med pålitelig klokke. Demoen bruker `CarryState.one_way` og `profile(challenge=False, accept_unchallenged=True)`. Den endrer ingen standardinnstillinger. Bruk ikke denne modusen med upålitelig tid.
+`aamio-relay demo` prøver hele reisen lokalt med to midlertidige hjem, separate køer og en ordinær forseglet kvittering. Avsenderen går fra `waiting` til `confirmed` først når kjernen har lest og kontrollert kvitteringen. Demoen bruker kjernens egne kommandoer: `aamio carry allow`, `aamio carry export` og `aamio carry import`. Mottakeren tar en melding bare fra en partner den har gitt tillatelse og navngir med `--from`, og bare når den stoler på klokken sin. Den endrer ingen standardinnstillinger.
+
+## Hele turen med kjernen
+
+Avsenderen A og mottakeren B er partnere i hvert sitt hjem. B gir tillatelse én gang. Hver kommando kontrolleres med avslutningskoden.
+
+```powershell
+aamio carry export B "melding" --out ut\m1.amc                      # hos A
+aamio-relay spool init to.db --to=$keyB                            # på reléet, én gang
+$item = aamio-relay spool put to.db ut\m1.amc --ttl 3600 | ConvertFrom-Json
+aamio-relay spool export to.db $item.id inn\m1.amc
+aamio carry allow A                                                # hos B, én gang
+aamio carry import inn\m1.amc --from A --receipts kvitteringer     # hos B
+aamio carry import KVITTERING.amc --from B --receipts ubrukt       # hos A, etter returkøen: confirmed
+aamio carry list                                                   # hos A
+```
+
+Kvitteringen går tilbake gjennom en egen kø med A sin offentlige nøkkel, `spool init from.db --to=$keyA`.
 
 ## Eksplisitt filflyt
 
@@ -50,4 +67,4 @@ Kontrollpunktet validerer alle rader og lagrer gjeldende tidsgrense `floor` i é
 - Maks 32 rader og 256 KiB konvoluttdata per kø, også etter utløp. SQLite og indekser kommer i tillegg. Fire byte hint styrer kun valg av kø. Filens digest oppdager forandring ved en feil. Bare kjernen kan verifisere opphav og endelig levering. Avsender, mottaker og mellomledd trenger vern av sine lokale filer.
 - `spool stats` gir ett objekt med `version=1`, `kind=relay`, `observed_at`, `state=sampled`, `queued` (fortsatt eksporterbare rader) og `confirmed=0` (reléet har aldri bevis). Tom aktiv kø kan også bety at fristen har løpt ut. Se `spool list` for ID-er og utløp. Status er en lokal avlesning. Avslutningskode 2 betyr feil. En manglende avlesning må behandles som ukjent.
 
-Kjør `python -m pytest -q programs/relay/tests` med installert pakke. Før generell bruk trengs avtalt import og eksport ved endepunktene, uavhengig gjennomgang, driftsprøve med avbrudd og eierbeslutning om hvem som får slette.
+Kjør `python -m pytest -q programs/relay/tests` med installert pakke. Import og eksport ved endepunktene er `aamio carry export` og `aamio carry import` fra aamio 0.7.19. Før generell bruk trengs fortsatt uavhengig gjennomgang, driftsprøve med avbrudd og eierbeslutning om hvem som får slette.
