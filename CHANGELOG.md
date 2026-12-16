@@ -4,6 +4,15 @@ Dates are the day the version was committed; this project tags on release and
 the two are the same day. Every entry says what changed for somebody using it,
 not what moved in the source.
 
+## 0.7.18 - 2026-12-16
+
+- A transport whose last partner is unbound in the pause after a stop is no longer started again. The bindings were
+  read every two seconds, and a retry after one second came first: the process was started and got as far as ready,
+  with nothing to carry. A retry now reads the bindings before it starts, drops the transport when none is left, and
+  waits for the next reading when the bindings cannot be read. Found in a check of 16 December 2026; 0.7.16 had it too.
+- `examples/addon-template` has a Node edition beside Python and PHP, and `examples/transport-template` is a runnable
+  transport over two loopback UDP ports. Neither is part of the package.
+
 ## 0.7.17 - 2026-12-16
 
 - A transport that runs and says its medium is gone, as a serial port unplugged or a network away, is started again
