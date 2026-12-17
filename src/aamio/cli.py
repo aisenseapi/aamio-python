@@ -7,6 +7,8 @@
     aamio partner remove NAME
     aamio lookup [NAME ...]        who is online now
     aamio send NAME TEXT           encrypt, sign, send
+    aamio ask PARTNER QUESTION     ask a model partner one question as a key made for it, PARTNER being
+                                   its key, its poke link or https://aamio.at/ask; no home is used
     aamio read [--wait 25]         read new messages
     aamio receipt [--channel inbox] [--anchor]
     aamio scope new NAME           a scope with a key from the system's secure generator
@@ -451,6 +453,33 @@ def _files_cli(known, words):
         return 130
 
 
+def ask_command(args):
+    """aamio ask: the answer as JSON, and an exit code that says which of the four ways it ended."""
+    from . import ask as asking
+    try:
+        wait = _whole(args.wait, "--wait", 1, asking.INBOX_TTL)
+    except Usage as wrong:
+        print("aamio: %s" % wrong, file=sys.stderr)
+        return 2
+    notes = []
+    log = (lambda line: print("aamio: %s" % line, file=sys.stderr)) if args.verbose else None
+    try:
+        reply = asking.ask(args.partner, args.question, host=args.host, wait=120 if wait is None else wait, log=log, notes=notes)
+    except (RuntimeError, LookupError, ValueError, OSError) as error:
+        for note in notes:
+            print("aamio: %s" % note, file=sys.stderr)
+        out({"error": str(error), "error_code": "ask_failed" if isinstance(error, asking.AskFailed) else code_of(error)})
+        return 1
+    for note in notes:
+        print("aamio: %s" % note, file=sys.stderr)
+    if reply is None:
+        out({"error": "no answer within %d s, so the outcome is unknown" % (120 if wait is None else wait), "error_code": "no_answer",
+             "fix": "The partner may be offline or busy. Asking again is a new question as a new key, and can run the model again."})
+        return 4
+    out(reply)
+    return 0 if reply["kind"] == "answer" else 3
+
+
 def main(argv=None):
     # The answers are JSON, and JSON is UTF-8. A pipe on Windows was written in
     # the locale's code page: a name outside ASCII came out as bytes no reader
@@ -529,6 +558,16 @@ def main(argv=None):
     p.add_argument("--re", default=None, help="the sha256 of the message this answers, as read shows it")
     p.add_argument("--readable", action="store_true", help="to a write address whose owner holds no key, as an inbox opened through the hosted endpoint: signed and not sealed, so the service can read it. Only by choice")
     p.add_argument("--allow-secret", action="store_true", help="with --readable: send it although it carries a scope key, a read key or the private key of this home, which are otherwise refused")
+    ask_said = ("Ask a model partner one question as a key made for it, and wait for its answer. PARTNER is its key, its whole "
+                "poke link https://poke.aamio.at/PREFIX#key=KEY, or https://aamio.at/ask, where aamio.at chooses the partner. "
+                "No home is used. The poke is public while it stands; the question and the answer are sealed, and the partner's "
+                "operator can read the question. Exit 0 with an answer, 3 with the partner's error, 4 when no answer came in time "
+                "and the outcome is unknown, 1 when it could not be asked. Nothing is asked again by itself.")
+    p = sub.add_parser("ask", help=ask_said, description=ask_said)
+    p.add_argument("partner", help="the partner's key, its whole poke link, or https://aamio.at/ask")
+    p.add_argument("question")
+    p.add_argument("--wait", default=None, help="seconds to wait for the answer, 1 to 900 (default 120)")
+    p.add_argument("--verbose", action="store_true", help="say each step on standard error")
     p = sub.add_parser("trace", help="what was sent to one counterpart and what came back, as hashes: for when a message did not arrive, or arrived empty")
     p.add_argument("who", nargs="?", default=None, help="a partner name, a key or a write address; leave out for everyone")
     p.add_argument("--limit", default=20)
@@ -777,6 +816,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     for field, value in vars(args).items():
         setattr(args, field, _given_back(value))
+    if args.command == "ask":
+        # Before the runtime: the question is asked as a key made for it, so no home is opened, locked or changed.
+        return ask_command(args)
     if args.command == "poke" and args.poke_command == "wake" and args.wake_command == "status":
         # Reading results must also work while the listener owns this home.
         from .wake_cli import status as wake_status
@@ -1087,7 +1129,12 @@ def run(args, runtime):
         if args.outbox_command == "pending":
             out({"pending": runtime.outbox_pending()})
         elif args.outbox_command == "retry":
-            out({"retried": runtime.outbox_retry(args.id)})
+            # Unlike send, retry reports even a 403 as a row. Keep every result in a batch,
+            # but give scripts an unsuccessful exit if any attempt lacked a delivery.
+            retried = runtime.outbox_retry(args.id)
+            out({"retried": retried})
+            if any(row["status"] != "delivered" for row in retried):
+                return 1
         else:
             out(runtime.outbox_forget(args.id))
     elif args.command == "transport":

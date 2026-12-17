@@ -422,6 +422,7 @@ class Service:
         self.offered = set()
         # The environment a transport's variables are read from: os.environ, unless a test or an embedder says otherwise.
         self.environ = None
+        self.log_sender_hints = False
         self.known_at = 0.0
 
     # ------------------------------------------------------------ what is there
@@ -844,6 +845,7 @@ class Service:
                                            heard=lambda pk, address, name=name: self._heard(name, pk, address), name_of=self._name_of,
                                            on_here=lambda here, name=name, medium=manifest.medium, version=manifest.__version__: self._here(name, medium, here, version),
                                            attention=lambda state, text, name=name: self._attention(name, state, text))
+                entry["carrier"].log_sender_hints = self.log_sender_hints
                 entry["process"] = process
                 entry["reported_up"] = False
                 self._check_windows(name, entry["carrier"])

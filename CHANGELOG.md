@@ -4,6 +4,20 @@ Dates are the day the version was committed; this project tags on release and
 the two are the same day. Every entry says what changed for somebody using it,
 not what moved in the source.
 
+## 0.7.21 - 2026-12-17
+
+- `aamio ask PARTNER QUESTION` puts one question to an open model partner, as an aamio-ollama worker with `open` and
+  `poke`, and prints its answer as JSON, so whoever asks needs aamio and nothing else. PARTNER is the partner's key, its
+  poke link or `https://aamio.at/ask`. A key is made for the one question, no home is used, and the poke and the inbox
+  for the answer are taken down at the end. An answer counts only from the partner's key, under the question's id,
+  naming the envelope that asked. Exit 0 is the answer, 3 the partner's reason for not answering, 4 no answer in time,
+  so the outcome is unknown, and 1 a question that could not be asked. The same in the Node runtime 0.8.14 and
+  aamio-php 0.4.14.
+- `aamio outbox retry` exits 1 if any attempted message lacks a confirmed delivery. The JSON still includes every result
+  in the batch.
+- Transport consumers can opt into a single unverified key hint in the existing rate-limited refusal summary. Ordinary
+  logging is unchanged.
+
 ## 0.7.20 - 2026-12-16
 
 - A transport that says down right after it answered a frame, while the next frames of a message wait for room, is a

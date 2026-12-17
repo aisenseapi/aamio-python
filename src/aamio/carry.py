@@ -70,6 +70,8 @@ ED25519_SMALL_ORDER = frozenset(bytes.fromhex(value) for value in (
 class CarryRefused(Exception):
     """An envelope, a frame or a write refused, with the code the specification gives for it."""
 
+    # A four-byte hint for local diagnostics only. It is chosen by an unverified sender.
+    unverified_hint = None
     # What was read of the envelope when it was refused after its sender was verified, so the carrier can say who it
     # came from (A7). None for a refusal before that.
     reading = None
@@ -345,7 +347,9 @@ def read(envelope, keys, known, binding_for=None):
     deadline = int.from_bytes(fields[12:16], "big")
     candidates = [pk for pk in known if hint(pk) == sender_hint][:CANDIDATES]
     if not candidates:
-        raise CarryRefused("carry_unknown_sender")
+        refused = CarryRefused("carry_unknown_sender")
+        refused.unverified_hint = sender_hint.hex()
+        raise refused
     if flags & BOUND:
         lookup = binding_for or (lambda pk, s: None)
         pairs = [(pk, lookup(pk, session)) for pk in candidates]

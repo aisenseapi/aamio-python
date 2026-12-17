@@ -159,6 +159,21 @@ def test_another_refusal_from_a_known_partner_is_logged_once_with_its_kind_and_c
     assert notes == [] and carrier.queue == []
 
 
+def test_operator_can_compare_an_unverified_hint_without_naming_or_answering_a_stranger():
+    stranger, clock = CarryState(C), Clock()
+    carrier, medium, lines, notes = receiver(CarryState(B), clock)
+    carrier.log_sender_hints = True
+    for _ in range(5):
+        hear(carrier, medium, stranger.ask(B.public_raw, PROFILE, 0.0)[1])
+    hint = carry.hint(C.public_raw).hex()
+    said = [line for line in lines if "carry_unknown_sender" in line]
+    assert len(said) == 1 and "last unverified sender hint " + hint in said[0]
+    assert C.public not in said[0] and "alice" not in said[0]
+    clock.now += 61
+    carrier.pump(timeout=0)
+    assert carrier.last_unverified_hint is None and notes == [] and carrier.queue == []
+
+
 def test_what_was_turned_away_before_a_sender_was_known_is_counted_and_said_at_most_once_a_minute():
     stranger, clock = CarryState(C), Clock()
     carrier, medium, lines, notes = receiver(CarryState(B), clock)

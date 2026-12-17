@@ -83,6 +83,8 @@ class Carrier:
         self.clock, self.wall = clock, wall
         self.random = random.Random()
         self.log = log or (lambda line: None)
+        self.log_sender_hints = False
+        self.last_unverified_hint = None
         # What the user is to hear, as a message that is not sent again: where the runtime keeps attention, or the log.
         self.note = note or self.log
         # What the user is to hear once, with a state of its own, as a message refused in a session that has expired.
@@ -355,6 +357,8 @@ class Carrier:
             # back where the refused frames came from, as every receipt does, each sealed to its own partner.
             for _pk, answer in refused.answers:
                 self._queue(answer, source)
+            if self.log_sender_hints and refused.code == "carry_unknown_sender":
+                self.last_unverified_hint = refused.unverified_hint
             self._refused(refused.code, refused.reading, answered=bool(refused.answers))
             return
         if source is not None and result == "accepted" and got.kind in (carry.CHALLENGE, carry.OPEN, carry.MESSAGE):
@@ -544,6 +548,9 @@ class Carrier:
         self.unverified_said_at = now
         counted = ", ".join("%s %d" % item for item in sorted(self.unverified.items()))
         self.unverified = {}
+        if self.last_unverified_hint is not None:
+            counted += " (last unverified sender hint %s)" % self.last_unverified_hint
+            self.last_unverified_hint = None
         self.log("transport %s: turned away before a sender was known, said at most once a minute: %s" % (self.process.name, counted))
 
     def _settled(self, pair, kind):
