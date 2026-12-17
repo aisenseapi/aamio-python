@@ -19,13 +19,13 @@ import time
 
 from aamio import transports
 from aamio.client import AamioClient
-from aamio.crypto import is_key
+from aamio.crypto import hash_prefix, is_key
 from aamio.errors import code_of
 from aamio.runtime import Runtime, SendFailed
 
 from . import model, protocol
 from .door import Door, board_for
-from .jobs import Jobs
+from .jobs import BUSY, Jobs
 
 FOLLOW_EVERY = 5          # seconds between looks at the outbox for answers a transport still carries
 PRUNE_EVERY = 600         # seconds between prunes of rows that are done
@@ -42,6 +42,7 @@ GREETINGS_A_TURN = 5      # greetings sent in one turn at most, so that a crowd 
 
 TAKEN = {
     "new": "queued for the model",
+    "retry": "queued for the model again after an explicit retry of an unavailable model",
     "same": "asked again while it is being answered; nothing more to do",
     "resend": "asked again, and the answer made already goes again",
     "resend_later": "asked again soon after the answer went; it goes again when resend_gap has passed",
@@ -127,7 +128,14 @@ class Worker:
     # ------------------------------------------------------------------ opening and closing
 
     def _runtime(self):
-        return Runtime(home=self.config.home, host=self.config.host, log=self._aamio_said)
+        rt = Runtime(home=self.config.home, host=self.config.host, log=self._aamio_said)
+        # A single unverified hint alongside the rate-limited refusal count helps
+        # an operator compare the terminal's key. Older cores only log counts.
+        if self.config.allowed_keys:
+            service = rt.transport_service()
+            if service is not None:
+                service.log_sender_hints = True
+        return rt
 
     def _door(self, rt):
         """The door of the open mode. It reads with clients of its own, one for each call it holds at the service."""
@@ -236,7 +244,7 @@ class Worker:
     def _who(self, key):
         if not isinstance(key, str):
             return "a sender without a key"
-        return self.rt.name_for_key(key) or "key %s..." % key[:8]
+        return self.rt.name_for_key(key) or ("key prefix %s" % hash_prefix(key) if is_key(key) else "an invalid key")
 
     # ------------------------------------------------------------------ what comes in
 
@@ -244,7 +252,7 @@ class Worker:
         for entry in self.rt.read(wait=int(wait), limit=20):
             ask, why = protocol.parse_ask(entry, self.allowed, self.config.max_question_bytes)
             message = entry if isinstance(entry, dict) else {}
-            who = self._who(message.get("from_key"))
+            who = self._who(message.get("from_key")) if message.get("verified") is True else "an unverified sender"
             if ask is None:
                 self.jobs.refused(why)
                 self.log("not answered: a message from %s over %s (%s)" % (who, message.get("via") or message.get("channel") or "https", why))
@@ -255,6 +263,9 @@ class Worker:
                 self.log("not answered: question %s from %s (%s)" % (ask.request_id[:8], who, problem))
                 continue
             outcome, _ = self.jobs.take(ask, self.config.max_pending, self.config.max_pending_per_peer, self.config.resend_gap)
+            if outcome in ("full", "peer_full"):
+                # Not told: a partner's client asks again under the same id. Counted, so the operator sees it.
+                self.jobs.refused(outcome)
             self.log("question %s from %s over %s: %s" % (ask.request_id[:8], who, ask.via, TAKEN[outcome]))
 
     # ------------------------------------------------------------------ what comes through the door
@@ -320,7 +331,7 @@ class Worker:
         """
         config = self.config
         ask, why = protocol.parse_open(message, self.rt.keys.open, self.rt.keys.public, config.max_question_bytes)
-        who = self._who(message.get("from") if isinstance(message, dict) else None)
+        who = self._who(message.get("from")) if isinstance(message, dict) and message.get("verified") is True else "an unverified sender"
         if ask is None:
             self.jobs.refused("door_" + why)
             self.log("not answered: a message from %s at the door (%s)" % (who, why))
@@ -328,11 +339,13 @@ class Worker:
             outcome, _ = self.jobs.take(ask, config.max_pending, config.max_pending_per_peer, config.resend_gap,
                                         quota=(config.open_daily_per_key, config.open_daily_total))
             told = ""
-            if outcome in ("quota_key", "quota_total"):
+            if outcome in ("quota_key", "quota_total", "full", "peer_full"):
                 self.jobs.refused("door_" + outcome)
                 # Said once a day to each key, and no more often in all than questions are answered, so that neither
-                # one key nor a crowd of new ones makes this partner write without end.
-                if self.jobs.notice_due(ask.peer, config.open_daily_total) and self.jobs.tell(ask, outcome) is not None:
+                # one key nor a crowd of new ones makes this partner write without end. A full queue is said too: the
+                # one who asks through the door asks once, and would otherwise wait out its whole time for nothing.
+                code = BUSY if outcome in ("full", "peer_full") else outcome
+                if self.jobs.notice_due(ask.peer, config.open_daily_total) and self.jobs.tell(ask, code) is not None:
                     told = ", and it is told so"
             self.log("question %s from %s at the door: %s%s" % (ask.request_id[:8], who, TAKEN[outcome], told))
         self.jobs.door_read(door, seq_of(message), 1)

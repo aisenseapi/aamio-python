@@ -400,10 +400,12 @@ def test_with_the_open_mode_off_an_answer_that_waits_for_a_key_nobody_listed_doe
 # ------------------------------------------------------------------ ask --poke: the one who asks an open partner
 
 
-def test_ask_with_poke_gets_an_answer_from_an_open_partner_as_a_key_it_has_never_seen(partner, service, fake):
+@pytest.mark.parametrize("link", [False, True])
+def test_ask_with_poke_gets_an_answer_from_an_open_partner_as_a_key_it_has_never_seen(partner, service, fake, link):
     one = partner(poke=True)
     said = []
-    reply = client.knock(one.key, "Hva er 2 + 2?", wait=60, client=service, log=said.append)
+    target = client.poke_url(one.key) if link else one.key
+    reply = client.knock(target, "Hva er 2 + 2?", wait=60, client=service, log=said.append)
     assert reply is not None and (reply["kind"], reply["text"], reply["via"], reply["code"]) == ("answer", "Svar:\nHva er 2 + 2?", "door", None)
     assert protocol.ID.fullmatch(reply["id"]) and fake.questions() == ["Hva er 2 + 2?"]
     assert any(line.startswith("greeted: ") for line in said)
@@ -423,6 +425,20 @@ def test_ask_with_poke_gives_up_when_its_wait_is_over_and_leaves_nothing_behind(
 def test_ask_with_poke_names_the_partner_by_its_key(service):
     with pytest.raises(client.KnockFailed, match="named by its key"):
         client.knock("model", "Hva er 2 + 2?", client=service)
+    assert service.opened == [] and service.posts == []
+
+
+def test_only_a_full_matching_poke_link_is_accepted_before_any_contact(service):
+    key = Keys.generate().public
+    prefix = hash_prefix(key)
+    link = "https://poke.aamio.at/" + prefix + "#key=" + key
+    assert client.poke_url(key) == link and client.poke_key(link) == key
+    other = "12345678" if prefix != "12345678" else "abcdef01"
+    for invalid in (link.replace(prefix, other, 1), link.split("#")[0], prefix, link + "&redirect=x",
+                    link.replace("https:", "http:"), link.replace(".at/", ".at.example/"),
+                    link.replace(".at/", ".at@localhost/"), link + "\n", ("A" * 42) + "B"):
+        with pytest.raises(client.KnockFailed):
+            client.knock(invalid, "never sent", client=service)
     assert service.opened == [] and service.posts == []
 
 
@@ -1112,3 +1128,29 @@ def test_a_post_that_has_no_id_of_its_own_gets_no_greeting(partner, service, fak
     one.close()
     assert {row["reason"]: row["count"] for row in one.rows("SELECT * FROM refusals")} == {"poke_not_one": 2}
     assert len(one.rows("SELECT * FROM greetings")) == 1
+
+
+def test_a_question_at_the_door_that_finds_the_queue_full_is_told_so_and_taken_when_asked_again(partner, service, fake):
+    """One who asks through the door asks once. A full queue tells it so, rather than letting it wait out its time,
+    and the same question asked again when there is room is answered (a queue test, 17 December 2026)."""
+    one = partner(max_pending=1, max_pending_per_peer=1)
+    door = one.doors()[0]
+    first, second, third = Asker(service), Asker(service), Asker(service)
+    fake.delay = 1.5
+    first.ask(door, one.key, "Den første?", "1" * 32)
+    until(lambda: len(fake.calls) == 1, what="the model at work on the first question")
+    # While the model works the worker reads nothing, so the next two come in one read: one is taken, one finds it full.
+    second.ask(door, one.key, "Den andre?", "2" * 32)
+    third.ask(door, one.key, "Den tredje?", "3" * 32)
+    until(lambda: third.got(), what="the words about the full queue")
+    told = third.got()[0][1]
+    assert (told["data"]["ollama"]["kind"], told["data"]["ollama"]["code"], told["data"]["ollama"]["id"]) == ("error", "busy", "3" * 32)
+    assert one.said("the queue is full") and one.said("and it is told so")
+    fake.delay = 0
+    until(lambda: first.got() and second.got(), what="the two questions that were taken answered")
+    third.ask(door, one.key, "Den tredje?", "3" * 32)
+    until(lambda: len(third.got()) == 2, what="the third question answered when asked again")
+    answer = third.got()[1][1]
+    assert answer["data"]["ollama"]["kind"] == "answer" and "Den tredje?" in answer["text"] and len(fake.calls) == 3
+    one.close()
+    assert [tuple(row) for row in one.rows("SELECT reason, count FROM refusals WHERE reason LIKE '%full'")] == [("door_full", 1)]

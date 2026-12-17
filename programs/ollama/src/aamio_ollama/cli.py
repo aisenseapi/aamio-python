@@ -3,7 +3,7 @@
     aamio-ollama doctor --config partner.toml [--probe]
     aamio-ollama run --config partner.toml
     aamio-ollama ask --home ASKING_HOME PARTNER "question" [--id ID] [--wait 120] [--json]
-    aamio-ollama ask --poke KEY_OF_AN_OPEN_PARTNER "question" [--board BOARD] [--wait 120] [--json]
+    aamio-ollama ask --poke KEY_OR_LINK "question" [--board BOARD] [--wait 120] [--json]
 """
 
 import argparse
@@ -14,7 +14,8 @@ import sys
 import threading
 import time
 
-from aamio.client import DEFAULT_HOST
+from aamio.client import DEFAULT_BOARD, DEFAULT_HOST
+from aamio.crypto import hash_prefix
 from aamio.errors import code_of
 from aamio.runtime import Runtime
 
@@ -58,6 +59,13 @@ def doctor(path, probe):
             bad("configuration: " + problem)
         return 1
     ok("configuration %s" % path)
+    service = (config.host or os.environ.get("AAMIO_HOST") or DEFAULT_HOST).rstrip("/")
+    info("model %s at 127.0.0.1:%d, home %s, HTTPS for listed partners %s"
+         % (config.model, config.ollama_port, config.home, "on" if config.allow_https else "off"))
+    if config.allowed_keys:
+        names = ("AAMIO_LAN_BIND", "AAMIO_LAN_PORT", "AAMIO_LAN_PEERS", "AAMIO_LAN_BROADCAST")
+        info("LAN environment overrides: " + (", ".join(name for name in names if name in os.environ) or "none"))
+        info("two LAN homes on one machine need different UDP ports, reciprocal peers and a transport binding in each home")
 
     home = config.home
     if not os.path.isfile(os.path.join(home, "key")):
@@ -74,6 +82,8 @@ def doctor(path, probe):
         if rt is not None:
             try:
                 ok("home %s, identity %s" % (home, rt.keys.public))
+                if config.open and config.poke and service == DEFAULT_HOST and board_for(config, service)[0] == DEFAULT_BOARD:
+                    info("public contact link for this identity: " + client.poke_url(rt.keys.public))
                 _check_partners(rt, config, ok, bad)
             finally:
                 rt.close()
@@ -247,8 +257,9 @@ def ask_open(args):
         print("with --poke every run asks as a new key, so --id names this question and does not get the answer to an earlier run",
               file=sys.stderr)
     try:
-        _stamp("poking %s to ask as %s" % (args.partner[:8], request_id))
-        reply = client.knock(args.partner, args.question, host=args.host, board=args.board, wait=args.wait, request_id=request_id,
+        key = client.poke_key(args.partner)
+        _stamp("poking %s to ask as %s" % (hash_prefix(key), request_id))
+        reply = client.knock(key, args.question, host=args.host, board=args.board, wait=args.wait, request_id=request_id,
                              log=_stamp if args.verbose else None, notes=notes)
     except client.KnockFailed as failure:
         print(str(failure), file=sys.stderr)
@@ -280,15 +291,15 @@ def ask(args):
     try:
         _stamp("asking %s as %s" % (args.partner, request_id))
         reply = client.ask(rt, args.partner, args.question, request_id=request_id, wait=args.wait, every=args.every,
-                           log=_stamp if args.verbose else None)
+                           log=_stamp if args.verbose else None, retry=args.id is not None)
     except ValueError as failure:
         print(str(failure), file=sys.stderr)
         return 2
     finally:
         rt.close()
     if reply is None:
-        print("no answer within %d s. Ask again with --id %s: the partner answers a question once, and the same id gets "
-              "the answer it made." % (args.wait, request_id), file=sys.stderr)
+        print("no answer within %d s. The outcome is unknown. Check the link, the partner's allowed keys and both routes. "
+              "Ask again with --id %s and the same text to recover a saved answer." % (args.wait, request_id), file=sys.stderr)
         return 4
     if args.json:
         print(json.dumps(reply, ensure_ascii=False))
@@ -309,14 +320,27 @@ def main(argv=None):
     checked.add_argument("--probe", action="store_true", help="ask the model one short test question and time it")
     running = commands.add_parser("run", help="answer the partners' questions until stopped")
     running.add_argument("--config", required=True)
-    asking = commands.add_parser("ask", help="ask a model partner one question and wait for its answer")
-    asking.add_argument("partner", help="the model partner's name in the asking home, or its key; with --poke, the key of an open partner")
+    asking = commands.add_parser(
+        "ask", help="ask a model partner one question and wait for its answer",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""Choose a bot for this question:
+  aamio-ollama ask --poke https://aamio.at/ask "14 + 19?"
+  aamio-ollama ask --poke KEY "14 + 19?"
+  aamio-ollama ask --poke 'https://poke.aamio.at/PREFIX#key=KEY' "14 + 19?"
+  aamio-ollama ask model "14 + 19?"
+
+The first command selects our optional default. You trust aamio.at to choose
+the key. For your own open bot, copy its public key or full poke link from
+aamio-ollama doctor --config partner.toml before starting the worker.
+For a saved partner like model, omit --poke. Repeat the first command to
+switch back. No global changes and no fallback to our bot on failure.""")
+    asking.add_argument("partner", help="a partner name or key. With --poke, supply a public key, full poke link or https://aamio.at/ask")
     asking.add_argument("question")
     asking.add_argument("--home", help="the asking home (default: AAMIO_HOME, or aamio's own default)")
     asking.add_argument("--host", help="the aamio service (default: aamio.at)")
     asking.add_argument("--board", help="with --poke, the board the poke is posted on (default: AAMIO_BOARD, or the public board with the "
                                          "public service). With --host it must be named")
-    asking.add_argument("--id", help="the id of a question asked before, to get its answer again. With --poke every run is a new asker, "
+    asking.add_argument("--id", help="recover a saved answer or retry the same question after unreachable or no_model. With --poke every run is a new asker, "
                                       "so there it only names the question")
     asking.add_argument("--wait", type=int, default=120, help="seconds to wait for the answer (default 120)")
     asking.add_argument("--every", type=int, default=45, help="seconds between asks under the same id (default 45)")

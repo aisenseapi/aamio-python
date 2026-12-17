@@ -5,8 +5,8 @@ An ask is an ordinary aamio message to the partner. The question is the body's t
     {"text": "What does E12 mean? E12 = low voltage.", "data": {"ollama": {"v": 1, "kind": "ask", "id": "<32 hex>"}}}
 
 The one who asks picks the id at random, and uses it again only for the same question, when it does not know whether
-the question or its answer arrived. The partner answers a question once: the same id again gets the answer already
-made, without the model being asked again.
+the question or its answer arrived. The partner answers a question once. Only a named partner's fresh retry tag
+can reopen an unavailable model's error. A retransmission in the same attempt keeps that tag, if any.
 
 The answer goes to the key that asked, with the same id, with re naming the envelope it answers, and with a mark that
 says it was sent by a program, so that no partner that answers by itself answers it in turn:
@@ -25,6 +25,7 @@ greeting a poke gets: marked as sent by a program like an answer, and an answer 
 import hashlib
 import json
 import re
+import time
 import uuid
 from dataclasses import dataclass
 
@@ -46,9 +47,17 @@ def new_id():
     return uuid.uuid4().hex
 
 
-def ask_data(request_id):
-    """data for an ask."""
-    return {"ollama": {"v": VERSION, "kind": "ask", "id": request_id}}
+def new_retry():
+    """One ordered tag per explicit retry. Only the asker's own tags are compared, never two machines' clocks."""
+    return "%016x%s" % (time.time_ns(), uuid.uuid4().hex[-16:])
+
+
+def ask_data(request_id, retry=None):
+    """data for an ask. Ordinary asks and their automatic repeats keep the original v1 format."""
+    spec = {"v": VERSION, "kind": "ask", "id": request_id}
+    if retry is not None:
+        spec["retry"] = retry
+    return {"ollama": spec}
 
 
 def reply_data(request_id, kind="answer", code=None):
@@ -91,6 +100,7 @@ class Ask:
     via: str
     # Where the answer goes when the one who asked is no partner: the address its own message named. None for a partner.
     reply_to: str = None
+    retry: str = None
 
 
 def _question(body, max_question_bytes):
@@ -196,6 +206,9 @@ def parse_ask(entry, allowed_keys, max_question_bytes):
     request_id = spec.get("id")
     if not isinstance(request_id, str) or not ID.fullmatch(request_id):
         return None, "bad_id"
+    retry = spec.get("retry")
+    if "retry" in spec and (not isinstance(retry, str) or not ID.fullmatch(retry)):
+        return None, "bad_retry"
     sha = entry.get("sha256")
     if not isinstance(sha, str) or not SHA256.fullmatch(sha):
         return None, "bad_hash"
@@ -203,7 +216,7 @@ def parse_ask(entry, allowed_keys, max_question_bytes):
     if text is None:
         return None, why
     via = entry.get("via") or entry.get("channel") or "https"
-    return Ask(peer, request_id, sha, text, question_sha(text), str(via)), None
+    return Ask(peer, request_id, sha, text, question_sha(text), str(via), retry=retry), None
 
 
 def parse_reply(entry, partner_key, request_id):

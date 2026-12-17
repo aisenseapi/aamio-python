@@ -14,6 +14,8 @@ the second is counted and never answered. Two partners may use the same id; the 
 
 The question's text is kept only until the model has answered it; after that its sha256 is enough to know it again.
 The answer is kept until the row is pruned, so it can go again when the same question comes again.
+Only an explicit retry by a named partner after unreachable or no_model can put a question back before the model.
+One ordered tag per row keeps retransmissions of that attempt and earlier ones from doing it again.
 
 Questions that came through the door of the open mode wait in a queue of their own, as long as the partners', and a
 partner's question goes to the model before any of them: a crowd at the door takes no partner's place, and makes no
@@ -35,6 +37,10 @@ import time
 SCHEMA_VERSION = "2"
 OPEN = ("received", "generating")
 DONE = ("delivered", "uncertain", "failed")
+RETRYABLE_OUTAGES = ("unreachable", "no_model")
+# The notice a question at the door gets when the queue had no room for it. No question was taken, so once the notice
+# has gone the same id asked again is a new try, not the same job.
+BUSY = "busy"
 # The row of a day that counts for every key together.
 EVERYONE = "*"
 
@@ -45,6 +51,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     request_id TEXT NOT NULL,
     question_sha TEXT NOT NULL,
     envelope_sha TEXT NOT NULL,
+    retry TEXT,
     via TEXT,
     reply_to TEXT,
     question TEXT,
@@ -110,6 +117,7 @@ ERROR_TEXTS = {
     "interrupted": "The partner stopped while the model was answering, more times than it tries.",
     "quota_key": "This key has asked as many questions as one key may in a day here. Ask again tomorrow.",
     "quota_total": "This partner has answered as many questions as it does in a day. Ask again tomorrow.",
+    "busy": "This partner has as many questions waiting as it takes, so this one was not taken. Ask again in a few minutes.",
 }
 
 
@@ -153,6 +161,9 @@ class Jobs:
                 self.db.execute("UPDATE meta SET value=? WHERE key='schema'", (SCHEMA_VERSION,))
             elif found["value"] != SCHEMA_VERSION:
                 raise JobsError("the queue in %s has schema %s, and this version of aamio-ollama knows %s" % (path, found["value"], SCHEMA_VERSION))
+            # An additive, nullable field. Older readers of schema 2 name their insert columns and ignore it.
+            if not any(row["name"] == "retry" for row in self.db.execute("PRAGMA table_info(jobs)")):
+                self.db.execute("ALTER TABLE jobs ADD COLUMN retry TEXT")
 
     def close(self):
         self.db.close()
@@ -210,7 +221,7 @@ class Jobs:
     # ------------------------------------------------------------------ what comes in
 
     def take(self, ask, max_pending, max_per_peer, resend_gap, quota=None):
-        """An ask into the queue: new, same, resend, resend_later, conflict, full or peer_full, and the row it concerns.
+        """An ask into the queue: new, retry, same, resend, resend_later, conflict, full or peer_full, and its row.
 
         max_pending is how many may wait of those that came the way this one did: through the door, or from a partner.
 
@@ -221,7 +232,21 @@ class Jobs:
         now = self._now()
         with self._write():
             job = self._row(ask.peer, ask.request_id)
-            if job is None:
+            if job is not None and job["question_sha"] != ask.question_sha:
+                self.db.execute("INSERT INTO conflicts (peer, request_id, question_sha, at) VALUES (?, ?, ?, ?)",
+                                (ask.peer, ask.request_id, ask.question_sha, now))
+                return "conflict", job
+            if job is not None and job["kind"] == "error" and job["code"] == BUSY and job["state"] in DONE + ("submitted",):
+                # Only the notice that the queue was full stands here, and it has gone. Asked again, the question is
+                # taken if there is room now. A notice still waiting to go stays, and goes to the newest address.
+                self.db.execute("DELETE FROM jobs WHERE peer=? AND request_id=?", (ask.peer, ask.request_id))
+                job = None
+            named = quota is None and ask.via != "door" and ask.reply_to is None
+            tag = ask.retry if named else None
+            newer = job is not None and tag is not None and tag > (job["retry"] or "")
+            retry = (newer and job["via"] != "door" and job["reply_to"] is None and job["kind"] == "error"
+                     and job["code"] in RETRYABLE_OUTAGES and job["state"] in DONE + ("ready", "submitted"))
+            if job is None or retry:
                 if self._waiting(ask.via == "door") >= max_pending:
                     return "full", None
                 if self._open_count(ask.peer) >= max_per_peer:
@@ -234,16 +259,25 @@ class Jobs:
                         return "quota_total", None
                     for who in (ask.peer, EVERYONE):
                         self._count(day, who, "asked")
-                self.db.execute("INSERT INTO jobs (peer, request_id, question_sha, envelope_sha, via, reply_to, question, state, created_at, updated_at) "
-                                "VALUES (?, ?, ?, ?, ?, ?, ?, 'received', ?, ?)",
-                                (ask.peer, ask.request_id, ask.question_sha, ask.envelope_sha, ask.via, ask.reply_to, ask.text, now, now))
+                if retry:
+                    # No answer exists. Start a fresh model budget immediately, even if an automatic repeat has
+                    # scheduled the previous error for another send. The new request supplies the exact text again.
+                    return "retry", self._set(job, state="received", question=ask.text, retry=tag, asked=job["asked"] + 1,
+                                              envelope_sha=ask.envelope_sha, via=ask.via, created_at=now, next_try_at=now,
+                                              answer=None, kind=None, code=None, note=None, model_tries=0, send_tries=0,
+                                              resends=0, last_sent_at=None, send_ref=None, ended=None, transport_outcome=None)
+                self.db.execute("INSERT INTO jobs (peer, request_id, question_sha, envelope_sha, via, reply_to, question, retry, state, created_at, updated_at) "
+                                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'received', ?, ?)",
+                                (ask.peer, ask.request_id, ask.question_sha, ask.envelope_sha, ask.via, ask.reply_to, ask.text, tag, now, now))
                 return "new", self._row(ask.peer, ask.request_id)
-            if job["question_sha"] != ask.question_sha:
-                self.db.execute("INSERT INTO conflicts (peer, request_id, question_sha, at) VALUES (?, ?, ?, ?)",
-                                (ask.peer, ask.request_id, ask.question_sha, now))
-                return "conflict", job
+            if job["retry"] and (tag or "") < job["retry"] and job["state"] in OPEN + ("ready", "sending"):
+                # A delayed copy, including one through the door, must not redirect a pending retry's reply.
+                return "same", job
             # The same question again. The answer names the newest envelope that asked, which the asker surely holds.
             fields = {"envelope_sha": ask.envelope_sha, "asked": job["asked"] + 1, "via": ask.via}
+            if newer:
+                # Record a retry that joined a pending attempt too, before its own automatic repeats can arrive.
+                fields["retry"] = tag
             if ask.reply_to is not None:
                 # The address the newest ask named: whoever asks again may have a new inbox by now.
                 fields["reply_to"] = ask.reply_to

@@ -500,3 +500,25 @@ def test_a_commit_a_reader_held_up_leaves_the_queue_able_to_write_once_the_reade
     finally:
         reader.close()
         queue.close()
+
+
+def test_a_busy_notice_stays_until_it_has_gone_and_then_the_same_question_is_taken_as_new(jobs):
+    """A full queue took nothing, so the notice that says so is no answer. Before it has gone it stays, and goes to the
+    newest address. After, the same id asked again is a new try. The same id with another question stays a conflict."""
+    assert jobs.tell(knock(), "busy")["state"] == "ready"
+    outcome, row = at_the_door(jobs, knock(reply_to="tsrqponmlkjihgfedcba"))
+    assert outcome == "same" and (row["kind"], row["code"], row["reply_to"]) == ("error", "busy", "tsrqponmlkjihgfedcba")
+    jobs.sent(jobs.claim_answer(), "stored", None, None, 0)
+    assert at_the_door(jobs, knock(text="Noe annet?"))[0] == "conflict"
+    assert at_the_door(jobs, knock(), pending=0)[0] == "full"
+    assert jobs.db.execute("SELECT COUNT(*) FROM jobs").fetchone()[0] == 0
+    outcome, row = at_the_door(jobs, knock())
+    assert outcome == "new" and row["state"] == "received" and row["question"] == "Hva er 2 + 2?" and row["kind"] is None
+
+
+def test_only_the_busy_notice_is_no_answer(jobs):
+    """Every other error a question got stands as its answer: the same id asked again gets it again."""
+    jobs.tell(knock(), "quota_key")
+    jobs.sent(jobs.claim_answer(), "stored", None, None, 0)
+    outcome, row = at_the_door(jobs, knock())
+    assert outcome in ("resend", "resend_later") and row["code"] == "quota_key"

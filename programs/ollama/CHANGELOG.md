@@ -4,6 +4,24 @@ aamio-ollama. Dates are the day the version was committed; it is tagged on
 release, and the two are the same day. Every entry says what changed for
 somebody using it.
 
+## 0.2.3 - 2026-12-17
+
+- Pass `https://aamio.at/ask` to `ask --poke` to use the partner selected
+  by aamio.at. A full contact link or public key still pins the partner
+  without a lookup.
+- Ask an open partner with a full public poke link. The same link keeps
+  working when the owner changes the model and keeps the identity.
+  `doctor` prints that link for an open partner on the public service.
+- A named partner can explicitly retry the same question after an unavailable
+  or missing model. Automatic copies do not start new attempts.
+- A question at the door that finds the queue full is told so with the error
+  `busy`, once a day for each key as the quota notice is, instead of waiting
+  out its whole time for nothing. Once the notice has gone, the same id asked
+  again is taken if there is room. A full queue is counted among the refusals,
+  for named partners too.
+- Show an explicit first HTTP 403 immediately. Clarify silent timeouts and
+  show operators how to compare LAN settings.
+
 ## 0.2.2 - 2026-12-14
 
 - **A second start no longer touches the queue of the one that runs.** A

@@ -6,22 +6,29 @@ An answer is taken only from the partner's own key and only under this question'
 answer to an earlier question, is never taken for this one.
 """
 
+import http.client
 import json
 import os
+import re
+import ssl
 import time
+from contextlib import closing
 
 from aamio import gate as aamio_gate
 from aamio.client import DEFAULT_HOST, AamioClient, make_read_key, write_address
-from aamio.crypto import Keys, board_delete_signing_input, board_signing_input, hash_prefix, is_envelope, is_key, thread_signing_input
+from aamio.crypto import Keys, b64url, board_delete_signing_input, board_signing_input, hash_prefix, is_envelope, is_key, thread_signing_input, unb64url
 from aamio.errors import code_of
+from aamio.runtime import SendFailed
 
 from . import protocol
 
 KNOCK_TTL = 900        # seconds the inbox made for one question lives
 KNOCK_WORK = 16        # bits of proof of work it asks of who writes to it: what an open partner does by default
+ASK_ALIAS = "https://aamio.at/ask"
+ASK_TIMEOUT = 5         # seconds for the HTTPS lookup, before the wait for the partner
 
 
-def ask(rt, partner, question, request_id=None, wait=120, every=45, log=None, clock=time.monotonic):
+def ask(rt, partner, question, request_id=None, wait=120, every=45, log=None, clock=time.monotonic, *, retry=None):
     """The answer as a dict (id, kind, code, text, re, sha256, via, asked, asked_as, other_messages), or None after wait
     seconds.
 
@@ -33,28 +40,49 @@ def ask(rt, partner, question, request_id=None, wait=120, every=45, log=None, cl
     found = rt.partner_by_key(partner) if is_key(str(partner)) else rt.partner_by_name(partner)
     if found is None:
         raise ValueError("%s is not a partner in this home: aamio partner add NAME KEY first" % partner)
+    # One token for a deliberate retry, shared by every automatic retransmission.
+    # The CLI also supplies an ID on the first attempt, so it passes retry explicitly.
+    if retry is None:
+        retry = request_id is not None
     request_id = request_id or protocol.new_id()
     if not protocol.ID.fullmatch(request_id):
         raise ValueError("an id is 32 lowercase hex characters")
+    fields = protocol.ask_data(request_id, retry=protocol.new_retry() if retry else None)
     deadline = clock() + wait
     next_ask = clock()
     asked = []
+    unsettled = False
+    refused = False
     others = 0
     while True:
-        if clock() >= next_ask:
+        if not refused and clock() >= next_ask:
             try:
-                sent = rt.send(found["key"], question, data=protocol.ask_data(request_id))
+                sent = rt.send(found["key"], question, data=fields)
                 asked.append(sent.get("sha256"))
                 log("asked %s as %s (%s)" % (found["name"], request_id, sent.get("status") or "stored"))
             except Exception as error:
-                # The partner out of reach now is no reason to stop waiting: the question goes again at the next turn.
-                log("the question did not go (%s); it is asked again in %d s" % (code_of(error), every))
+                if isinstance(error, SendFailed) and error.outcome not in ("never_sent", "refused"):
+                    unsettled = True
+                if isinstance(error, SendFailed) and error.status == 403:
+                    # A later refusal cannot undo a previous delivery or settle a lost response.
+                    if not asked and not unsettled:
+                        raise ValueError("The inbox refused this question (HTTP 403). Check the address and whether this key may write there.") from None
+                    refused = True
+                    log("HTTP 403 on a repeated ask. Waiting only for an earlier answer.")
+                else:
+                    log("the question could not be confirmed (%s). Asking again in %d s" % (code_of(error), every))
             next_ask = clock() + every
         left = deadline - clock()
         if left <= 0:
             return None
         for entry in rt.read(wait=max(1, min(5, int(left)))):
             reply = protocol.parse_reply(entry, found["key"], request_id)
+            # A delayed failure from a previous invocation can precede the new
+            # result. A saved successful answer remains valid across attempts.
+            if (retry and reply is not None and reply["kind"] == "error"
+                    and reply["code"] in ("unreachable", "no_model") and reply["re"] not in asked):
+                others += 1
+                continue
             if reply is not None:
                 reply.update(asked=len(asked), asked_as=asked, other_messages=others)
                 return reply
@@ -63,6 +91,45 @@ def ask(rt, partner, question, request_id=None, wait=120, every=45, log=None, cl
 
 class KnockFailed(ValueError):
     """The question could not be asked: what stopped it, in words for whoever typed the command."""
+
+
+def poke_url(key):
+    """The stable contact link used by the field terminal. It contains only a public key."""
+    return "https://poke.aamio.at/%s#key=%s" % (hash_prefix(key), key)
+
+
+def _ask_link():
+    """Ask the public domain once for its choice of partner. Never visit the Location."""
+    try:
+        with closing(http.client.HTTPSConnection("aamio.at", timeout=ASK_TIMEOUT, context=ssl.create_default_context())) as conn:
+            conn.request("HEAD", "/ask")
+            with conn.getresponse() as response:
+                locations = response.headers.get_all("Location", [])
+                if response.status != 302 or len(locations) != 1:
+                    raise KnockFailed("expected one contact link in a 302 response from " + ASK_ALIAS)
+                return locations[0]
+    except (OSError, http.client.HTTPException) as error:
+        raise KnockFailed("could not look up %s (%s)" % (ASK_ALIAS, type(error).__name__)) from None
+
+
+def poke_key(target):
+    """A key and a full contact link are local. Only the exact public alias makes an HTTPS request."""
+    alias = target in (ASK_ALIAS, ASK_ALIAS + "/")
+    if alias:
+        target = _ask_link()
+    if not alias and isinstance(target, str) and re.fullmatch(r"[A-Za-z0-9_-]{43}", target):
+        key = target
+    elif isinstance(target, str) and re.fullmatch(r"https://poke\.aamio\.at/[0-9a-f]{8}#key=[A-Za-z0-9_-]{43}", target):
+        key = target.split("#key=")[1]
+        if poke_url(key) != target:
+            raise KnockFailed("the poke URL prefix does not match its public key")
+    elif alias:
+        raise KnockFailed("expected a full https://poke.aamio.at/PREFIX#key=KEY contact link from " + ASK_ALIAS)
+    else:
+        raise KnockFailed("with --poke the partner is named by its key (43 characters), https://poke.aamio.at/PREFIX#key=KEY or " + ASK_ALIAS)
+    if not is_key(key) or b64url(unb64url(key)) != key:
+        raise KnockFailed("the partner's public key must be canonical base64url")
+    return key
 
 
 def knock(partner_key, question, host=None, board=None, wait=120, request_id=None, log=None, clock=time.monotonic, client=None, notes=None):
@@ -79,8 +146,7 @@ def knock(partner_key, question, host=None, board=None, wait=120, request_id=Non
     """
     log = log or (lambda line: None)
     notes = notes if notes is not None else []
-    if not is_key(str(partner_key)):
-        raise KnockFailed("with --poke the partner is named by its key, 43 characters as aamio whoami shows one")
+    partner_key = poke_key(partner_key)
     request_id = request_id or protocol.new_id()
     if not protocol.ID.fullmatch(request_id):
         raise KnockFailed("an id is 32 lowercase hex characters")

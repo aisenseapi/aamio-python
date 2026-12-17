@@ -7,4 +7,4 @@ cli.py the command line.
 """
 
 NAME = "aamio-ollama"
-__version__ = "0.2.2"
+__version__ = "0.2.3"

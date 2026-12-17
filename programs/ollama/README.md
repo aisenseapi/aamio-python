@@ -29,8 +29,50 @@ list` does not show it.
 pip install aamio-ollama
 ```
 
-It needs Python 3.11 or later, aamio 0.7.6 or later, and Ollama running on the
-same machine.
+It needs Python 3.11 or later and aamio 0.7.6 or later. Only the machine
+that answers needs to run Ollama.
+
+## Choose who answers
+
+**Try our public bot.** Our optional default is `https://aamio.at/ask`.
+Choose it explicitly for a question. This lets aamio.at select the bot's
+key, which can change. The poke is public. The question is sealed to that bot.
+
+```powershell
+aamio-ollama ask --poke https://aamio.at/ask "What is 14 plus 19?"
+```
+
+**Use your own open bot.** On the bot machine, set up [open mode](#the-open-mode)
+with `open = true`, `poke = true` and the public service and board. Before
+starting the worker, run these commands in order. If the worker is running,
+stop it cleanly first so that `doctor` can open the home.
+
+```powershell
+aamio-ollama doctor --config partner.toml
+aamio-ollama run --config partner.toml
+```
+
+Copy the entire `public contact link for this identity` from `doctor`,
+including `#key=…`, or copy the public key on the `identity` line.
+On the asking machine, replace the example link or `KEY` below with that
+value. Pick one command.
+
+```powershell
+aamio-ollama ask --poke 'https://poke.aamio.at/PREFIX#key=KEY' "What is 14 plus 19?"
+aamio-ollama ask --poke KEY "What is 14 plus 19?"
+```
+
+**Use a named partner.** If you saved your bot as `model` in the asking
+home as shown [below](#set-up-two-machines), omit `--poke`. This uses its
+configured route without posting a public poke.
+
+```powershell
+aamio-ollama ask --home C:\aamio\terminal model "What is 14 plus 19?"
+```
+
+To switch back, run the first command again with `--poke https://aamio.at/ask`.
+Each choice applies to one command. Nothing changes globally. If your bot
+fails, the client never forwards your question to our public bot.
 
 ## Set up two machines
 
@@ -75,9 +117,35 @@ aamio --home C:\aamio\terminal transport bind model lan
 aamio-ollama ask --home C:\aamio\terminal model "What does E12 mean? E12 = low voltage."
 ```
 
-`ask` prints the answer. When none comes within `--wait` seconds, it says
-the question's id. `--id` with that id asks the same question again and gets
-the answer the partner made already, without the model working again.
+`ask` prints the answer. If `--wait` expires, exit 4 means the outcome is
+unknown. Check the route and the terminal's key with the operator. With the
+same home, text and `--id`, a saved answer is returned without running the
+model again. If the last result was `unreachable` or `no_model`, fix the
+model first. A deliberate retry with that ID can then run it again on an
+updated partner. Update both ends for this behaviour. Older partners may
+still replay the error. A new ID is a new question.
+
+For a first send explicitly refused with HTTP 403 the command exits 2.
+An earlier uncertain send may still have reached the partner. A later
+refusal cannot settle it. A model error exits 3. Only an answer exits 0.
+
+### Two homes on one PC
+
+Use separate terminals and the two `transport bind` commands above. Set
+these in the model terminal before starting the worker. In the asking
+terminal swap 47475 and 47476. Each listener needs an unused UDP port.
+
+```powershell
+$env:AAMIO_LAN_BIND = '127.0.0.1'
+$env:AAMIO_LAN_PORT = '47475'
+$env:AAMIO_LAN_PEERS = '127.0.0.1:47476'
+$env:AAMIO_LAN_BROADCAST = 'none'
+```
+
+The TOML file names the model, home, policy and local Ollama port. Keys
+and transport bindings belong to each home. The four variables above are
+settings of the LAN transport in the process that starts it. Run
+`doctor --config partner.toml --probe` in that terminal to check the setup.
 
 ## The open mode
 
@@ -118,13 +186,26 @@ The board the pokes are looked for on is named apart from the service: with
 service of your own and no board named, `run` does not start with `poke`,
 since the board would else be the public one.
 
-**Try one from any machine:**
+**How the public shortcut works.** When you [choose the public bot](#choose-who-answers)
+with `https://aamio.at/ask`, the client sends one HTTPS `HEAD /ask` to `aamio.at` with a
+five-second socket timeout. This lookup carries no question. The client
+requires a 302 response with one complete, valid poke link in `Location`.
+It checks that link locally and never follows it. On failure it stops
+before posting. A final slash on the shortcut is optional.
 
-```powershell
-aamio-ollama ask --poke KEY_OF_THE_MODEL_PARTNER "What does E12 mean? E12 = low voltage."
-```
+**How to keep a specific partner.** Use a key you checked with the operator or the corresponding full contact
+link to keep the same identity even if the shortcut changes. Both forms
+skip the HTTPS lookup. The client validates the prefix against the public key locally. It never
+downloads a document from the link. A bare prefix cannot identify a key.
 
-It makes a key and an inbox for the one question, pokes, asks at the door the
+To change partners, replace the link. To change the model behind the
+same link, keep the home and its key, stop the worker cleanly, change
+`model` in its TOML file, check it with `doctor --probe` and start the
+worker again. Verify the new model with a fresh question. A saved answer
+can survive a model change. Do not share the temporary door address or
+expose Ollama's own port. Opening the link in a browser shows the poke page.
+
+`ask --poke` makes a key and an inbox for the one question, pokes, asks at the door the
 greeting names, prints the answer, and takes the poke and the inbox down. No
 home is used. The answer is printed without its control characters, other
 than line breaks and tabs; `--json` gives it as it came.
@@ -173,8 +254,11 @@ than line breaks and tabs; `--json` gives it as it came.
   small model is wrong often.
 - **Every question stands alone.** The model is given nothing of what was
   asked before.
-- **A question that finds the queue full gets no answer.** The one who asks
-  asks again under the same id.
+- **A question that finds the queue full is not taken.** A listed partner's
+  client asks again under the same id, as `ask` does. One who asks through
+  the door asks once, so it is told so with the error `busy`, once a day for
+  each key as the quota notice is, and may ask again later under the same id.
+  A full queue is counted among the refusals either way.
 - **A door lives an hour and holds 200 messages,** which is what an inbox at
   the service does. The partner opens a new one when the one in use has less
   than 25 minutes left or has taken 150, and reads the older ones until they
@@ -208,6 +292,12 @@ The answer goes back to the key that asked:
   and the queue's writing of it makes the model answer again, and then the words
   may differ.
 - **Conflicts:** the same id with another question is never answered.
+- **Retry after an outage:** for a named partner, an explicit new attempt
+  can add `data.ollama.retry` (32 lowercase hex digits). The Python client
+  uses a nanosecond timestamp followed by a random suffix, 16 digits each.
+  Reuse the tag across automatic repeats. Only a newer tag can reopen an
+  outage error. A clock that moved backwards can delay a retry. The job
+  retains one tag. This does not grant open-door callers a quota exception.
 - **Errors:** `kind` is `error` when the model could not answer. A `code` says
   why, such as `unreachable`, `timeout`, `no_model` or `cloud`.
 - **The program mark:** `auto` marks the answer as sent by a program. aamio-ollama
@@ -227,9 +317,10 @@ address its answer goes to:
   and a `reply_to` is a question too. Its id is the first 32 characters of the
   sha256 of its envelope, so one envelope is one question.
 - **The answer** is as above, with `reply_to` naming the door to use next.
-- **Two more error codes:** `quota_key` when the key has asked what one key
-  may in a day, and `quota_total` when the partner has answered what it does
-  in a day.
+- **Three more error codes:** `quota_key` when the key has asked what one key
+  may in a day, `quota_total` when the partner has answered what it does in a
+  day, and `busy` when the queue had no room. A `busy` is not kept as the
+  answer: once it has gone, the same id asked again is taken if there is room.
 - **The greeting a poke gets** carries `data.ollama` with `kind` `hello` and no
   id, the program mark, `post` with the id of the poke, and `reply_to` with
   the door. Its text is `poke_greeting`.
@@ -422,7 +513,7 @@ route, and start it again.
 The worker reads every message that comes to the home. Give it a home of its
 own, not one you read yourself.
 
-## Limits of 0.2.2
+## Limits of 0.2.3
 
 - **One at a time:** one question goes to the model at a time, and text only,
   with one model.
@@ -434,8 +525,9 @@ own, not one you read yourself.
   service may have taken it. It goes again when the same key asks again under
   the same id. Only what is known not to have gone, as when the gate of the
   address could not be read, is tried again by itself.
-- **Not run for strangers yet.** The open mode has run against a copy of the
-  service on one machine, and against no model that anybody could reach.
+- **One public partner so far.** Since 17 December 2026 the open mode runs as
+  our field partner behind `https://aamio.at/ask`, on one PC with one GPU. It
+  is offline whenever that PC is.
 - **The field terminals' own format:** a `body.once` of 16 hex characters
   instead of a version 1 ask is not taken.
 - **A late ending:** a transport can still carry an answer when its send
