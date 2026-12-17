@@ -36,4 +36,4 @@ version = { attr = "aamio_files.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-aamio_files = ["aamio-addon.json"]
+aamio_files = ["aamio-addon.json", "format1.json"]

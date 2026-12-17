@@ -1416,5 +1416,15 @@ class VectorTests(unittest.TestCase):
             ran = subprocess.run([sys.executable, "-I", "-X", "utf8", str(ROOT / "vectors" / "make_format1_vectors.py"),
                                   str(ROOT / "python" / "src"), str(out)], capture_output=True, text=True, timeout=120)
             self.assertEqual(ran.returncode, 0, ran.stderr)
-            self.assertEqual(out.read_bytes(), (ROOT / "vectors" / "format1.json").read_bytes(),
-                             "vectors/format1.json is not what this edition writes: run vectors/make_format1_vectors.py")
+            for kept in (ROOT / "vectors" / "format1.json", ROOT / "python" / "src" / "aamio_files" / "format1.json"):
+                self.assertEqual(out.read_bytes(), kept.read_bytes(),
+                                 "%s is not what this edition writes: run vectors/make_format1_vectors.py" % kept.name)
+
+    def test_the_program_writes_utf_8_on_a_pipe_as_on_a_console(self):
+        import subprocess
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")}
+        # The same imports as this test, the core of this tree among them: the program reads the core before its options.
+        env["PYTHONPATH"] = os.pathsep.join([str(ROOT / "python" / "src")] + [entry for entry in sys.path if entry])
+        ran = subprocess.run([sys.executable, "-c", "import sys; from aamio_files.transfer import main; sys.argv = ['aamio-files', '--help']; main()"],
+                             capture_output=True, env=env, timeout=60)
+        self.assertIn("Send én liten fil".encode("utf-8"), ran.stdout, ran.stdout[:200])

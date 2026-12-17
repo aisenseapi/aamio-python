@@ -1,7 +1,8 @@
 """Format-1 vectors for aamio-files, written from the Python edition, which the Node and PHP editions and the browser
-core meet. Run with the folder that holds the package aamio_files and the file to write:
+core meet. Run with the folder that holds the package aamio_files and the files to write, the same bytes to each: the
+one beside this script, and the copy the Python distribution ships in its package:
 
-    python -I -X utf8 vectors/make_format1_vectors.py python/src vectors/format1.json
+    python -I -X utf8 vectors/make_format1_vectors.py python/src vectors/format1.json python/src/aamio_files/format1.json
 
 Every outcome is what the Python edition does: a name it takes or refuses, an offer it inspects, the offer it makes of
 a file, the frame it finds in a message, a data packet it stores or refuses, and an owner's accept rule it reads and
@@ -242,8 +243,8 @@ vectors = {
     "packets": packets,
     "rules": {"offers": RULE_OFFERS, "texts": rules},
 }
-out = Path(sys.argv[2])
-out.parent.mkdir(parents=True, exist_ok=True)
-out.write_text(json.dumps(vectors, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
-print("wrote %s: %d names, %d offers, %d offers from bytes, %d frames, %d packets, %d rules" % (
-    out, len(names), len(offers), len(offers_from_bytes), len(frames), len(packets), len(rules)))
+for out in map(Path, sys.argv[2:]):
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(vectors, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+    print("wrote %s: %d names, %d offers, %d offers from bytes, %d frames, %d packets, %d rules" % (
+        out, len(names), len(offers), len(offers_from_bytes), len(frames), len(packets), len(rules)))
