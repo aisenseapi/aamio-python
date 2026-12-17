@@ -3,6 +3,15 @@
 aamio-files, the add-on. Dates are the day the version was committed. Every
 entry says what changed for somebody using it.
 
+## 0.4.5 - 2026-12-17
+
+- The same number as the Node edition, which gains `aamio-files/core` for a browser, and the first PHP edition. The
+  Python edition does not change: the file format, the add-on and the `aamio-files` command are as in 0.4.4.
+- Format 1 is written down as vectors, `vectors/format1.json`, which this edition writes with
+  `vectors/make_format1_vectors.py`: the names it takes, the offers it inspects and makes, the frame it finds in a
+  message, the data packets it stores or refuses and the rules it decides. The Node and PHP editions and the browser
+  core are held to the same file, and a test here says when the file is no longer what this edition writes.
+
 ## 0.4.4 - 2026-12-15
 
 - It installs beside any aamio from 0.7.10 in the 0.7 series (`aamio>=0.7.10,<0.8`). 0.4.3 asked for `<0.7.13`, so

@@ -40,7 +40,7 @@ Hovedsuiten i aamio-python kjører kontrollen og prøvene herfra mot kjernen i t
 
 ## Avgrensning
 
-Versjon 0.4.2 støtter aamio 0.7.10 og 0.7.11 og bruker samme meldingsformat som 0.2.0 til 0.4.1. Standardmottakeren fornyer presence mens den venter på et filtilbud i innboksen, og følger innboksen når runtimen gir den ny adresse. En partner som er bundet til en lokal transport, får fila over den, innenfor grensene for mediet.
+Versjon 0.4.5 støtter aamio fra 0.7.10 i 0.7-serien og bruker samme meldingsformat som 0.2.0 til 0.4.4. Formatet står som prøvevektorer i [vectors/format1.json](vectors/format1.json), som denne utgaven skriver, og som Node- og PHP-utgaven og nettleserdelen `aamio-files/core` på npm prøves mot. Standardmottakeren fornyer presence mens den venter på et filtilbud i innboksen, og følger innboksen når runtimen gir den ny adresse. En partner som er bundet til en lokal transport, får fila over den, innenfor grensene for mediet.
 
 I feltprøven fant PC-en mottakeren etter 133,8 sekunder. På CardputerZero kom Groks tilbud etter 207,56 sekunder. Begge avsendere fikk signert lagringskvittering. Hva som er endret fra versjon til versjon, står i [CHANGELOG.md](CHANGELOG.md).
 

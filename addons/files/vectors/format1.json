@@ -1,0 +1,1985 @@
+{
+ "format": 1,
+ "edition": "aamio-files 0.4.5 (Python)",
+ "limit": 16384,
+ "names": [
+  {
+   "name": "rapport.txt",
+   "ok": true
+  },
+  {
+   "name": "a",
+   "ok": true
+  },
+  {
+   "name": "Ab9",
+   "ok": true
+  },
+  {
+   "name": "Øvelse 1.txt",
+   "ok": true
+  },
+  {
+   "name": "日本語.txt",
+   "ok": true
+  },
+  {
+   "name": "a-b_c.d e",
+   "ok": true
+  },
+  {
+   "name": "a  b",
+   "ok": true
+  },
+  {
+   "name": "ß.txt",
+   "ok": true
+  },
+  {
+   "name": "١٢٣",
+   "ok": true
+  },
+  {
+   "name": "ⅷ",
+   "ok": true
+  },
+  {
+   "name": "²",
+   "ok": true
+  },
+  {
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "ok": true
+  },
+  {
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": "øøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøø",
+   "ok": true
+  },
+  {
+   "name": "øøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøø",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøøø",
+   "ok": true
+  },
+  {
+   "name": "",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": " a",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": "a ",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": "a.",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": ".a",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": "-a",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": "_a",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": "a/b",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": "a\\b",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": "a:b",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": "a*b",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": "a\tb",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": "á",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": "😀",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": "a😀",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": "CON",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": "con.txt",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": "CON .txt",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": "Con.tar.gz",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": "NUL",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": "LPT1",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": "LPT0",
+   "ok": true
+  },
+  {
+   "name": "COM9",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": "COM¹",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": "COM¹.txt",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": "COM⁴",
+   "ok": true
+  },
+  {
+   "name": "AUX1",
+   "ok": true
+  },
+  {
+   "name": "CONIN$",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": "conout$.log",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": 5,
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": null,
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": [
+    "a"
+   ],
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "name": true,
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  }
+ ],
+ "offers": [
+  {
+   "label": "good",
+   "frame_json": "{\"v\": 1, \"kind\": \"offer\", \"id\": \"0123456789abcdef0123456789abcdef\", \"name\": \"rapport.txt\", \"size\": 400, \"sha256\": \"abababababababababababababababababababababababababababababababab\"}",
+   "ok": true
+  },
+  {
+   "label": "size 0",
+   "frame_json": "{\"v\": 1, \"kind\": \"offer\", \"id\": \"0123456789abcdef0123456789abcdef\", \"name\": \"rapport.txt\", \"size\": 0, \"sha256\": \"abababababababababababababababababababababababababababababababab\"}",
+   "ok": true
+  },
+  {
+   "label": "size 16384",
+   "frame_json": "{\"v\": 1, \"kind\": \"offer\", \"id\": \"0123456789abcdef0123456789abcdef\", \"name\": \"rapport.txt\", \"size\": 16384, \"sha256\": \"abababababababababababababababababababababababababababababababab\"}",
+   "ok": true
+  },
+  {
+   "label": "size 16385",
+   "frame_json": "{\"v\": 1, \"kind\": \"offer\", \"id\": \"0123456789abcdef0123456789abcdef\", \"name\": \"rapport.txt\", \"size\": 16385, \"sha256\": \"abababababababababababababababababababababababababababababababab\"}",
+   "ok": false,
+   "reason": "invalid_offer",
+   "fix": "Request a new version-1 offer of at most 16384 bytes."
+  },
+  {
+   "label": "size -1",
+   "frame_json": "{\"v\": 1, \"kind\": \"offer\", \"id\": \"0123456789abcdef0123456789abcdef\", \"name\": \"rapport.txt\", \"size\": -1, \"sha256\": \"abababababababababababababababababababababababababababababababab\"}",
+   "ok": false,
+   "reason": "invalid_offer",
+   "fix": "Request a new version-1 offer of at most 16384 bytes."
+  },
+  {
+   "label": "size 1.0",
+   "frame_json": "{\"v\": 1, \"kind\": \"offer\", \"id\": \"0123456789abcdef0123456789abcdef\", \"name\": \"rapport.txt\", \"size\": 1.0, \"sha256\": \"abababababababababababababababababababababababababababababababab\"}",
+   "ok": false,
+   "reason": "invalid_offer",
+   "fix": "Request a new version-1 offer of at most 16384 bytes."
+  },
+  {
+   "label": "size true",
+   "frame_json": "{\"v\": 1, \"kind\": \"offer\", \"id\": \"0123456789abcdef0123456789abcdef\", \"name\": \"rapport.txt\", \"size\": true, \"sha256\": \"abababababababababababababababababababababababababababababababab\"}",
+   "ok": false,
+   "reason": "invalid_offer",
+   "fix": "Request a new version-1 offer of at most 16384 bytes."
+  },
+  {
+   "label": "size text",
+   "frame_json": "{\"v\": 1, \"kind\": \"offer\", \"id\": \"0123456789abcdef0123456789abcdef\", \"name\": \"rapport.txt\", \"size\": \"400\", \"sha256\": \"abababababababababababababababababababababababababababababababab\"}",
+   "ok": false,
+   "reason": "invalid_offer",
+   "fix": "Request a new version-1 offer of at most 16384 bytes."
+  },
+  {
+   "label": "v 1.0",
+   "frame_json": "{\"v\": 1.0, \"kind\": \"offer\", \"id\": \"0123456789abcdef0123456789abcdef\", \"name\": \"rapport.txt\", \"size\": 400, \"sha256\": \"abababababababababababababababababababababababababababababababab\"}",
+   "ok": false,
+   "reason": "invalid_offer",
+   "fix": "Request a new version-1 offer of at most 16384 bytes."
+  },
+  {
+   "label": "v true",
+   "frame_json": "{\"v\": true, \"kind\": \"offer\", \"id\": \"0123456789abcdef0123456789abcdef\", \"name\": \"rapport.txt\", \"size\": 400, \"sha256\": \"abababababababababababababababababababababababababababababababab\"}",
+   "ok": false,
+   "reason": "invalid_offer",
+   "fix": "Request a new version-1 offer of at most 16384 bytes."
+  },
+  {
+   "label": "v 2",
+   "frame_json": "{\"v\": 2, \"kind\": \"offer\", \"id\": \"0123456789abcdef0123456789abcdef\", \"name\": \"rapport.txt\", \"size\": 400, \"sha256\": \"abababababababababababababababababababababababababababababababab\"}",
+   "ok": false,
+   "reason": "invalid_offer",
+   "fix": "Request a new version-1 offer of at most 16384 bytes."
+  },
+  {
+   "label": "v NaN",
+   "frame_json": "{\"v\": NaN, \"kind\": \"offer\", \"id\": \"0123456789abcdef0123456789abcdef\", \"name\": \"rapport.txt\", \"size\": 400, \"sha256\": \"abababababababababababababababababababababababababababababababab\"}",
+   "ok": false,
+   "reason": "invalid_offer",
+   "fix": "Request a new version-1 offer of at most 16384 bytes."
+  },
+  {
+   "label": "kind data",
+   "frame_json": "{\"v\": 1, \"kind\": \"data\", \"id\": \"0123456789abcdef0123456789abcdef\", \"name\": \"rapport.txt\", \"size\": 400, \"sha256\": \"abababababababababababababababababababababababababababababababab\"}",
+   "ok": false,
+   "reason": "invalid_offer",
+   "fix": "Request a new version-1 offer of at most 16384 bytes."
+  },
+  {
+   "label": "extra key",
+   "frame_json": "{\"v\": 1, \"kind\": \"offer\", \"id\": \"0123456789abcdef0123456789abcdef\", \"name\": \"rapport.txt\", \"size\": 400, \"sha256\": \"abababababababababababababababababababababababababababababababab\", \"more\": 1}",
+   "ok": false,
+   "reason": "invalid_offer",
+   "fix": "Request a new version-1 offer of at most 16384 bytes."
+  },
+  {
+   "label": "no sha256",
+   "frame_json": "{\"v\": 1, \"kind\": \"offer\", \"id\": \"0123456789abcdef0123456789abcdef\", \"name\": \"rapport.txt\", \"size\": 400}",
+   "ok": false,
+   "reason": "invalid_offer",
+   "fix": "Request a new version-1 offer of at most 16384 bytes."
+  },
+  {
+   "label": "id upper case",
+   "frame_json": "{\"v\": 1, \"kind\": \"offer\", \"id\": \"0123456789ABCDEF0123456789ABCDEF\", \"name\": \"rapport.txt\", \"size\": 400, \"sha256\": \"abababababababababababababababababababababababababababababababab\"}",
+   "ok": false,
+   "reason": "invalid_offer",
+   "fix": "Request a new version-1 offer of at most 16384 bytes."
+  },
+  {
+   "label": "id 31",
+   "frame_json": "{\"v\": 1, \"kind\": \"offer\", \"id\": \"0123456789abcdef0123456789abcde\", \"name\": \"rapport.txt\", \"size\": 400, \"sha256\": \"abababababababababababababababababababababababababababababababab\"}",
+   "ok": false,
+   "reason": "invalid_offer",
+   "fix": "Request a new version-1 offer of at most 16384 bytes."
+  },
+  {
+   "label": "id number",
+   "frame_json": "{\"v\": 1, \"kind\": \"offer\", \"id\": 5, \"name\": \"rapport.txt\", \"size\": 400, \"sha256\": \"abababababababababababababababababababababababababababababababab\"}",
+   "ok": false,
+   "reason": "invalid_offer",
+   "fix": "Request a new version-1 offer of at most 16384 bytes."
+  },
+  {
+   "label": "sha256 upper case",
+   "frame_json": "{\"v\": 1, \"kind\": \"offer\", \"id\": \"0123456789abcdef0123456789abcdef\", \"name\": \"rapport.txt\", \"size\": 400, \"sha256\": \"ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB\"}",
+   "ok": false,
+   "reason": "invalid_offer",
+   "fix": "Request a new version-1 offer of at most 16384 bytes."
+  },
+  {
+   "label": "sha256 63",
+   "frame_json": "{\"v\": 1, \"kind\": \"offer\", \"id\": \"0123456789abcdef0123456789abcdef\", \"name\": \"rapport.txt\", \"size\": 400, \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+   "ok": false,
+   "reason": "invalid_offer",
+   "fix": "Request a new version-1 offer of at most 16384 bytes."
+  },
+  {
+   "label": "name CON",
+   "frame_json": "{\"v\": 1, \"kind\": \"offer\", \"id\": \"0123456789abcdef0123456789abcdef\", \"name\": \"CON\", \"size\": 400, \"sha256\": \"abababababababababababababababababababababababababababababababab\"}",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "label": "name with slash",
+   "frame_json": "{\"v\": 1, \"kind\": \"offer\", \"id\": \"0123456789abcdef0123456789abcdef\", \"name\": \"a/b\", \"size\": 400, \"sha256\": \"abababababababababababababababababababababababababababababababab\"}",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "label": "name number",
+   "frame_json": "{\"v\": 1, \"kind\": \"offer\", \"id\": \"0123456789abcdef0123456789abcdef\", \"name\": 5, \"size\": 400, \"sha256\": \"abababababababababababababababababababababababababababababababab\"}",
+   "ok": false,
+   "reason": "invalid_name",
+   "fix": "Use a short filename with letters, digits, spaces, dots, dashes or underscores."
+  },
+  {
+   "label": "repeated key, the last wins",
+   "frame_json": "{\"v\": 1, \"kind\": \"offer\", \"id\": \"0123456789abcdef0123456789abcdef\", \"name\": \"rapport.txt\", \"size\": 400, \"sha256\": \"abababababababababababababababababababababababababababababababab\", \"size\": 16385}",
+   "ok": false,
+   "reason": "invalid_offer",
+   "fix": "Request a new version-1 offer of at most 16384 bytes."
+  },
+  {
+   "label": "a list",
+   "frame_json": "[]",
+   "ok": false,
+   "reason": "invalid_offer",
+   "fix": "Request a new version-1 offer of at most 16384 bytes."
+  },
+  {
+   "label": "null",
+   "frame_json": "null",
+   "ok": false,
+   "reason": "invalid_offer",
+   "fix": "Request a new version-1 offer of at most 16384 bytes."
+  },
+  {
+   "label": "a number",
+   "frame_json": "5",
+   "ok": false,
+   "reason": "invalid_offer",
+   "fix": "Request a new version-1 offer of at most 16384 bytes."
+  }
+ ],
+ "offers_from_bytes": [
+  {
+   "name": "rapport.txt",
+   "content": {
+    "base64": "aGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCg=="
+   },
+   "id": "0123456789abcdef0123456789abcdef",
+   "frame": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac"
+   }
+  },
+  {
+   "name": "tom.txt",
+   "content": {
+    "base64": ""
+   },
+   "id": "0123456789abcdef0123456789abcdef",
+   "frame": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "tom.txt",
+    "size": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   }
+  },
+  {
+   "name": "full.bin",
+   "content": {
+    "repeat": 7,
+    "count": 16384
+   },
+   "id": "0123456789abcdef0123456789abcdef",
+   "frame": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "full.bin",
+    "size": 16384,
+    "sha256": "70986737435b5f89e119558ba7d29e5bb8768dd18c16beaaaa09298bf586b275"
+   }
+  },
+  {
+   "name": "Øvelse 1.txt",
+   "content": {
+    "base64": "w7g="
+   },
+   "id": "0123456789abcdef0123456789abcdef",
+   "frame": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "Øvelse 1.txt",
+    "size": 2,
+    "sha256": "d48b452a88ac264c8b303ab6ecd9e7d12e38fa4b8cd21aa104b5b3acf83accf3"
+   }
+  },
+  {
+   "name": "日本語.txt",
+   "content": {
+    "base64": "5pel5pys"
+   },
+   "id": "0123456789abcdef0123456789abcdef",
+   "frame": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "日本語.txt",
+    "size": 6,
+    "sha256": "cf2abf0c5be326cb922a70f8163f91079c4d9aa8655c60ead89ad545c9de2e92"
+   }
+  },
+  {
+   "name": "over.bin",
+   "content": {
+    "repeat": 7,
+    "count": 16385
+   },
+   "id": "0123456789abcdef0123456789abcdef",
+   "reason": "file_limit"
+  },
+  {
+   "name": "CON",
+   "content": {
+    "base64": "eA=="
+   },
+   "id": "0123456789abcdef0123456789abcdef",
+   "reason": "invalid_name"
+  },
+  {
+   "name": "a/b",
+   "content": {
+    "base64": "eA=="
+   },
+   "id": "0123456789abcdef0123456789abcdef",
+   "reason": "invalid_name"
+  }
+ ],
+ "controls": [
+  {
+   "kind": "accept",
+   "frame": {
+    "v": 1,
+    "kind": "accept",
+    "id": "0123456789abcdef0123456789abcdef",
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   },
+   "text": "aamio-files accept"
+  },
+  {
+   "kind": "decline",
+   "frame": {
+    "v": 1,
+    "kind": "decline",
+    "id": "0123456789abcdef0123456789abcdef",
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   },
+   "text": "aamio-files decline"
+  },
+  {
+   "kind": "cancel",
+   "frame": {
+    "v": 1,
+    "kind": "cancel",
+    "id": "0123456789abcdef0123456789abcdef",
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   },
+   "text": "aamio-files cancel"
+  },
+  {
+   "kind": "failed",
+   "frame": {
+    "v": 1,
+    "kind": "failed",
+    "id": "0123456789abcdef0123456789abcdef",
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   },
+   "text": "aamio-files failed"
+  },
+  {
+   "kind": "saved",
+   "frame": {
+    "v": 1,
+    "kind": "saved",
+    "id": "0123456789abcdef0123456789abcdef",
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   },
+   "text": "aamio-files saved"
+  }
+ ],
+ "frames": [
+  {
+   "label": "accept",
+   "entry_json": "{\"verified\": true, \"encrypted\": true, \"signed\": true, \"from_key\": \"partner-key-as-the-core-gives-it-0000000000\", \"body\": {\"from\": \"00000000\", \"text\": \"aamio-files accept\", \"data\": {\"files\": {\"v\": 1, \"kind\": \"accept\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"abababababababababababababababababababababababababababababababab\"}}, \"seen\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+   "key": "partner-key-as-the-core-gives-it-0000000000",
+   "kinds": [
+    "accept",
+    "decline"
+   ],
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   },
+   "body_only": true,
+   "frame": {
+    "v": 1,
+    "kind": "accept",
+    "id": "0123456789abcdef0123456789abcdef",
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   }
+  },
+  {
+   "label": "decline",
+   "entry_json": "{\"verified\": true, \"encrypted\": true, \"signed\": true, \"from_key\": \"partner-key-as-the-core-gives-it-0000000000\", \"body\": {\"from\": \"00000000\", \"text\": \"aamio-files decline\", \"data\": {\"files\": {\"v\": 1, \"kind\": \"decline\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"abababababababababababababababababababababababababababababababab\"}}, \"seen\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+   "key": "partner-key-as-the-core-gives-it-0000000000",
+   "kinds": [
+    "accept",
+    "decline"
+   ],
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   },
+   "body_only": true,
+   "frame": {
+    "v": 1,
+    "kind": "decline",
+    "id": "0123456789abcdef0123456789abcdef",
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   }
+  },
+  {
+   "label": "saved",
+   "entry_json": "{\"verified\": true, \"encrypted\": true, \"signed\": true, \"from_key\": \"partner-key-as-the-core-gives-it-0000000000\", \"body\": {\"from\": \"00000000\", \"text\": \"aamio-files saved\", \"data\": {\"files\": {\"v\": 1, \"kind\": \"saved\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"abababababababababababababababababababababababababababababababab\"}}, \"seen\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+   "key": "partner-key-as-the-core-gives-it-0000000000",
+   "kinds": [
+    "saved",
+    "failed"
+   ],
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   },
+   "body_only": true,
+   "frame": {
+    "v": 1,
+    "kind": "saved",
+    "id": "0123456789abcdef0123456789abcdef",
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   }
+  },
+  {
+   "label": "failed",
+   "entry_json": "{\"verified\": true, \"encrypted\": true, \"signed\": true, \"from_key\": \"partner-key-as-the-core-gives-it-0000000000\", \"body\": {\"from\": \"00000000\", \"text\": \"aamio-files failed\", \"data\": {\"files\": {\"v\": 1, \"kind\": \"failed\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"abababababababababababababababababababababababababababababababab\"}}, \"seen\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+   "key": "partner-key-as-the-core-gives-it-0000000000",
+   "kinds": [
+    "saved",
+    "failed"
+   ],
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   },
+   "body_only": true,
+   "frame": {
+    "v": 1,
+    "kind": "failed",
+    "id": "0123456789abcdef0123456789abcdef",
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   }
+  },
+  {
+   "label": "cancel",
+   "entry_json": "{\"verified\": true, \"encrypted\": true, \"signed\": true, \"from_key\": \"partner-key-as-the-core-gives-it-0000000000\", \"body\": {\"from\": \"00000000\", \"text\": \"aamio-files cancel\", \"data\": {\"files\": {\"v\": 1, \"kind\": \"cancel\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"abababababababababababababababababababababababababababababababab\"}}, \"seen\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+   "key": "partner-key-as-the-core-gives-it-0000000000",
+   "kinds": [
+    "cancel"
+   ],
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   },
+   "body_only": true,
+   "frame": {
+    "v": 1,
+    "kind": "cancel",
+    "id": "0123456789abcdef0123456789abcdef",
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   }
+  },
+  {
+   "label": "accept with no agreement",
+   "entry_json": "{\"verified\": true, \"encrypted\": true, \"signed\": true, \"from_key\": \"partner-key-as-the-core-gives-it-0000000000\", \"body\": {\"from\": \"00000000\", \"text\": \"aamio-files accept\", \"data\": {\"files\": {\"v\": 1, \"kind\": \"accept\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"abababababababababababababababababababababababababababababababab\"}}, \"seen\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+   "key": "partner-key-as-the-core-gives-it-0000000000",
+   "kinds": [
+    "accept"
+   ],
+   "agreement": null,
+   "body_only": true,
+   "frame": {
+    "v": 1,
+    "kind": "accept",
+    "id": "0123456789abcdef0123456789abcdef",
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   }
+  },
+  {
+   "label": "accept not waited for",
+   "entry_json": "{\"verified\": true, \"encrypted\": true, \"signed\": true, \"from_key\": \"partner-key-as-the-core-gives-it-0000000000\", \"body\": {\"from\": \"00000000\", \"text\": \"aamio-files accept\", \"data\": {\"files\": {\"v\": 1, \"kind\": \"accept\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"abababababababababababababababababababababababababababababababab\"}}, \"seen\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+   "key": "partner-key-as-the-core-gives-it-0000000000",
+   "kinds": [
+    "data"
+   ],
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   },
+   "body_only": true,
+   "frame": null
+  },
+  {
+   "label": "accept of another transfer",
+   "entry_json": "{\"verified\": true, \"encrypted\": true, \"signed\": true, \"from_key\": \"partner-key-as-the-core-gives-it-0000000000\", \"body\": {\"from\": \"00000000\", \"text\": \"aamio-files accept\", \"data\": {\"files\": {\"v\": 1, \"kind\": \"accept\", \"id\": \"ffffffffffffffffffffffffffffffff\", \"sha256\": \"abababababababababababababababababababababababababababababababab\"}}, \"seen\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+   "key": "partner-key-as-the-core-gives-it-0000000000",
+   "kinds": [
+    "accept"
+   ],
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   },
+   "body_only": true,
+   "frame": null
+  },
+  {
+   "label": "accept of other content",
+   "entry_json": "{\"verified\": true, \"encrypted\": true, \"signed\": true, \"from_key\": \"partner-key-as-the-core-gives-it-0000000000\", \"body\": {\"from\": \"00000000\", \"text\": \"aamio-files accept\", \"data\": {\"files\": {\"v\": 1, \"kind\": \"accept\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\"}}, \"seen\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+   "key": "partner-key-as-the-core-gives-it-0000000000",
+   "kinds": [
+    "accept"
+   ],
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   },
+   "body_only": true,
+   "frame": null
+  },
+  {
+   "label": "accept with a key more",
+   "entry_json": "{\"verified\": true, \"encrypted\": true, \"signed\": true, \"from_key\": \"partner-key-as-the-core-gives-it-0000000000\", \"body\": {\"from\": \"00000000\", \"text\": \"aamio-files accept\", \"data\": {\"files\": {\"v\": 1, \"kind\": \"accept\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"abababababababababababababababababababababababababababababababab\", \"more\": 1}}, \"seen\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+   "key": "partner-key-as-the-core-gives-it-0000000000",
+   "kinds": [
+    "accept"
+   ],
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   },
+   "body_only": true,
+   "frame": null
+  },
+  {
+   "label": "accept without sha256",
+   "entry_json": "{\"verified\": true, \"encrypted\": true, \"signed\": true, \"from_key\": \"partner-key-as-the-core-gives-it-0000000000\", \"body\": {\"from\": \"00000000\", \"text\": \"aamio-files accept\", \"data\": {\"files\": {\"v\": 1, \"kind\": \"accept\", \"id\": \"0123456789abcdef0123456789abcdef\"}}, \"seen\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+   "key": "partner-key-as-the-core-gives-it-0000000000",
+   "kinds": [
+    "accept"
+   ],
+   "agreement": null,
+   "body_only": true,
+   "frame": null
+  },
+  {
+   "label": "accept v 1.0",
+   "entry_json": "{\"verified\": true, \"encrypted\": true, \"signed\": true, \"from_key\": \"partner-key-as-the-core-gives-it-0000000000\", \"body\": {\"from\": \"00000000\", \"text\": \"aamio-files accept\", \"data\": {\"files\": {\"v\": 1.0, \"kind\": \"accept\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"abababababababababababababababababababababababababababababababab\"}}, \"seen\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+   "key": "partner-key-as-the-core-gives-it-0000000000",
+   "kinds": [
+    "accept"
+   ],
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   },
+   "body_only": true,
+   "frame": null
+  },
+  {
+   "label": "accept v true",
+   "entry_json": "{\"verified\": true, \"encrypted\": true, \"signed\": true, \"from_key\": \"partner-key-as-the-core-gives-it-0000000000\", \"body\": {\"from\": \"00000000\", \"text\": \"aamio-files accept\", \"data\": {\"files\": {\"v\": true, \"kind\": \"accept\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"abababababababababababababababababababababababababababababababab\"}}, \"seen\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+   "key": "partner-key-as-the-core-gives-it-0000000000",
+   "kinds": [
+    "accept"
+   ],
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   },
+   "body_only": true,
+   "frame": null
+  },
+  {
+   "label": "accept v 2",
+   "entry_json": "{\"verified\": true, \"encrypted\": true, \"signed\": true, \"from_key\": \"partner-key-as-the-core-gives-it-0000000000\", \"body\": {\"from\": \"00000000\", \"text\": \"aamio-files accept\", \"data\": {\"files\": {\"v\": 2, \"kind\": \"accept\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"abababababababababababababababababababababababababababababababab\"}}, \"seen\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+   "key": "partner-key-as-the-core-gives-it-0000000000",
+   "kinds": [
+    "accept"
+   ],
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   },
+   "body_only": true,
+   "frame": null
+  },
+  {
+   "label": "data, keys checked when stored",
+   "entry_json": "{\"verified\": true, \"encrypted\": true, \"signed\": true, \"from_key\": \"partner-key-as-the-core-gives-it-0000000000\", \"body\": {\"from\": \"00000000\", \"text\": \"aamio-files data\", \"data\": {\"files\": {\"v\": 1, \"kind\": \"data\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"abababababababababababababababababababababababababababababababab\", \"base64\": \"AAAA\", \"more\": 1}}, \"seen\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+   "key": "partner-key-as-the-core-gives-it-0000000000",
+   "kinds": [
+    "data"
+   ],
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   },
+   "body_only": true,
+   "frame": {
+    "v": 1,
+    "kind": "data",
+    "id": "0123456789abcdef0123456789abcdef",
+    "sha256": "abababababababababababababababababababababababababababababababab",
+    "base64": "AAAA",
+    "more": 1
+   }
+  },
+  {
+   "label": "offer, keys checked when inspected",
+   "entry_json": "{\"verified\": true, \"encrypted\": true, \"signed\": true, \"from_key\": \"partner-key-as-the-core-gives-it-0000000000\", \"body\": {\"from\": \"00000000\", \"text\": \"aamio-files offer\", \"data\": {\"files\": {\"v\": 1, \"kind\": \"offer\", \"id\": \"0123456789abcdef0123456789abcdef\", \"name\": \"rapport.txt\", \"size\": 400, \"sha256\": \"abababababababababababababababababababababababababababababababab\", \"more\": 1}}, \"seen\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+   "key": "partner-key-as-the-core-gives-it-0000000000",
+   "kinds": [
+    "offer"
+   ],
+   "agreement": null,
+   "body_only": true,
+   "frame": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "abababababababababababababababababababababababababababababababab",
+    "more": 1
+   }
+  },
+  {
+   "label": "no data",
+   "entry_json": "{\"verified\": true, \"encrypted\": true, \"signed\": true, \"from_key\": \"partner-key-as-the-core-gives-it-0000000000\", \"body\": {\"from\": \"00000000\", \"text\": \"hei\"}}",
+   "key": "partner-key-as-the-core-gives-it-0000000000",
+   "kinds": [
+    "accept"
+   ],
+   "agreement": null,
+   "body_only": true,
+   "frame": null
+  },
+  {
+   "label": "files is a list",
+   "entry_json": "{\"verified\": true, \"encrypted\": true, \"signed\": true, \"from_key\": \"partner-key-as-the-core-gives-it-0000000000\", \"body\": {\"from\": \"00000000\", \"text\": \"aamio-files accept\", \"data\": {\"files\": [1]}}}",
+   "key": "partner-key-as-the-core-gives-it-0000000000",
+   "kinds": [
+    "accept"
+   ],
+   "agreement": null,
+   "body_only": true,
+   "frame": null
+  },
+  {
+   "label": "data is text",
+   "entry_json": "{\"verified\": true, \"encrypted\": true, \"signed\": true, \"from_key\": \"partner-key-as-the-core-gives-it-0000000000\", \"body\": {\"from\": \"00000000\", \"text\": \"aamio-files accept\", \"data\": \"x\"}}",
+   "key": "partner-key-as-the-core-gives-it-0000000000",
+   "kinds": [
+    "accept"
+   ],
+   "agreement": null,
+   "body_only": true,
+   "frame": null
+  },
+  {
+   "label": "body is text",
+   "entry_json": "{\"verified\": true, \"encrypted\": true, \"signed\": true, \"from_key\": \"partner-key-as-the-core-gives-it-0000000000\", \"body\": \"aamio-files accept\"}",
+   "key": "partner-key-as-the-core-gives-it-0000000000",
+   "kinds": [
+    "accept"
+   ],
+   "agreement": null,
+   "body_only": true,
+   "frame": null
+  },
+  {
+   "label": "not verified",
+   "entry_json": "{\"verified\": false, \"encrypted\": true, \"signed\": true, \"from_key\": \"partner-key-as-the-core-gives-it-0000000000\", \"body\": {\"from\": \"00000000\", \"text\": \"aamio-files accept\", \"data\": {\"files\": {\"v\": 1, \"kind\": \"accept\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"abababababababababababababababababababababababababababababababab\"}}, \"seen\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+   "key": "partner-key-as-the-core-gives-it-0000000000",
+   "kinds": [
+    "accept"
+   ],
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   },
+   "body_only": false,
+   "frame": null
+  },
+  {
+   "label": "not sealed",
+   "entry_json": "{\"verified\": true, \"encrypted\": false, \"signed\": true, \"from_key\": \"partner-key-as-the-core-gives-it-0000000000\", \"body\": {\"from\": \"00000000\", \"text\": \"aamio-files accept\", \"data\": {\"files\": {\"v\": 1, \"kind\": \"accept\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"abababababababababababababababababababababababababababababababab\"}}, \"seen\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+   "key": "partner-key-as-the-core-gives-it-0000000000",
+   "kinds": [
+    "accept"
+   ],
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   },
+   "body_only": false,
+   "frame": null
+  },
+  {
+   "label": "not signed",
+   "entry_json": "{\"verified\": true, \"encrypted\": true, \"signed\": false, \"from_key\": \"partner-key-as-the-core-gives-it-0000000000\", \"body\": {\"from\": \"00000000\", \"text\": \"aamio-files accept\", \"data\": {\"files\": {\"v\": 1, \"kind\": \"accept\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"abababababababababababababababababababababababababababababababab\"}}, \"seen\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+   "key": "partner-key-as-the-core-gives-it-0000000000",
+   "kinds": [
+    "accept"
+   ],
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   },
+   "body_only": false,
+   "frame": null
+  },
+  {
+   "label": "a replay",
+   "entry_json": "{\"verified\": true, \"encrypted\": true, \"signed\": true, \"from_key\": \"partner-key-as-the-core-gives-it-0000000000\", \"replay\": true, \"body\": {\"from\": \"00000000\", \"text\": \"aamio-files accept\", \"data\": {\"files\": {\"v\": 1, \"kind\": \"accept\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"abababababababababababababababababababababababababababababababab\"}}, \"seen\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+   "key": "partner-key-as-the-core-gives-it-0000000000",
+   "kinds": [
+    "accept"
+   ],
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   },
+   "body_only": false,
+   "frame": null
+  },
+  {
+   "label": "a replay not known",
+   "entry_json": "{\"verified\": true, \"encrypted\": true, \"signed\": true, \"from_key\": \"partner-key-as-the-core-gives-it-0000000000\", \"replay_unknown\": true, \"body\": {\"from\": \"00000000\", \"text\": \"aamio-files accept\", \"data\": {\"files\": {\"v\": 1, \"kind\": \"accept\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"abababababababababababababababababababababababababababababababab\"}}, \"seen\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+   "key": "partner-key-as-the-core-gives-it-0000000000",
+   "kinds": [
+    "accept"
+   ],
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   },
+   "body_only": false,
+   "frame": null
+  },
+  {
+   "label": "from another key",
+   "entry_json": "{\"verified\": true, \"encrypted\": true, \"signed\": true, \"from_key\": \"another-key-000000000000000000000000000000\", \"body\": {\"from\": \"00000000\", \"text\": \"aamio-files accept\", \"data\": {\"files\": {\"v\": 1, \"kind\": \"accept\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"abababababababababababababababababababababababababababababababab\"}}, \"seen\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+   "key": "partner-key-as-the-core-gives-it-0000000000",
+   "kinds": [
+    "accept"
+   ],
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   },
+   "body_only": false,
+   "frame": null
+  }
+ ],
+ "packets": [
+  {
+   "label": "good",
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac"
+   },
+   "packet_json": "{\"v\": 1, \"kind\": \"data\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac\", \"base64\": \"aGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCg==\"}",
+   "ok": true,
+   "content": {
+    "base64": "aGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCg=="
+   },
+   "receipt": {
+    "v": 1,
+    "kind": "saved",
+    "id": "0123456789abcdef0123456789abcdef",
+    "sha256": "f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac"
+   }
+  },
+  {
+   "label": "v 1.0",
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac"
+   },
+   "packet_json": "{\"v\": 1.0, \"kind\": \"data\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac\", \"base64\": \"aGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCg==\"}",
+   "ok": false,
+   "reason": "wrong_transfer",
+   "fix": "Use the data packet for the accepted offer."
+  },
+  {
+   "label": "v NaN",
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac"
+   },
+   "packet_json": "{\"v\": NaN, \"kind\": \"data\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac\", \"base64\": \"aGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCg==\"}",
+   "ok": false,
+   "reason": "wrong_transfer",
+   "fix": "Use the data packet for the accepted offer."
+  },
+  {
+   "label": "base64 a number",
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac"
+   },
+   "packet_json": "{\"v\": 1, \"kind\": \"data\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac\", \"base64\": 1.0}",
+   "ok": false,
+   "reason": "bad_length",
+   "fix": "Request the complete data packet again."
+  },
+  {
+   "label": "a key more",
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac"
+   },
+   "packet_json": "{\"v\": 1, \"kind\": \"data\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac\", \"base64\": \"aGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCg==\", \"more\": 1}",
+   "ok": false,
+   "reason": "wrong_transfer",
+   "fix": "Use the data packet for the accepted offer."
+  },
+  {
+   "label": "no base64",
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac"
+   },
+   "packet_json": "{\"v\": 1, \"kind\": \"data\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac\"}",
+   "ok": false,
+   "reason": "wrong_transfer",
+   "fix": "Use the data packet for the accepted offer."
+  },
+  {
+   "label": "kind saved",
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac"
+   },
+   "packet_json": "{\"v\": 1, \"kind\": \"saved\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac\", \"base64\": \"aGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCg==\"}",
+   "ok": false,
+   "reason": "wrong_transfer",
+   "fix": "Use the data packet for the accepted offer."
+  },
+  {
+   "label": "another transfer",
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac"
+   },
+   "packet_json": "{\"v\": 1, \"kind\": \"data\", \"id\": \"ffffffffffffffffffffffffffffffff\", \"sha256\": \"f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac\", \"base64\": \"aGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCg==\"}",
+   "ok": false,
+   "reason": "wrong_transfer",
+   "fix": "Use the data packet for the accepted offer."
+  },
+  {
+   "label": "other content named",
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac"
+   },
+   "packet_json": "{\"v\": 1, \"kind\": \"data\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\", \"base64\": \"aGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCg==\"}",
+   "ok": false,
+   "reason": "wrong_transfer",
+   "fix": "Use the data packet for the accepted offer."
+  },
+  {
+   "label": "too short",
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac"
+   },
+   "packet_json": "{\"v\": 1, \"kind\": \"data\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac\", \"base64\": \"CmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCg==\"}",
+   "ok": false,
+   "reason": "bad_length",
+   "fix": "Request the complete data packet again."
+  },
+  {
+   "label": "a character outside base64",
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac"
+   },
+   "packet_json": "{\"v\": 1, \"kind\": \"data\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac\", \"base64\": \"*GVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCg==\"}",
+   "ok": false,
+   "reason": "bad_encoding",
+   "fix": "Request a valid base64 data packet."
+  },
+  {
+   "label": "a letter outside ASCII",
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac"
+   },
+   "packet_json": "{\"v\": 1, \"kind\": \"data\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac\", \"base64\": \"øGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCg==\"}",
+   "ok": false,
+   "reason": "bad_encoding",
+   "fix": "Request a valid base64 data packet."
+  },
+  {
+   "label": "padding in the middle",
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac"
+   },
+   "packet_json": "{\"v\": 1, \"kind\": \"data\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac\", \"base64\": \"aG=pCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCg==\"}",
+   "ok": false,
+   "reason": "bad_encoding",
+   "fix": "Request a valid base64 data packet."
+  },
+  {
+   "label": "the content changed",
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac"
+   },
+   "packet_json": "{\"v\": 1, \"kind\": \"data\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac\", \"base64\": \"SGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCmhlaQpoZWkKaGVpCg==\"}",
+   "ok": false,
+   "reason": "content_changed",
+   "fix": "The contents do not match the accepted offer. Make a new offer."
+  },
+  {
+   "label": "a list",
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 400,
+    "sha256": "f027ec27b95cb72303fccc7e0cc49f6ac28fba847d419270ac73cb1de1e8d6ac"
+   },
+   "packet_json": "[]",
+   "ok": false,
+   "reason": "wrong_transfer",
+   "fix": "Use the data packet for the accepted offer."
+  },
+  {
+   "label": "empty file",
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   "packet_json": "{\"v\": 1, \"kind\": \"data\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\", \"base64\": \"\"}",
+   "ok": true,
+   "content": {
+    "base64": ""
+   },
+   "receipt": {
+    "v": 1,
+    "kind": "saved",
+    "id": "0123456789abcdef0123456789abcdef",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   }
+  },
+  {
+   "label": "empty file with padding",
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   "packet_json": "{\"v\": 1, \"kind\": \"data\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\", \"base64\": \"====\"}",
+   "ok": false,
+   "reason": "bad_length",
+   "fix": "Request the complete data packet again."
+  },
+  {
+   "label": "one byte",
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 1,
+    "sha256": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"
+   },
+   "packet_json": "{\"v\": 1, \"kind\": \"data\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881\", \"base64\": \"eA==\"}",
+   "ok": true,
+   "content": {
+    "base64": "eA=="
+   },
+   "receipt": {
+    "v": 1,
+    "kind": "saved",
+    "id": "0123456789abcdef0123456789abcdef",
+    "sha256": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"
+   }
+  },
+  {
+   "label": "one byte unpadded",
+   "agreement": {
+    "v": 1,
+    "kind": "offer",
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "rapport.txt",
+    "size": 1,
+    "sha256": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"
+   },
+   "packet_json": "{\"v\": 1, \"kind\": \"data\", \"id\": \"0123456789abcdef0123456789abcdef\", \"sha256\": \"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881\", \"base64\": \"eA\"}",
+   "ok": false,
+   "reason": "bad_length",
+   "fix": "Request the complete data packet again."
+  }
+ ],
+ "rules": {
+  "offers": [
+   {
+    "name": "rapport-2026.txt",
+    "size": 50,
+    "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+   },
+   {
+    "name": "Rapport-3.txt",
+    "size": 100,
+    "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+   },
+   {
+    "name": "Rapport-3.txt",
+    "size": 101,
+    "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+   },
+   {
+    "name": "data.bin",
+    "size": 16384,
+    "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+   },
+   {
+    "name": "a b.txt",
+    "size": 1,
+    "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+   },
+   {
+    "name": "ø-liste.txt",
+    "size": 5,
+    "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+   },
+   {
+    "name": "a.b.c",
+    "size": 0,
+    "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+   },
+   {
+    "name": "abc",
+    "size": 7,
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   },
+   {
+    "name": "日本語.txt",
+    "size": 9,
+    "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+   }
+  ],
+  "texts": [
+   {
+    "text": "name=rapport-*.txt",
+    "rule": {
+     "name": "rapport-*.txt"
+    },
+    "decisions": [
+     [
+      true,
+      "regel 1 passet"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med rapport-*.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med rapport-*.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet data.bin passer ikke med rapport-*.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet a b.txt passer ikke med rapport-*.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet ø-liste.txt passer ikke med rapport-*.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet a.b.c passer ikke med rapport-*.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet abc passer ikke med rapport-*.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet 日本語.txt passer ikke med rapport-*.txt)"
+     ]
+    ]
+   },
+   {
+    "text": "name=Rapport-?.txt,max-bytes=100",
+    "rule": {
+     "name": "Rapport-?.txt",
+     "max-bytes": 100
+    },
+    "decisions": [
+     [
+      false,
+      "ingen regel passet (regel 1: navnet rapport-2026.txt passer ikke med Rapport-?.txt)"
+     ],
+     [
+      true,
+      "regel 1 passet"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: 101 byte er mer enn 100)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet data.bin passer ikke med Rapport-?.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet a b.txt passer ikke med Rapport-?.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet ø-liste.txt passer ikke med Rapport-?.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet a.b.c passer ikke med Rapport-?.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet abc passer ikke med Rapport-?.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet 日本語.txt passer ikke med Rapport-?.txt)"
+     ]
+    ]
+   },
+   {
+    "text": "name=*.bin",
+    "rule": {
+     "name": "*.bin"
+    },
+    "decisions": [
+     [
+      false,
+      "ingen regel passet (regel 1: navnet rapport-2026.txt passer ikke med *.bin)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med *.bin)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med *.bin)"
+     ],
+     [
+      true,
+      "regel 1 passet"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet a b.txt passer ikke med *.bin)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet ø-liste.txt passer ikke med *.bin)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet a.b.c passer ikke med *.bin)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet abc passer ikke med *.bin)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet 日本語.txt passer ikke med *.bin)"
+     ]
+    ]
+   },
+   {
+    "text": "name=a b.txt",
+    "rule": {
+     "name": "a b.txt"
+    },
+    "decisions": [
+     [
+      false,
+      "ingen regel passet (regel 1: navnet rapport-2026.txt passer ikke med a b.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med a b.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med a b.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet data.bin passer ikke med a b.txt)"
+     ],
+     [
+      true,
+      "regel 1 passet"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet ø-liste.txt passer ikke med a b.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet a.b.c passer ikke med a b.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet abc passer ikke med a b.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet 日本語.txt passer ikke med a b.txt)"
+     ]
+    ]
+   },
+   {
+    "text": "name=*",
+    "error": "name er et filnavn, eller et mønster med * og ?, med minst ett vanlig tegn og uten skråstrek."
+   },
+   {
+    "text": "name=?*",
+    "error": "name er et filnavn, eller et mønster med * og ?, med minst ett vanlig tegn og uten skråstrek."
+   },
+   {
+    "text": "name=ø*.txt",
+    "rule": {
+     "name": "ø*.txt"
+    },
+    "decisions": [
+     [
+      false,
+      "ingen regel passet (regel 1: navnet rapport-2026.txt passer ikke med ø*.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med ø*.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med ø*.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet data.bin passer ikke med ø*.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet a b.txt passer ikke med ø*.txt)"
+     ],
+     [
+      true,
+      "regel 1 passet"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet a.b.c passer ikke med ø*.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet abc passer ikke med ø*.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet 日本語.txt passer ikke med ø*.txt)"
+     ]
+    ]
+   },
+   {
+    "text": "name=a.b.c",
+    "rule": {
+     "name": "a.b.c"
+    },
+    "decisions": [
+     [
+      false,
+      "ingen regel passet (regel 1: navnet rapport-2026.txt passer ikke med a.b.c)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med a.b.c)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med a.b.c)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet data.bin passer ikke med a.b.c)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet a b.txt passer ikke med a.b.c)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet ø-liste.txt passer ikke med a.b.c)"
+     ],
+     [
+      true,
+      "regel 1 passet"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet abc passer ikke med a.b.c)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet 日本語.txt passer ikke med a.b.c)"
+     ]
+    ]
+   },
+   {
+    "text": "sha256=ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB",
+    "rule": {
+     "sha256": "abababababababababababababababababababababababababababababababab"
+    },
+    "decisions": [
+     [
+      false,
+      "ingen regel passet (regel 1: SHA-256 er en annen enn regelen sier)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: SHA-256 er en annen enn regelen sier)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: SHA-256 er en annen enn regelen sier)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: SHA-256 er en annen enn regelen sier)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: SHA-256 er en annen enn regelen sier)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: SHA-256 er en annen enn regelen sier)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: SHA-256 er en annen enn regelen sier)"
+     ],
+     [
+      true,
+      "regel 1 passet"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: SHA-256 er en annen enn regelen sier)"
+     ]
+    ]
+   },
+   {
+    "text": "max-bytes=10",
+    "error": "«max-bytes=10» må ha name eller sha256, så en regel aldri godtar hva som helst."
+   },
+   {
+    "text": "name=a,name=b",
+    "error": "«name=a,name=b» er ikke en regel. Skriv name=…, max-bytes=… og sha256=…, skilt med komma, hver høyst én gang."
+   },
+   {
+    "text": "name=a/b",
+    "error": "name er et filnavn, eller et mønster med * og ?, med minst ett vanlig tegn og uten skråstrek."
+   },
+   {
+    "text": "name=[a]",
+    "error": "name er et filnavn, eller et mønster med * og ?, med minst ett vanlig tegn og uten skråstrek."
+   },
+   {
+    "text": "navn=a",
+    "error": "«navn=a» er ikke en regel. Skriv name=…, max-bytes=… og sha256=…, skilt med komma, hver høyst én gang."
+   },
+   {
+    "text": "name=",
+    "error": "«name=» er ikke en regel. Skriv name=…, max-bytes=… og sha256=…, skilt med komma, hver høyst én gang."
+   },
+   {
+    "text": "name",
+    "error": "«name» er ikke en regel. Skriv name=…, max-bytes=… og sha256=…, skilt med komma, hver høyst én gang."
+   },
+   {
+    "text": "name=a,max-bytes=16384",
+    "rule": {
+     "name": "a",
+     "max-bytes": 16384
+    },
+    "decisions": [
+     [
+      false,
+      "ingen regel passet (regel 1: navnet rapport-2026.txt passer ikke med a)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med a)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med a)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet data.bin passer ikke med a)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet a b.txt passer ikke med a)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet ø-liste.txt passer ikke med a)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet a.b.c passer ikke med a)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet abc passer ikke med a)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet 日本語.txt passer ikke med a)"
+     ]
+    ]
+   },
+   {
+    "text": "name=a,max-bytes=16385",
+    "error": "max-bytes er et heltall fra 0 til 16384."
+   },
+   {
+    "text": "name=a,max-bytes=00012",
+    "rule": {
+     "name": "a",
+     "max-bytes": 12
+    },
+    "decisions": [
+     [
+      false,
+      "ingen regel passet (regel 1: navnet rapport-2026.txt passer ikke med a)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med a)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med a)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet data.bin passer ikke med a)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet a b.txt passer ikke med a)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet ø-liste.txt passer ikke med a)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet a.b.c passer ikke med a)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet abc passer ikke med a)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet 日本語.txt passer ikke med a)"
+     ]
+    ]
+   },
+   {
+    "text": "name=a,max-bytes=123456",
+    "error": "max-bytes er et heltall fra 0 til 16384."
+   },
+   {
+    "text": "name=a,max-bytes=-1",
+    "error": "max-bytes er et heltall fra 0 til 16384."
+   },
+   {
+    "text": "sha256=xyz",
+    "error": "sha256 er 64 heksadesimale tegn."
+   },
+   {
+    "text": "name=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "rule": {
+     "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "decisions": [
+     [
+      false,
+      "ingen regel passet (regel 1: navnet rapport-2026.txt passer ikke med aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet data.bin passer ikke med aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet a b.txt passer ikke med aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet ø-liste.txt passer ikke med aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet a.b.c passer ikke med aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet abc passer ikke med aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet 日本語.txt passer ikke med aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
+     ]
+    ]
+   },
+   {
+    "text": "name=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "error": "name er et filnavn, eller et mønster med * og ?, med minst ett vanlig tegn og uten skråstrek."
+   },
+   {
+    "text": "name=日本*.txt",
+    "rule": {
+     "name": "日本*.txt"
+    },
+    "decisions": [
+     [
+      false,
+      "ingen regel passet (regel 1: navnet rapport-2026.txt passer ikke med 日本*.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med 日本*.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med 日本*.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet data.bin passer ikke med 日本*.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet a b.txt passer ikke med 日本*.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet ø-liste.txt passer ikke med 日本*.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet a.b.c passer ikke med 日本*.txt)"
+     ],
+     [
+      false,
+      "ingen regel passet (regel 1: navnet abc passer ikke med 日本*.txt)"
+     ],
+     [
+      true,
+      "regel 1 passet"
+     ]
+    ]
+   },
+   {
+    "text": "name=a😀",
+    "error": "name er et filnavn, eller et mønster med * og ?, med minst ett vanlig tegn og uten skråstrek."
+   }
+  ]
+ }
+}
