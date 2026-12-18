@@ -7,6 +7,8 @@ read's own path. The service double here holds a read as aamio does: until a mes
 wait is up.
 """
 
+import collections
+import json
 import threading
 import time
 
@@ -17,20 +19,52 @@ from test_conversation_trace import pair
 
 
 class Held:
-    """The fake service's reads, held as aamio holds them, with every read written down and the ones held counted."""
+    """The fake service's reads, held and handed over as aamio holds and hands them over, every read written down."""
 
-    def __init__(self, runtime, early=None, fail=None):
+    def __init__(self, runtime, early=None, fail=None, hidden=None):
         self.real = runtime.client.read
         self.lock = threading.Lock()
         self.asked = []
         self.open = 0
         self.early = early or set()  # addresses the service answers at once, with a note, as when it is full
         self.fail = fail or set()  # addresses whose waits fail on the way
+        # Addresses whose messages show only from the first wait on them, as if they were written during it.
+        self.hidden = set(hidden or ())
+        self.wake_budgets = []  # the byte budget each waiting read asked with
+        self.found = collections.Counter()  # reads of an address that found a message past the cursor
         runtime.client.read = self.read
+
+    def answer(self, w, read_key, after, limits):
+        """One look at the thread, as the service answers: whole messages within the count and the byte budget, and
+        the rest said with more, and too_large when not even the first fits (func_aamio_thread.php)."""
+        status, data = self.real(w, read_key, after, 0, **limits)
+        if w in self.hidden:
+            return status, dict(data, messages=[], next=after)
+        messages = data.get("messages") or []
+        if messages:
+            with self.lock:
+                self.found[w] += 1
+        count, budget = limits.get("limit"), limits.get("max_bytes")
+        page, used = [], 0
+        for message in messages:
+            size = len(json.dumps(message, separators=(",", ":")).encode("utf-8"))
+            if (count is not None and len(page) >= count) or (budget is not None and used + size > budget):
+                break
+            page.append(message)
+            used += size
+        if len(page) == len(messages):
+            return status, data
+        out = dict(data, messages=page, next=page[-1]["seq"] if page else after, more=True)
+        if not page:
+            out["too_large"] = {"seq": messages[0]["seq"], "bytes": len(json.dumps(messages[0], separators=(",", ":")).encode("utf-8"))}
+        return status, out
 
     def read(self, w, read_key, after, wait, **limits):
         with self.lock:
             self.asked.append((w, wait, limits.get("limit")))
+            if wait:
+                self.wake_budgets.append(limits.get("max_bytes"))
+                self.hidden.discard(w)
             self.open += 1
         try:
             if wait and w in self.fail:
@@ -41,8 +75,10 @@ class Held:
             started = time.monotonic()
             until = started + wait
             while True:
-                status, data = self.real(w, read_key, after, 0, **limits)
-                if data.get("messages") or time.monotonic() >= until:
+                status, data = self.answer(w, read_key, after, limits)
+                # Ready as the service is ready: as soon as anything is past the cursor, a message too large for the
+                # budget as well, which then comes back as more and too_large (func_aamio_thread.php).
+                if any(data.get(field) for field in ("messages", "more", "too_large", "reset")) or time.monotonic() >= until:
                     break
                 time.sleep(0.02)
             if wait:
@@ -54,6 +90,24 @@ class Held:
 
     def waits(self, w=None):
         return [entry for entry in self.asked if entry[1] and (w is None or entry[0] == w)]
+
+
+class IdleTransport:
+    """A transport bound and running that never has anything to hand over."""
+
+    def start(self, **kwargs):
+        pass
+
+    def carry(self):
+        return self
+
+    def pending(self):
+        return []
+
+    def entries(self, skip):
+        return []
+
+    _wait = staticmethod(Runtime._plain_wait)
 
 
 def with_private():
@@ -205,3 +259,57 @@ def test_after_a_read_that_woke_the_next_read_starts_from_the_cursor_the_first_o
 
     later(0.3, lambda: a.send(target, "two", None))
     assert texts(b.read(wait=10)) == ["two"], held.asked
+
+
+@pytest.mark.parametrize("transport", [False, True], ids=["without a transport", "with a transport"])
+def test_two_messages_that_fit_the_budget_only_one_at_a_time_come_in_two_reads(transport):
+    """The byte budget is the channel's for the whole read: a channel asked when the wait was woken is not asked again
+    with a budget of its own (the independent check of 18 December 2026)."""
+    a, b, private = with_private()
+    if transport:
+        b._carried_service = lambda: IdleTransport()
+    a.send(private, "A" * 1800, None)
+    a.send(private, "B" * 1800, None)
+    held = Held(b, hidden={private})
+
+    first = b.read(wait=5, max_bytes=4096)
+    second = b.read(wait=0, max_bytes=4096)
+
+    assert texts(first) == ["A" * 1800] and texts(second) == ["B" * 1800], (len(first), len(second))
+    assert held.wake_budgets and all(budget == 4096 for budget in held.wake_budgets), held.wake_budgets
+
+
+@pytest.mark.parametrize("transport", [False, True], ids=["without a transport", "with a transport"])
+def test_a_message_too_large_for_the_budget_is_said_once_and_not_asked_for_again_and_again(transport):
+    """A message larger than the budget wakes the read, which says it in attention and returns: it is not asked for
+    again and again with the same cursor until the wait is up, and a larger budget then takes it once."""
+    a, b, private = with_private()
+    if transport:
+        b._carried_service = lambda: IdleTransport()
+    a.send(private, "X" * 2400, None)
+    held = Held(b, hidden={private})
+
+    started = time.monotonic()
+    assert b.read(wait=3, max_bytes=1024) == []
+    took = time.monotonic() - started
+
+    assert took < 2, took
+    assert held.found[private] <= 3, held.found
+    # The waking reads asked within the budget too, so the message was never sent whole to a read that cannot take it.
+    assert held.wake_budgets and all(budget == 1024 for budget in held.wake_budgets), held.wake_budgets
+    assert any(note["state"] == "too_large" and note["w"] == private for note in b.attention_taken())
+    assert texts(b.read(wait=0, max_bytes=8192)) == ["X" * 2400]
+    assert b.read(wait=0, max_bytes=8192) == []
+
+
+def test_with_a_transport_a_wait_no_channel_woke_asks_every_channel_once_at_its_end_the_first_as_well():
+    a, b, private = with_private()
+    b._carried_service = lambda: IdleTransport()
+    held = Held(b)
+    inbox = b.channels["inbox"].w
+
+    assert b.read(wait=2) == []
+
+    last_wait = max(index for index, entry in enumerate(held.asked) if entry[1])
+    after = held.asked[last_wait + 1:]
+    assert sorted(entry[0] for entry in after) == sorted([inbox, private]) and all(entry[1] == 0 for entry in after), held.asked

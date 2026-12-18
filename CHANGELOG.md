@@ -10,10 +10,12 @@ not what moved in the source.
   reply on any of them ends the wait; then each channel is asked again with no wait, and what came to any of them is
   in that answer. Until now only the first channel, usually the inbox, waited, and a reply on a private thread or a
   board inbox came at the end of its wait, up to 25 seconds later. Each channel's wait is asked of the service five
-  seconds at a time, so one let go when another answered is held there no longer than that, and a channel the service
-  answers early, as when it is full, is asked again after a pause and never in a loop. With one channel the read waits
-  as before. The same in the Node runtime
-  0.8.15 and aamio-php 0.4.15.
+  seconds at a time and within the read's byte budget, so one let go when another answered is held there no longer
+  than that, and a message too large for the budget is said once as too_large, not asked for again and again. Each
+  channel is asked once in a read, with a transport running too, and that wait ends once a channel has woken it. A
+  channel the service answers early, as when it is full, is asked again after a pause and never in a loop. With one
+  channel the read waits as before. A thread that holds a waking read ends with its step, and at most ten seconds
+  after it when the network stands still. The same in the Node runtime 0.8.15 and aamio-php 0.4.15.
 
 ## 0.7.21 - 2026-12-17
 

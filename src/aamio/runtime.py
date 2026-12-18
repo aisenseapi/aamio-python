@@ -7665,7 +7665,7 @@ class Runtime:
                 if len(answered) == 1:
                     ask(answered[0], wait, not_asked_after)
                 else:
-                    self._wake_on_any(answered, wait)
+                    self._wake_on_any(answered, wait, max_bytes=max_bytes)
                     for channel in answered:
                         ask(channel, 0, not_asked_after)
 
@@ -8287,24 +8287,41 @@ class Runtime:
             except CARRY_ERRORS:
                 return False
 
+        several = len(answered) > 1
+        swept = False
+        idle = False
         while not collected:
             left = until - time.monotonic()
             if left <= 0:
                 break
             piece = max(1, min(self.CARRIED_SLICE, int(left)))
-            if len(answered) > 1:
-                # Every channel at once, and what came over a transport meanwhile.
-                if self._wake_on_any(answered, piece, waiter=service._wait, also=something_came):
+            why = None
+            if several:
+                # Every channel at once, and what came over a transport meanwhile. A transport whose waiting entries
+                # were not ready the last time is no reason to wake again at once: that slice waits on the channels.
+                why = self._wake_on_any(answered, piece, waiter=service._wait, also=None if idle else something_came, max_bytes=budget["max_bytes"])
+                idle = False
+                if why == "channel":
                     for channel in answered:
                         ask(channel, 0, not_asked_after)
+                    swept = True
             else:
                 state = ask(answered[0], piece, not_asked_after) if answered else None
                 if state not in ("ok", "gone"):
                     service._wait(something_came, time.monotonic() + min(left, piece))
             taken = {entry["mark"] for entry in collected if entry.get("mark")}
+            before = len(collected)
             self._carried_take(self._carried_ready(self._carried_entries(service, skip=taken)), collected, limit, budget)
-        for channel in answered[1:]:
-            ask(channel, 0, not_asked_after)
+            if swept:
+                # Every channel was asked once, and the wait ends here, whatever that found: a message too large for
+                # the budget is said once, not asked for again and again with the same cursor and the same budget.
+                break
+            if why == "transport" and len(collected) == before:
+                idle = True
+        if several and not swept:
+            # The wait ended without a channel waking it: every channel is asked once, the first as well.
+            for channel in answered:
+                ask(channel, 0, not_asked_after)
 
     @staticmethod
     def _plain_wait(condition, until):
@@ -8317,8 +8334,9 @@ class Runtime:
                 return False
             time.sleep(min(0.05, left))
 
-    def _wake_on_any(self, channels, seconds, waiter=None, also=None):
-        """Wait up to seconds until one of the channels has something, or also says something came: whether it did.
+    def _wake_on_any(self, channels, seconds, waiter=None, also=None, max_bytes=None):
+        """Wait up to seconds until one of the channels has something, or also says something came: "channel" or
+        "transport" for which of them woke it, or None.
 
         It reads nothing for the caller. Each channel is held by a thread of its
         own in waits of up to WAKE_STEP seconds asking for one message, and the
@@ -8329,6 +8347,11 @@ class Runtime:
         for a reason of its own, a full worker or one going away, is asked again
         after a pause; one it answers early with nothing to say, or with an
         error, stops waking the read and is asked with the others at the end.
+
+        A waking read asks with the read's byte budget, max_bytes, as the read
+        does: a message larger than the budget comes back as too_large, not
+        whole. And it has a timeout of its own, its step and ten seconds, so a
+        thread that holds one ends with it even when the network stands still.
         """
         until = time.monotonic() + seconds
         woke = threading.Event()
@@ -8346,7 +8369,12 @@ class Runtime:
                         return
                     step = max(1, min(step_most, int(left + 0.5)))
                     started = time.monotonic()
-                    status, data = client.read(w, read_key, after, step, limit=1)
+                    limits = {"limit": 1}
+                    if max_bytes is not None:
+                        limits["max_bytes"] = max_bytes
+                    if isinstance(client, AamioClient):
+                        limits["timeout"] = step + 10
+                    status, data = client.read(w, read_key, after, step, **limits)
                     if stop.is_set():
                         return
                     if status != 200 or not isinstance(data, dict):
@@ -8391,5 +8419,5 @@ class Runtime:
                 wait_for(transport_came, until)
         finally:
             stop.set()
-        return woke.is_set() or bool(came)
+        return "channel" if woke.is_set() else ("transport" if came else None)
 

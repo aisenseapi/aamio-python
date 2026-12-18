@@ -253,7 +253,7 @@ class AamioClient:
         self.__dict__.setdefault("opened_via", {})[w] = opened.strip().lower() if isinstance(opened, str) and opened.strip() else None
         return status, data, left
 
-    def read(self, w: str, read_key: str, after: int = 0, wait: int = 0, limit=None, max_bytes=None):
+    def read(self, w: str, read_key: str, after: int = 0, wait: int = 0, limit=None, max_bytes=None, timeout=None):
         path = "/%s/after/%d" % (w, int(after))
         if wait > 0:
             path += "/wait/%d" % min(int(wait), 25)
@@ -273,7 +273,9 @@ class AamioClient:
             # came back empty (a review of 10 November 2026).
             headers["X-Max-Bytes"] = str(min(int(max_bytes), MAX_BYTES_HEADER))
 
-        status, data = self.call("GET", path, None, headers, timeout=max(self.timeout, wait + 15))
+        # timeout, when given, bounds the whole request: a read that waits on several channels gives its own, so a
+        # thread that holds one does not outlive it when the network stands still.
+        status, data = self.call("GET", path, None, headers, timeout=timeout if timeout is not None else max(self.timeout, wait + 15))
         if status == 200 and isinstance(data, dict) and isinstance(data.get("messages"), list):
             messages = []
             for raw in data.get("messages") or []:
