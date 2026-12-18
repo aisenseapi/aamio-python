@@ -1,8 +1,8 @@
 """The model partner's loop: what comes is read, the model answers, the answer goes back, and jobs.py keeps account.
 
-One thread does it all, in turn: a read with a short wait, then at most one answer sent or one question put to the
-model. The runtime's listener and transports go on in the background meanwhile, so what comes while the model works
-waits in the runtime until the next read, and receipts go on as before. The model is asked one question at a time.
+One loop owns the home, queue, quotas and sends. By default it also calls the model synchronously.
+With model_parallel above one, only model calls run concurrently. The loop saves completed answers
+as they arrive, without waiting for an earlier question from a different request.
 
 The home is the worker's own. It holds it for as long as it runs, and reads every message that comes to it: what is
 not a question it may answer is counted and dropped, never answered.
@@ -12,6 +12,7 @@ through the home: it is checked here, counted against the day's quotas, put in t
 the address the question named. A partner's question and answer go as before.
 """
 
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait as wait_for_model
 import json
 import os
 import sqlite3
@@ -124,6 +125,8 @@ class Worker:
         self.held = []
         # A turn has failed, and what it left half done is not picked up yet.
         self.stumbled = False
+        self._pool = None
+        self._pending = {}
 
     # ------------------------------------------------------------------ opening and closing
 
@@ -178,10 +181,17 @@ class Worker:
 
     def close(self):
         try:
-            if self.door is not None:
-                self.door.close()
-            if self.rt is not None:
-                self.rt.close()
+            try:
+                if self._pool is not None:
+                    self._pool.shutdown(wait=True)
+                    self._pool = None
+                    self._collect()
+            finally:
+                self._pending.clear()
+                if self.door is not None:
+                    self.door.close()
+                if self.rt is not None:
+                    self.rt.close()
         finally:
             if self.jobs is not None:
                 self.jobs.close()
@@ -212,26 +222,40 @@ class Worker:
                 stop.wait(FAILED_TURN_PAUSE)
 
     def step(self, wait=2):
-        """One turn: what came is taken, then one answer goes or the model answers one question. True when it worked."""
+        """Take new work, send a ready answer and use free model slots as needed."""
         if self.stumbled:
             self.pick_up()
-        self.intake(0 if self.jobs.has_work() or self.held else wait)
-        self.knocks()
+        idle_wait = 0 if self._pending or self.held or self.jobs.has_work() else wait
+        # A public-only worker can accept questions only through the door. Let either
+        # its board listener or its inbox reader wake this turn. Still drain the home
+        # each turn and keep the normal home wait for named partners.
+        door_only = self.door is not None and not self.allowed
+        self.intake(0 if door_only else idle_wait)
+        self.knocks(idle_wait if door_only else 0)
         self.greetings()
         self.follow_up()
-        did = self.deliver_next() or self.answer_next()
+        if self.config.model_parallel == 1:
+            did = self.deliver_next() or self.answer_next()
+        else:
+            did = self._collect()
+            did = self.deliver_next() or did
+            while len(self._pending) < self.config.model_parallel and self.answer_next():
+                did = True
+            if self._pending and not did and wait > 0:
+                # Wait for the first completion, but also notice newly arrived questions.
+                wait_for_model(self._pending, timeout=min(0.1, wait), return_when=FIRST_COMPLETED)
         self.prune()
         return did
 
     def pick_up(self):
         """After a turn that failed: what it left half done is treated as a stop would have left it.
 
-        One thread does everything in turn. So a question still marked as with the model when a turn begins, or an
-        answer still marked as being sent, is one a failed turn left so, as when the model's answer could not be
-        written down. Nothing would touch it again before the next start, and asked again it would be said to be on
-        its way. The question goes to the model again while tries are left, and the answer is uncertain until it is
-        asked for, as after a stop.
+        Before recovering abandoned rows, finish every call that still has an owner. Otherwise
+        resume() would put live questions back in the queue and ask the model twice.
         """
+        if self._pending:
+            wait_for_model(self._pending)
+            self._collect()
         resumed = self.jobs.resume(self.config.model_tries)
         greetings = self.jobs.greetings_resume()
         self.stumbled = False
@@ -270,7 +294,7 @@ class Worker:
 
     # ------------------------------------------------------------------ what comes through the door
 
-    def knocks(self):
+    def knocks(self, wait=0):
         """The open mode's way in: what keys nobody listed wrote to the door, and who poked.
 
         Each thing that came is taken in the order it came, and two ways of going wrong are told apart. When the queue
@@ -282,7 +306,7 @@ class Worker:
         if self.door is None:
             return
         self.door.tend()
-        events, self.held = self.held + self.door.events(), []
+        events, self.held = self.held + self.door.events(wait), []
         for index, event in enumerate(events):
             try:
                 try:
@@ -442,16 +466,42 @@ class Worker:
     # ------------------------------------------------------------------ the model
 
     def answer_next(self):
+        if len(self._pending) >= self.config.model_parallel:
+            return False
         job = self.jobs.claim_question()
         if job is None:
             return False
-        config = self.config
         began = time.monotonic()
+        if self.config.model_parallel > 1:
+            if self._pool is None:
+                self._pool = ThreadPoolExecutor(max_workers=self.config.model_parallel, thread_name_prefix="ollama")
+            future = self._pool.submit(self._ask_model, job["question"])
+            self._pending[future] = (job, began)
+            return True
+        return self._save_model_result(job, began, lambda: self._ask_model(job["question"]))
+
+    def _ask_model(self, question):
+        config = self.config
+        options = {} if config.think is None else {"think": config.think}
+        return self.chat(config.ollama_port, config.model, config.system, question, config.model_timeout,
+                         config.num_predict, config.temperature, config.keep_alive, **options)
+
+    def _collect(self):
+        collected = False
+        for future, (job, began) in list(self._pending.items()):
+            if future.done():
+                self._save_model_result(job, began, future.result)
+                del self._pending[future]
+                collected = True
+        return collected
+
+    def _save_model_result(self, job, began, result):
+        config = self.config
         try:
-            text = self.chat(config.ollama_port, config.model, config.system, job["question"], config.model_timeout,
-                             config.num_predict, config.temperature, config.keep_alive)
+            text = result()
         except model.ModelError as error:
-            after = self.jobs.model_failed(job, error.code, error.retryable, config.model_tries, MODEL_RETRY)
+            after = self.jobs.model_failed(job, error.code, error.retryable, config.model_tries, MODEL_RETRY,
+                                           partial=getattr(error, "partial", None))
             self.log("the model did not answer question %s (%s, try %d of %d): %s" % (job["request_id"][:8], error.code, job["model_tries"], config.model_tries,
                                                                                     "asked again later" if after["state"] == "received" else "the asker gets an error"))
             return True

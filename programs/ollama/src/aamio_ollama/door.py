@@ -146,9 +146,14 @@ class Door:
 
     # ------------------------------------------------------------------ what comes in
 
-    def events(self):
-        """What the threads have handed over since the last call."""
+    def events(self, wait=0):
+        """Wait only for the first event. Drain the rest in order without another timeout."""
         found = []
+        if wait > 0:
+            try:
+                found.append(self.heard.get(timeout=wait))
+            except queue.Empty:
+                return found
         while True:
             try:
                 found.append(self.heard.get_nowait())

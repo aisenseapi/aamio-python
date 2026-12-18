@@ -114,6 +114,8 @@ ERROR_TEXTS = {
     "cloud": "The model this partner is set up with runs outside its machine, and the partner answers only with its own.",
     "not_local": "The partner's machine does not have the weights of the model it is set up with, so it was not asked.",
     "empty": "The model gave no answer to this question.",
+    "incomplete": "The model did not finish its answer. Try a shorter question or ask for a brief reply.",
+    "unsupported_think": "The model does not support the configured thinking setting. The operator must change it.",
     "interrupted": "The partner stopped while the model was answering, more times than it tries.",
     "quota_key": "This key has asked as many questions as one key may in a day here. Ask again tomorrow.",
     "quota_total": "This partner has answered as many questions as it does in a day. Ask again tomorrow.",
@@ -125,7 +127,14 @@ class JobsError(RuntimeError):
     pass
 
 
-def error_text(code):
+# What an answer the model did not finish begins with, before the part of it that came. The message stays an error
+# with code incomplete, so no agent takes the text for a whole answer.
+CUT_MARK = "Avkortet: "
+
+
+def error_text(code, partial=None):
+    if code == "incomplete" and isinstance(partial, str) and partial.strip():
+        return CUT_MARK + partial.strip()
     return ERROR_TEXTS.get(code, "The model could not answer this question (%s)." % code)
 
 
@@ -430,12 +439,13 @@ class Jobs:
         with self._write():
             return self._set(job, state="ready", answer=text, kind=kind, code=code, question=None, next_try_at=self._now(), note=None)
 
-    def model_failed(self, job, code, retryable, max_tries, retry_in):
-        """Again later while tries are left and it may help; else the error goes to the asker in words."""
+    def model_failed(self, job, code, retryable, max_tries, retry_in, partial=None):
+        """Again later while tries are left and it may help; else the error goes to the asker in words, for an
+        answer the model did not finish the part of it that came, marked as cut."""
         if retryable and job["model_tries"] < max_tries:
             with self._write():
                 return self._set(job, state="received", next_try_at=self._now() + retry_in, note=code)
-        return self.answered(job, error_text(code), "error", code)
+        return self.answered(job, error_text(code, partial), "error", code)
 
     # ------------------------------------------------------------------ sending
 

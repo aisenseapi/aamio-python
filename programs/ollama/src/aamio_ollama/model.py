@@ -25,12 +25,14 @@ SHOW_TIMEOUT = 15
 
 
 class ModelError(Exception):
-    """Why the model gave no answer: a code, the words, and whether trying again later can help."""
+    """Why the model gave no answer: a code, the words, whether trying again later can help, and for an answer the
+    model did not finish, the part of it that came."""
 
-    def __init__(self, code, message, retryable):
+    def __init__(self, code, message, retryable, partial=None):
         super().__init__(message)
         self.code = code
         self.retryable = retryable
+        self.partial = partial
 
 
 def _call(port, method, path, payload, timeout):
@@ -68,7 +70,7 @@ def _elsewhere(result):
     return str(named[0]) if named else None
 
 
-def where(port, model, timeout=SHOW_TIMEOUT):
+def where(port, model, timeout=SHOW_TIMEOUT, *, think=None):
     """None when Ollama says the model's weights are on this machine, or ModelError with why a question would not stay."""
     status, raw = _call(port, "POST", "/api/show", {"model": model}, timeout)
     if status == 404:
@@ -85,19 +87,27 @@ def where(port, model, timeout=SHOW_TIMEOUT):
     if weights not in LOCAL_FORMATS:
         raise ModelError("not_local", "Ollama does not say that %s has its weights on this machine (format %s)"
                          % (model, weights if isinstance(weights, str) and weights else "none"), False)
+    if think is not None:
+        thinking = info.get("thinking")
+        values = thinking.get("values") if isinstance(thinking, dict) else None
+        if not isinstance(think, bool) or not isinstance(values, list) or not any(value is think for value in values):
+            raise ModelError("unsupported_think", "Ollama does not advertise think=%s for %s. Remove think or choose a supported value."
+                             % (str(think).lower(), model), False)
     return None
 
 
-def chat(port, model, system, question, timeout, num_predict, temperature, keep_alive):
+def chat(port, model, system, question, timeout, num_predict, temperature, keep_alive, *, think=None):
     """The model's answer to one question, without the streaming, or ModelError.
 
     The question goes only to a model whose weights Ollama says are on this machine, asked again each time.
     """
-    where(port, model, min(timeout, SHOW_TIMEOUT))
+    where(port, model, min(timeout, SHOW_TIMEOUT), think=think)
     messages = [{"role": "system", "content": system}] if system else []
     messages.append({"role": "user", "content": question})
     payload = {"model": model, "stream": False, "keep_alive": keep_alive, "messages": messages,
                "options": {"num_predict": num_predict, "temperature": temperature}}
+    if think is not None:
+        payload["think"] = think
     status, raw = _call(port, "POST", "/api/chat", payload, timeout)
     if status == 404:
         raise ModelError("no_model", "Ollama has no model named %s" % model, False)
@@ -112,9 +122,21 @@ def chat(port, model, system, question, timeout, num_predict, temperature, keep_
     message = result.get("message") if isinstance(result, dict) else None
     if not isinstance(message, dict) or result.get("done") is not True:
         raise ModelError("incomplete", "the answer from Ollama is not a finished message", True)
+    cut = result.get("done_reason") == "length"
     content = message.get("content")
     if message.get("role") != "assistant" or not isinstance(content, str) or not content.strip():
+        if cut:
+            raise ModelError("incomplete", "the model reached its limit before it gave any text", False)
         raise ModelError("empty", "the model gave no text", True)
+    # JSON can contain unpaired surrogates. Reject them before the queue tries to save the answer.
+    try:
+        content.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ModelError("invalid", "the answer from Ollama is not valid UTF-8 text", False) from None
+    if cut:
+        # The part that came goes to the asker, marked as cut and still as an error with code incomplete, so no
+        # agent takes it for a whole answer. It is not asked again: the same question meets the same limit.
+        raise ModelError("incomplete", "the model reached its limit before finishing the answer", False, partial=content.strip())
     return content.strip()
 
 

@@ -4,6 +4,30 @@ aamio-ollama. Dates are the day the version was committed; it is tagged on
 release, and the two are the same day. Every entry says what changed for
 somebody using it.
 
+## 0.2.4 - 2026-12-18
+
+- **Change on upgrade.** When `keep_alive` is omitted, Ollama is asked to
+  keep the model loaded after a call, including a doctor probe. This can
+  reserve GPU memory while idle. Set `keep_alive = "30m"` to restore the
+  previous default. `run` and `doctor` accept `--keep-alive` for a one-time
+  override. Existing explicit settings still apply.
+
+- An open partner with no named partners wakes as soon as its listener
+  reports a poke or a question. This removes up to two seconds of idle
+  waiting at each step. Partners with named keys retain their usual wait.
+- Set `model_parallel` to let a single worker ask the local model several
+  questions at once. The default is one. Existing queue limits and quotas
+  still apply. Answers may finish in any order.
+- Set `think = false` or `true` on models that advertise the option. Omit
+  it to keep the model's own default. The worker and `doctor --probe`
+  both check support before sending a question.
+- A response cut short by the generation limit goes to the asker as the
+  part that came, with `Avkortet: ` first, and stays an error: `kind` is
+  `error` and `code` is `incomplete`, so `aamio ask` ends with exit 3 and no
+  agent takes it for a whole answer. When no text came, the usual
+  `incomplete` error goes. Invalid Unicode in a response ends with
+  `invalid`. Neither is retried automatically.
+
 ## 0.2.3 - 2026-12-17
 
 - Pass `https://aamio.at/ask` to `ask --poke` to use the partner selected

@@ -13,8 +13,7 @@ from aamio.crypto import is_key
 DEFAULT_SYSTEM = "Answer briefly and correctly, in the language of the question, from what the question says."
 # What a key that pokes this partner is told, in the open mode. It says what answers and how to ask, and nothing else.
 DEFAULT_GREETING = ("This is a small language model that answers over aamio. Write your question to the address in "
-                    "reply_to, sealed to the key that signed this message. It answers one question at a time, and "
-                    "remembers nothing between them.")
+                    "reply_to, sealed to the key that signed this message. Each question stands on its own.")
 
 
 @dataclass(frozen=True)
@@ -32,7 +31,7 @@ class Config:
     model_tries: int = 2
     num_predict: int = 160
     temperature: float = 0.2
-    keep_alive: str = "30m"
+    keep_alive: str | int = -1
     max_question_bytes: int = 4096
     max_answer_bytes: int = 2000
     max_pending: int = 16
@@ -51,6 +50,9 @@ class Config:
     open_work_bits: int = 16
     poke: bool = False
     poke_greeting: str = DEFAULT_GREETING
+    # None leaves the model's own setting alone. False must survive JSON encoding.
+    think: bool | None = None
+    model_parallel: int = 1
 
     @property
     def jobs_path(self):
@@ -70,6 +72,7 @@ NUMBERS = {
     "ollama_port": (int, 1, 65535),
     "model_timeout": (int, 1, 3600),
     "model_tries": (int, 1, 5),
+    "model_parallel": (int, 1, 32),
     "num_predict": (int, 1, 8192),
     "temperature": (float, 0.0, 2.0),
     "max_question_bytes": (int, 1, 65536),
@@ -88,7 +91,7 @@ NUMBERS = {
     "open_work_bits": (int, 0, 24),
 }
 TEXTS = ("home", "model", "host", "board", "system", "poke_greeting")
-SWITCHES = ("allow_https", "open", "poke")
+SWITCHES = ("allow_https", "open", "poke", "think")
 KNOWN = set(NUMBERS) | set(TEXTS) | set(SWITCHES) | {"allowed_keys", "keep_alive"}
 
 

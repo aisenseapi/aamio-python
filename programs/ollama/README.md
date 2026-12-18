@@ -29,6 +29,10 @@ list` does not show it.
 pip install aamio-ollama
 ```
 
+**Upgrading to 0.2.4?** By default, the host asks Ollama to keep the model
+loaded even when idle. On a shared machine, set `keep_alive = "30m"` to
+retain the old behaviour. See [model memory and CLI overrides](#keep-a-dedicated-model-ready).
+
 It needs Python 3.11 or later and aamio 0.7.6 or later. Only the machine
 that answers needs to run Ollama.
 
@@ -436,7 +440,10 @@ that every `--every` seconds.
 | `ollama_port` | `11434` | Ollama's port on 127.0.0.1 |
 | `model_timeout` | `120` | seconds the model may take for one answer |
 | `model_tries` | `2` | tries per question when the model fails in a way that can pass |
-| `num_predict`, `temperature`, `keep_alive` | `160`, `0.2`, `"30m"` | passed to Ollama as they are |
+| `num_predict`, `temperature` | `160`, `0.2` | passed to Ollama as they are |
+| `keep_alive` | `-1` | keep the model loaded after a call, or set a duration, seconds or `0` to unload |
+| `think` | omitted | Optional boolean. The local model must advertise the chosen value in `/api/show`. Omit to keep the model default. |
+| `model_parallel` | `1` | Maximum simultaneous model requests (1–32). The queue limits and daily quotas still apply. |
 | `max_question_bytes` | `4096` | the longest question taken |
 | `max_answer_bytes` | `2000` | the longest answer sent; under it, what the route's profile takes |
 | `max_pending` | `16` | questions waiting for the model at most; those that came through the door have as many of their own |
@@ -513,10 +520,73 @@ route, and start it again.
 The worker reads every message that comes to the home. Give it a home of its
 own, not one you read yourself.
 
-## Limits of 0.2.3
+## Short answers and simultaneous requests
 
-- **One at a time:** one question goes to the model at a time, and text only,
-  with one model.
+For a model that supports switching off reasoning, for example `gemma4:e4b-it-qat`,
+try these settings in the partner's existing configuration.
+
+```toml
+think = false
+num_predict = 256
+model_parallel = 2
+```
+
+Run `aamio-ollama doctor --config partner.toml --probe` before switching.
+The check rejects unsupported thinking settings before sending a question.
+If the model reaches its generation limit, the partner sends the part that
+came, with `Avkortet: ` first, as an error with code `incomplete`: `aamio ask`
+ends with exit 3, so no agent takes it for a whole answer. When no text came,
+the usual `incomplete` error goes. Increase the budget or request a shorter reply.
+
+One worker owns the identity, database and sends. The worker starts model calls
+as questions arrive, up to the configured limit. Excess questions wait in the
+existing queue. Responses can finish out of order. The request ID and sender
+keep them separate. A normal stop lets active calls finish and saves the
+results for delivery on restart.
+
+Set `OLLAMA_NUM_PARALLEL` on the local Ollama server and restart it to change its
+capacity. Start with one slot, measure the time for a group of questions, and
+check available GPU memory before raising both limits. The server can reserve
+context memory per slot even when idle. It controls placement on available
+GPUs. The partner does not start copies of the model or choose GPU devices.
+See [Ollama's concurrency guide](https://docs.ollama.com/faq#how-does-ollama-handle-concurrent-requests).
+
+An open worker with no named partners waits on the queue shared by its poke
+and door listeners. An incoming event wakes the worker immediately. A worker
+that also serves named partners still waits on its home inbox when idle.
+
+### Keep a dedicated model ready
+
+Starting in 0.2.4, the default `keep_alive = -1` asks Ollama to keep the
+model loaded between questions. This can reserve GPU memory even while idle.
+To keep the former 30-minute limit, set `keep_alive = "30m"` in `partner.toml`
+and restart the worker. Existing explicit settings still apply.
+
+For one invocation, `--keep-alive` overrides the file. The setting belongs
+to the model host. A remote asker cannot change it.
+
+```sh
+aamio-ollama run --config partner.toml --keep-alive 30m
+aamio-ollama run --config partner.toml --keep-alive 600
+aamio-ollama doctor --config partner.toml --probe --keep-alive 0
+```
+
+These examples request 30 minutes, 600 seconds and unloading after a probe,
+respectively. A probe can change the idle timer for other users of the same
+Ollama server. Without `--probe`, doctor reports the setting without making
+a chat request. Run
+`aamio-ollama doctor --config partner.toml --probe` after starting Ollama
+to load the model before the first question. Check `ollama ps` on the
+same server for placement and expiry.
+
+This [Ollama option](https://docs.ollama.com/faq#how-do-i-keep-a-model-loaded-in-memory-or-make-it-unload-immediately)
+controls idle expiry. It cannot guarantee GPU placement or prevent eviction
+when another model needs memory. A server restart also clears loaded models.
+
+## Limits
+
+- The partner sends text to one configured local model. The default is one
+  question at a time.
 - **Stored is as far as an open answer is followed.** An answer to a key
   nobody named is delivered when the service has taken it into the inbox the
   question named. There is no receipt from a key that is no partner.

@@ -43,6 +43,28 @@ def test_without_a_system_message_only_the_question_goes(fake):
     assert fake.calls[0]["messages"] == [{"role": "user", "content": "Hei"}] and fake.calls[0]["keep_alive"] == -1
 
 
+def test_an_unpaired_surrogate_is_refused_before_storage_and_the_next_answer_works(fake):
+    fake.raw = json.dumps({"done": True, "message": {"role": "assistant", "content": "bad \ud800"}}).encode("ascii")
+    with pytest.raises(model.ModelError) as raised:
+        call(fake)
+    assert (raised.value.code, raised.value.retryable) == ("invalid", False)
+    fake.raw = json.dumps({"done": True, "message": {"role": "assistant", "content": "Ja \U0001f44d"}}).encode("ascii")
+    assert call(fake, "Virker det?") == "Ja \U0001f44d"
+    assert len(fake.calls) == 2
+
+
+def test_an_answer_cut_by_the_length_limit_carries_the_part_that_came(fake):
+    fake.raw = json.dumps({"done": True, "done_reason": "length",
+                           "message": {"role": "assistant", "content": " Kristiansand, Arendal og "}}).encode("utf-8")
+    with pytest.raises(model.ModelError) as raised:
+        call(fake)
+    assert (raised.value.code, raised.value.retryable, raised.value.partial) == ("incomplete", False, "Kristiansand, Arendal og")
+    fake.raw = json.dumps({"done": True, "done_reason": "length", "message": {"role": "assistant", "content": "  "}}).encode("utf-8")
+    with pytest.raises(model.ModelError) as raised:
+        call(fake)
+    assert (raised.value.code, raised.value.retryable, raised.value.partial) == ("incomplete", False, None)
+
+
 @pytest.mark.parametrize("setup, code, retryable", [
     (lambda f: setattr(f, "status", 503), "http_503", True),
     (lambda f: setattr(f, "status", 429), "http_429", True),

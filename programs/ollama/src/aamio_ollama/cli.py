@@ -1,14 +1,16 @@
 """aamio-ollama on the command line: doctor, run and ask.
 
-    aamio-ollama doctor --config partner.toml [--probe]
-    aamio-ollama run --config partner.toml
+    aamio-ollama doctor --config partner.toml [--probe] [--keep-alive TIME]
+    aamio-ollama run --config partner.toml [--keep-alive TIME]
     aamio-ollama ask --home ASKING_HOME PARTNER "question" [--id ID] [--wait 120] [--json]
     aamio-ollama ask --poke KEY_OR_LINK "question" [--board BOARD] [--wait 120] [--json]
 """
 
 import argparse
+from dataclasses import replace
 import json
 import os
+import re
 import signal
 import sys
 import threading
@@ -32,14 +34,26 @@ def _stamp(line):
     print("%s %s" % (time.strftime("%H:%M:%S"), line), file=sys.stderr, flush=True)
 
 
-def _config(path):
+def _keep_alive(text):
+    """Use a JSON number for seconds (including zero) and a string for a duration."""
+    if text == "-1" or re.fullmatch(r"[0-9]+", text):
+        return int(text)
+    if re.fullmatch(r"(?:[0-9]+(?:\.[0-9]+)?(?:h|m|s|ms|us|ns))+", text):
+        return text
+    raise argparse.ArgumentTypeError("use -1 to keep loaded, 0 to unload, seconds or a duration such as 30m")
+
+
+def _config(path, keep_alive=None):
     try:
-        return load(path), None
+        config = load(path)
+        if keep_alive is not None:
+            config = replace(config, keep_alive=keep_alive)
+        return config, None
     except ConfigError as error:
         return None, error
 
 
-def doctor(path, probe):
+def doctor(path, probe, *, keep_alive=None):
     """Every check, one line each: ok, or !! with what to do. 0 when nothing needs doing, else 1."""
     problems = []
 
@@ -53,12 +67,13 @@ def doctor(path, probe):
     def info(line):
         print("      " + line)
 
-    config, error = _config(path)
+    config, error = _config(path, keep_alive)
     if config is None:
         for problem in error.problems:
             bad("configuration: " + problem)
         return 1
     ok("configuration %s" % path)
+    info("keep_alive = %s (requested model retention after a call)" % config.keep_alive)
     service = (config.host or os.environ.get("AAMIO_HOST") or DEFAULT_HOST).rstrip("/")
     info("model %s at 127.0.0.1:%d, home %s, HTTPS for listed partners %s"
          % (config.model, config.ollama_port, config.home, "on" if config.allow_https else "off"))
@@ -121,7 +136,7 @@ def doctor(path, probe):
             began = time.monotonic()
             try:
                 text = model.chat(config.ollama_port, config.model, config.system, PROBE, config.model_timeout,
-                                  config.num_predict, config.temperature, config.keep_alive)
+                                  config.num_predict, config.temperature, config.keep_alive, think=config.think)
                 ok("the model answered a test question in %.1f s, %d bytes" % (time.monotonic() - began, len(text.encode("utf-8"))))
             except model.ModelError as failure:
                 bad("the model did not answer a test question: %s%s" % (failure, ". Ollama's own log says why: a model that cannot load is one cause"
@@ -162,17 +177,23 @@ def _bits(bits):
 def _check_local(config, ok, bad):
     """Whether Ollama says the model's weights are on this machine, said as a line either way."""
     try:
-        model.where(config.ollama_port, config.model)
+        model.where(config.ollama_port, config.model, think=config.think)
     except model.ModelError as failure:
         if failure.code == "cloud":
             bad("%s: no question goes to it. Set model to one whose weights are here. OLLAMA_NO_CLOUD=1 on the Ollama "
                 "server refuses cloud models there as well" % failure)
         elif failure.code == "not_local":
             bad("%s: no question goes to it. Set model to one ollama pull has fetched" % failure)
+        elif failure.code == "unsupported_think":
+            bad(str(failure))
         else:
             bad("Ollama could not say where the model %s runs (%s): %s" % (config.model, failure.code, failure))
         return False
     ok("the model %s has its weights on this machine" % config.model)
+    if config.think is not None:
+        ok("the model supports think=%s" % str(config.think).lower())
+    if config.model_parallel > 1:
+        ok("up to %d model requests at once. Check the Ollama server's parallel capacity separately" % config.model_parallel)
     return True
 
 
@@ -202,15 +223,18 @@ def _check_partners(rt, config, ok, bad):
             ok("%s may ask%s" % (partner["name"], ", over a sealed transport that takes %d bytes" % limit if limit else ", over the aamio service"))
 
 
-def run(path):
-    config, error = _config(path)
+def run(path, *, keep_alive=None):
+    config, error = _config(path, keep_alive)
     if config is None:
         for problem in error.problems:
             print("configuration: " + problem, file=sys.stderr)
         return 2
     try:
-        model.where(config.ollama_port, config.model)
+        model.where(config.ollama_port, config.model, think=config.think)
     except model.ModelError as failure:
+        if failure.code == "unsupported_think":
+            _stamp("will not start: %s" % failure)
+            return 2
         if failure.code in ("cloud", "not_local"):
             _stamp("will not start: %s. Set model to one whose weights are on this machine" % failure)
             return 2
@@ -320,6 +344,10 @@ def main(argv=None):
     checked.add_argument("--probe", action="store_true", help="ask the model one short test question and time it")
     running = commands.add_parser("run", help="answer the partners' questions until stopped")
     running.add_argument("--config", required=True)
+    for command in (checked, running):
+        command.add_argument("--keep-alive", type=_keep_alive, metavar="TIME",
+                             help="override keep_alive for this command only. -1 keeps the model loaded (default), "
+                                  "0 unloads after a call. Also accepts seconds or a duration such as 30m")
     asking = commands.add_parser(
         "ask", help="ask a model partner one question and wait for its answer",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -350,7 +378,7 @@ switch back. No global changes and no fallback to our bot on failure.""")
                         help="ask an open partner from a key and an inbox made for this question: it is poked, and its greeting says where to ask. No home is used")
     args = parser.parse_args(argv)
     if args.command == "doctor":
-        return doctor(args.config, args.probe)
+        return doctor(args.config, args.probe, keep_alive=args.keep_alive)
     if args.command == "run":
-        return run(args.config)
+        return run(args.config, keep_alive=args.keep_alive)
     return ask(args)
