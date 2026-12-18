@@ -273,8 +273,9 @@ class AamioClient:
             # came back empty (a review of 10 November 2026).
             headers["X-Max-Bytes"] = str(min(int(max_bytes), MAX_BYTES_HEADER))
 
-        # timeout, when given, bounds the whole request: a read that waits on several channels gives its own, so a
-        # thread that holds one does not outlive it when the network stands still.
+        # timeout, when given, is the request's socket timeout, for each wait on the network and not for the whole
+        # request: a read that waits on several channels gives its own, so a thread that holds one gives up soon
+        # after its step when the network stands still.
         status, data = self.call("GET", path, None, headers, timeout=timeout if timeout is not None else max(self.timeout, wait + 15))
         if status == 200 and isinstance(data, dict) and isinstance(data.get("messages"), list):
             messages = []

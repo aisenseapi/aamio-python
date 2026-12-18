@@ -21,6 +21,7 @@ import collections
 import contextlib
 import copy
 import errno
+import inspect
 import json
 import os
 import queue
@@ -1060,6 +1061,15 @@ def _which_thread(thread):
     """A thread as a receipt's note names it: its instance where it has one, and when it was opened and expires."""
     named = "instance %s, " % thread["instance"] if isinstance(thread.get("instance"), str) else "the one "
     return "%sopened at %s and expiring at %s" % (named, thread.get("created_at"), thread.get("expire_at"))
+
+
+def _takes_keyword(function, name):
+    """Whether function can be called with name as a keyword, asked rather than assumed: anything unclear is a no."""
+    try:
+        parameter = inspect.signature(function).parameters.get(name)
+    except (TypeError, ValueError):
+        return False
+    return parameter is not None and parameter.kind in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY)
 
 
 def _whole(value):
@@ -7665,7 +7675,9 @@ class Runtime:
                 if len(answered) == 1:
                     ask(answered[0], wait, not_asked_after)
                 else:
-                    self._wake_on_any(answered, wait, max_bytes=max_bytes)
+                    # No longer than the read with one channel waits, which the client holds to 25 seconds: a wait
+                    # of 120 over MCP waited 120 seconds with two channels and 25 with one.
+                    self._wake_on_any(answered, max(0, min(int(wait), self.READ_WAIT_MOST)), max_bytes=max_bytes)
                     for channel in answered:
                         ask(channel, 0, not_asked_after)
 
@@ -7992,6 +8004,8 @@ class Runtime:
     # that has gone keeps its place there, eight per thread, until its time is
     # up, and a thread here lives as long. Five seconds bounds both.
     WAKE_STEP = 5
+    # The longest a read without a transport waits, as the client holds one channel's wait to it.
+    READ_WAIT_MOST = 25
     CARRIED_NOTES = {
         "confirmed": "The partner's aamio took it in over %(via)s and said so with a receipt.",
         "handed_over": "Every frame went out over %(via)s, and no receipt came within %(wait)d seconds. It is sent again with the same bytes while an aamio owns this home, and aamio transport list says how it ends.",
@@ -8280,44 +8294,53 @@ class Runtime:
         """A read that waits, on the command line, with transports running: the inbox in short waits, and what came over a transport between them."""
         until = time.monotonic() + wait
 
+        # What came over a transport that this read has looked at and could not hand over, as a message whose contact
+        # could not be written down: it waits in the home for the next read, and only something new wakes this one. A
+        # transport that kept such a message woke every slice at once, and with channels the service answered at once
+        # the read went round without waiting until its time was up.
+        seen = set()
+
         def something_came():
             # A carrier state closed after a write that failed has nothing to say: the wait runs out, and the read says why.
             try:
-                return bool(service.carry().pending())
+                return any(item[0] not in seen for item in service.carry().pending())
             except CARRY_ERRORS:
                 return False
 
         several = len(answered) > 1
         swept = False
-        idle = False
         while not collected:
             left = until - time.monotonic()
             if left <= 0:
                 break
             piece = max(1, min(self.CARRIED_SLICE, int(left)))
-            why = None
             if several:
-                # Every channel at once, and what came over a transport meanwhile. A transport whose waiting entries
-                # were not ready the last time is no reason to wake again at once: that slice waits on the channels.
-                why = self._wake_on_any(answered, piece, waiter=service._wait, also=None if idle else something_came, max_bytes=budget["max_bytes"])
-                idle = False
+                # Every channel at once, and what comes over a transport meanwhile.
+                why = self._wake_on_any(answered, piece, waiter=service._wait, also=something_came, max_bytes=budget["max_bytes"])
                 if why == "channel":
                     for channel in answered:
                         ask(channel, 0, not_asked_after)
                     swept = True
             else:
+                began = time.monotonic()
                 state = ask(answered[0], piece, not_asked_after) if answered else None
-                if state not in ("ok", "gone"):
-                    service._wait(something_came, time.monotonic() + min(left, piece))
+                if not collected and answered and answered[0].more_at_service:
+                    # The channel has what this read cannot take, as a message too large for the budget: it is said
+                    # once, and the wait ends here, as when a channel wakes a read on several. It was asked for again
+                    # and again, with the same cursor and the same budget, until the time was up.
+                    swept = True
+                elif not collected and (state not in ("ok", "gone") or time.monotonic() - began < piece / 2):
+                    # A read the service did not hold, as one it answered at once because it is full, is no wait
+                    # either: the rest of the slice waits on what comes over a transport.
+                    service._wait(something_came, began + min(left, piece))
             taken = {entry["mark"] for entry in collected if entry.get("mark")}
-            before = len(collected)
-            self._carried_take(self._carried_ready(self._carried_entries(service, skip=taken)), collected, limit, budget)
+            entries = self._carried_entries(service, skip=taken)
+            self._carried_take(self._carried_ready(entries), collected, limit, budget)
+            seen.update(entry["mark"] for entry in entries)
             if swept:
                 # Every channel was asked once, and the wait ends here, whatever that found: a message too large for
                 # the budget is said once, not asked for again and again with the same cursor and the same budget.
                 break
-            if why == "transport" and len(collected) == before:
-                idle = True
         if several and not swept:
             # The wait ended without a channel waking it: every channel is asked once, the first as well.
             for channel in answered:
@@ -8350,14 +8373,27 @@ class Runtime:
 
         A waking read asks with the read's byte budget, max_bytes, as the read
         does: a message larger than the budget comes back as too_large, not
-        whole. And it has a timeout of its own, its step and ten seconds, so a
-        thread that holds one ends with it even when the network stands still.
+        whole. When the client's read takes a timeout, it has one of its own,
+        its step and ten seconds, for each wait on the network: a thread that
+        holds one gives up soon after its step when the network stands still.
+        A client whose read has the signature it had before, as one someone
+        subclassed, is asked without it, as poll asks it.
+
+        When not one thread could be started, the read waits out its time and
+        every channel is asked at the end: a wait with no watchers used to end
+        at once, and a caller that reads in a loop went round without waiting.
         """
         until = time.monotonic() + seconds
+        # Something new over a transport before a channel is asked ends it at once: no channel is held for nothing.
+        if also is not None and (waiter or self._plain_wait)(also, time.monotonic()):
+            return "transport"
         woke = threading.Event()
         stop = threading.Event()
         client = self.client
         step_most = self.WAKE_STEP
+        # Asked rather than assumed, as the MCP server asks for max_bytes: given to a read that does not take it,
+        # every waking read raised TypeError at once, and the read came back without waiting.
+        timed = _takes_keyword(client.read, "timeout")
 
         def watch(w, read_key, after):
             try:
@@ -8372,7 +8408,7 @@ class Runtime:
                     limits = {"limit": 1}
                     if max_bytes is not None:
                         limits["max_bytes"] = max_bytes
-                    if isinstance(client, AamioClient):
+                    if timed:
                         limits["timeout"] = step + 10
                     status, data = client.read(w, read_key, after, step, **limits)
                     if stop.is_set():
@@ -8409,7 +8445,8 @@ class Runtime:
             return False
 
         def settled():
-            return woke.is_set() or transport_came() or all(not thread.is_alive() for thread in threads)
+            # Every watcher stopped: the read goes on. With none started at all, it waits out its time.
+            return woke.is_set() or transport_came() or (bool(threads) and all(not thread.is_alive() for thread in threads))
 
         wait_for = waiter or self._plain_wait
         try:

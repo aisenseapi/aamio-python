@@ -14,8 +14,17 @@ not what moved in the source.
   than that, and a message too large for the budget is said once as too_large, not asked for again and again. Each
   channel is asked once in a read, with a transport running too, and that wait ends once a channel has woken it. A
   channel the service answers early, as when it is full, is asked again after a pause and never in a loop. With one
-  channel the read waits as before. A thread that holds a waking read ends with its step, and at most ten seconds
-  after it when the network stands still. The same in the Node runtime 0.8.15 and aamio-php 0.4.15.
+  channel the read waits as before, and without a transport no read waits longer than 25 seconds, as with one
+  channel. A thread that holds a waking read ends with its step; when the network stands still, each wait on it
+  gives up ten seconds after the step. A client whose read keeps its older signature, as one someone subclassed,
+  is asked without that timeout and waits as the others do.
+- A read that waits with a transport running no longer goes round without waiting. A message over the transport
+  that it has looked at and could not hand over, as one whose contact could not be written down, wakes it no
+  more: it waits in the home for the next read, and only something new wakes this one. A channel the service
+  answered at once, because it is full or failed, is no wait either: the rest of the slice waits on the
+  transport. And with one channel, a message too large for the budget is said once and the wait ends, as with
+  several. Until now such a read asked again and again until its time was up. The same in the Node runtime
+  0.8.15 and aamio-php 0.4.15.
 
 ## 0.7.21 - 2026-12-17
 

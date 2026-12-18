@@ -14,6 +14,7 @@ import time
 
 import pytest
 
+from aamio.client import AamioClient
 from aamio.runtime import Runtime
 from test_conversation_trace import pair
 
@@ -108,6 +109,35 @@ class IdleTransport:
         return []
 
     _wait = staticmethod(Runtime._plain_wait)
+
+
+class Older(AamioClient):
+    """A client someone subclassed before 0.7.22, whose read keeps the signature it had then, without timeout. Every other
+    name goes to the fake service's client."""
+
+    def __init__(self, inner, holding):
+        object.__setattr__(self, "_inner", inner)
+        object.__setattr__(self, "_holding", holding)
+
+    def __getattribute__(self, name):
+        if name in ("read", "__class__", "__dict__"):
+            return object.__getattribute__(self, name)
+        return getattr(object.__getattribute__(self, "_inner"), name)
+
+    def read(self, w, read_key, after=0, wait=0, limit=None, max_bytes=None):
+        limits = {name: value for name, value in (("limit", limit), ("max_bytes", max_bytes)) if value is not None}
+        return object.__getattribute__(self, "_holding")(w, read_key, after, wait, **limits)
+
+
+class StuckTransport(IdleTransport):
+    """A transport bound and running that holds one message this read cannot hand over, as one whose contact could not be
+    written down: it stays in the home, read after read."""
+
+    def pending(self):
+        return [("stuck", None, 0, 0, b"")]
+
+    def entries(self, skip):
+        return [] if "stuck" in skip else [{"mark": "stuck", "channel": "lan", "from_key": "k"}]
 
 
 def with_private():
@@ -313,3 +343,103 @@ def test_with_a_transport_a_wait_no_channel_woke_asks_every_channel_once_at_its_
     last_wait = max(index for index, entry in enumerate(held.asked) if entry[1])
     after = held.asked[last_wait + 1:]
     assert sorted(entry[0] for entry in after) == sorted([inbox, private]) and all(entry[1] == 0 for entry in after), held.asked
+
+
+def test_without_a_transport_a_read_on_several_channels_waits_no_longer_than_one_channel_would():
+    """The client holds one channel's wait to 25 seconds, and a read on several channels now waits no longer: a wait of
+    120 over MCP waited 120 seconds with two channels and 25 with one. Here the most is two seconds, so the check is
+    short. Fails on the first candidate of 0.7.22, which waited the twenty seconds asked for."""
+    a, b, private = with_private()
+    held = Held(b)
+    b.READ_WAIT_MOST = 2
+    inbox = b.channels["inbox"].w
+
+    started = time.monotonic()
+    got = b.read(wait=20)
+    took = time.monotonic() - started
+
+    assert got == []
+    assert 1.5 <= took < 5, took
+    assert held.asked[-2:] == [(inbox, 0, 50), (private, 0, 50)], held.asked
+
+
+def test_a_client_someone_subclassed_with_the_older_read_still_waits_and_is_woken():
+    """Its waking reads are asked as poll asks it, without a timeout. Fails on the first candidate of 0.7.22, which gave
+    every AamioClient one: each waking read raised TypeError at once, and the read came back at once and empty."""
+    a, b, private = with_private()
+    held = Held(b)
+    b.client = Older(b.client, held.read)
+    later(0.5, lambda: a.send(private, "on the private thread", None))
+
+    started = time.monotonic()
+    got = b.read(wait=20)
+    took = time.monotonic() - started
+
+    assert texts(got) == ["on the private thread"]
+    assert 0.3 <= took < 5, took
+    assert held.waits(private), held.asked
+
+
+def test_when_no_waking_thread_can_be_started_the_read_still_waits_out_its_time(monkeypatch):
+    """A wait with no watchers used to end at once, and a caller that reads in a loop went round without waiting. Fails
+    on the first candidate of 0.7.22."""
+    a, b, private = with_private()
+    held = Held(b)
+    inbox = b.channels["inbox"].w
+
+    class NoRoom(threading.Thread):
+        def start(self):
+            if self.name == "aamio-wake":
+                raise RuntimeError("can't start new thread")
+            super().start()
+
+    monkeypatch.setattr(threading, "Thread", NoRoom)
+    started = time.monotonic()
+    got = b.read(wait=2)
+    took = time.monotonic() - started
+
+    assert got == []
+    assert 1.5 <= took < 5, took
+    assert held.asked[-2:] == [(inbox, 0, 50), (private, 0, 50)], held.asked
+
+
+@pytest.mark.parametrize("several", [False, True], ids=["one channel", "several channels"])
+def test_a_message_over_a_transport_that_cannot_be_handed_over_does_not_make_the_read_go_round(several):
+    """It waits in the home, and only something new wakes the read. Here the service fails every wait at once as well:
+    the read waits out its time and asks each channel a few times, not hundreds. Fails on 0.7.21 and on the first
+    candidates of 0.7.22, which went round without waiting."""
+    if several:
+        a, b, private = with_private()
+        failing = {b.channels["inbox"].w, private}
+    else:
+        service, a, b = pair()
+        failing = {b.channels["inbox"].w}
+    b._carried_service = lambda: StuckTransport()
+    b._carried_ready = lambda entries: []
+    held = Held(b, fail=failing)
+
+    started = time.monotonic()
+    assert b.read(wait=3) == []
+    took = time.monotonic() - started
+
+    assert took >= 2.5, took
+    assert len(held.waits()) <= 6, len(held.waits())
+
+
+def test_with_one_channel_and_a_transport_a_message_too_large_for_the_budget_is_said_once_and_the_read_returns():
+    """As with several channels: said in attention once, and not asked for again and again with the same cursor until the
+    wait is up. Fails on 0.7.21 and on the first candidates of 0.7.22."""
+    service, a, b = pair()
+    b._carried_service = lambda: IdleTransport()
+    inbox = b.channels["inbox"].w
+    a.send(inbox, "X" * 2400, None)
+    held = Held(b, hidden={inbox})
+
+    started = time.monotonic()
+    assert b.read(wait=3, max_bytes=1024) == []
+    took = time.monotonic() - started
+
+    assert took < 2, took
+    assert held.found[inbox] <= 3, held.found
+    assert any(note["state"] == "too_large" and note["w"] == inbox for note in b.attention_taken())
+    assert texts(b.read(wait=0, max_bytes=8192)) == ["X" * 2400]
