@@ -158,6 +158,22 @@ def later(seconds, *steps):
     return thread
 
 
+def once_waiting(held, addresses, *steps):
+    """Each step run in the background once the read waits on every one of the addresses, a moment after, as a partner
+    writing during the wait. A write timed in seconds alone came before the read had begun to wait when the machine was
+    busy, the first look took it, and a check of the waits failed though nothing was wrong."""
+    def run():
+        until = time.monotonic() + 15
+        while time.monotonic() < until and not all(held.waits(w) for w in addresses):
+            time.sleep(0.01)
+        time.sleep(0.2)
+        for step in steps:
+            step()
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    return thread
+
+
 def texts(entries):
     return [entry["body"].get("text") for entry in entries]
 
@@ -178,7 +194,7 @@ def test_a_reply_on_a_private_thread_ends_the_wait_at_once_and_the_other_waits_a
     a, b, private = with_private()
     held = Held(b)
     before = set(threading.enumerate())
-    later(0.5, lambda: a.send(private, "on the private thread", None))
+    once_waiting(held, [b.channels["inbox"].w, private], lambda: a.send(private, "on the private thread", None))
 
     started = time.monotonic()
     got = b.read(wait=20)
@@ -215,7 +231,7 @@ def test_with_one_channel_the_read_waits_on_it_as_before():
     service, a, b = pair()
     held = Held(b)
     inbox = b.channels["inbox"].w
-    later(0.3, lambda: a.send(inbox, "on the inbox", None))
+    once_waiting(held, [inbox], lambda: a.send(inbox, "on the inbox", None))
 
     got = b.read(wait=3)
 
@@ -253,7 +269,7 @@ def test_a_channel_whose_wait_fails_does_not_keep_the_other_from_waking_the_read
     a, b, private = with_private()
     held = Held(b, fail={private})
     inbox = b.channels["inbox"].w
-    later(0.5, lambda: a.send(inbox, "on the inbox", None))
+    once_waiting(held, [inbox, private], lambda: a.send(inbox, "on the inbox", None))
 
     started = time.monotonic()
     got = b.read(wait=20)
@@ -369,14 +385,14 @@ def test_a_client_someone_subclassed_with_the_older_read_still_waits_and_is_woke
     a, b, private = with_private()
     held = Held(b)
     b.client = Older(b.client, held.read)
-    later(0.5, lambda: a.send(private, "on the private thread", None))
+    once_waiting(held, [private], lambda: a.send(private, "on the private thread", None))
 
     started = time.monotonic()
     got = b.read(wait=20)
     took = time.monotonic() - started
 
     assert texts(got) == ["on the private thread"]
-    assert 0.3 <= took < 5, took
+    assert 0.15 <= took < 5, took
     assert held.waits(private), held.asked
 
 
