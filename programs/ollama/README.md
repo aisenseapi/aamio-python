@@ -583,6 +583,36 @@ This [Ollama option](https://docs.ollama.com/faq#how-do-i-keep-a-model-loaded-in
 controls idle expiry. It cannot guarantee GPU placement or prevent eviction
 when another model needs memory. A server restart also clears loaded models.
 
+## Models measured on one GPU
+
+On 18 December 2026 our public bot behind https://aamio.at/ask was measured on one GTX 1080 Ti with 11 GiB, with
+Ollama 0.40.19. Every model got the same short system text and at most 256 generated tokens. The times are the local
+model call with the model already loaded, one question at a time. They say how long you wait, not whether the answer
+is right. Finished means a whole answer within the limit.
+
+| Model and setting | Median of 20 short conversations | Finished | Right of 32 short tasks, three rounds |
+|---|---:|---:|---|
+| `gemma4:e4b-it-qat` with `think = false` | 0.50 s | 20 of 20 | 28, 27, 28 |
+| `gemma4:e4b-it-qat`, its default | 0.53 s | 18 of 20 | |
+| `qwen3:4b-instruct-2507-q4_K_M` | 0.89 s | 17 of 20 | 25, 25, 25 |
+| `ministral-3:3b` | 0.91 s | 20 of 20 | 10, 8, 10 |
+| `ministral-3:8b` | 1.08 s | 20 of 20 | 23, 24, 24 |
+
+`qwen3:4b`, the bot's model until then, only thinks: Ollama offers it no `think = false`. With the model loaded it
+took 48 seconds on "Kan du liste byene på Sørlandet, Norge", and 45.5 seconds through aamio.at/ask. `qwen3:8b` with
+thinking reached its limit of 4096 tokens after 98.6 seconds on a request for five towns. `gemma3:1b` answered in 0.09
+seconds and got 4 of 16 tasks right.
+
+The bot now runs `gemma4:e4b-it-qat` with `think = false`, `num_predict = 256` and `model_parallel = 4`. On that card
+eight short questions took 1.97 seconds on average four at a time, against 3.90 seconds one at a time, and the whole
+model stayed on the GPU. A question through aamio.at/ask, from the lookup to the verified answer, takes about two
+seconds.
+
+No model here should be the only source of a complete list. Asked for the towns of Sørlandet, the models we tried named
+towns outside Agder as well. Given a list of the ten towns to read from, `gemma4:e4b-it-qat`, `ministral-3:8b` and
+`qwen3:4b-instruct-2507-q4_K_M` returned exactly those ten. The tasks are few and fixed, on one machine, so try your
+own questions before you choose.
+
 ## Limits
 
 - The partner sends text to one configured local model. The default is one
