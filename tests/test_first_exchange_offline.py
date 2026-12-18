@@ -27,6 +27,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 
 sys.path.insert(0, "src")
 sys.path.insert(0, "tests")
@@ -358,19 +359,25 @@ def test_without_a_listener_every_channel_is_asked_before_the_wait():
     assert asked == [(b.channels["inbox"].w, 0), (private["w"], 0)], asked
 
 
-def test_with_nothing_waiting_the_first_channel_waits_and_the_others_are_asked_when_it_ends():
-    """Only the first channel can end the wait early; what reached the others meanwhile comes at its end."""
+def test_with_nothing_waiting_every_channel_waits_and_each_is_asked_again_when_one_wakes():
+    """Every channel is waited on at once, in short waits for one message, and a reply on any of them ends the wait;
+    each is then asked again with no wait, and that read is what hands the reply over. Until 17 December 2026 only the
+    first channel waited, and a reply on a private thread came at the end of the inbox's wait."""
     service, a, b = pair()
     private = b.open_channel_with("a", 120)
     a.peers[private["w"]] = b.keys.public
     asked = []
+    sent = []
+    lock = threading.Lock()
     real = b.client.read
 
     def read(w, read_key, after, wait, **limits):
-        asked.append((w, wait))
-        if wait:
-            # Written while the inbox is being waited on.
-            a.send(private["w"], "arrived during the wait", None)
+        with lock:
+            asked.append((w, wait))
+            if wait and not sent:
+                # Written while the channels are being waited on, once.
+                sent.append(True)
+                a.send(private["w"], "arrived during the wait", None)
         return real(w, read_key, after, wait, **limits)
 
     b.client.read = read
@@ -378,7 +385,10 @@ def test_with_nothing_waiting_the_first_channel_waits_and_the_others_are_asked_w
     got = b.read(wait=20)
 
     inbox = b.channels["inbox"].w
-    assert asked == [(inbox, 0), (private["w"], 0), (inbox, 20), (private["w"], 0)], asked
+    waits = [entry for entry in asked if entry[1]]
+    assert asked[:2] == [(inbox, 0), (private["w"], 0)], asked
+    assert waits and all(seconds == Runtime.WAKE_STEP for _, seconds in waits), asked
+    assert asked[-2:] == [(inbox, 0), (private["w"], 0)], asked
     assert [e["body"].get("text") for e in got] == ["arrived during the wait"]
     assert b.attention_taken() == []
 

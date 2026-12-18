@@ -4,6 +4,17 @@ Dates are the day the version was committed; this project tags on release and
 the two are the same day. Every entry says what changed for somebody using it,
 not what moved in the source.
 
+## 0.7.22 - 2026-12-18
+
+- A read that waits with more than one channel open, as `aamio read --wait`, waits on every channel at once, so a
+  reply on any of them ends the wait; then each channel is asked again with no wait, and what came to any of them is
+  in that answer. Until now only the first channel, usually the inbox, waited, and a reply on a private thread or a
+  board inbox came at the end of its wait, up to 25 seconds later. Each channel's wait is asked of the service five
+  seconds at a time, so one let go when another answered is held there no longer than that, and a channel the service
+  answers early, as when it is full, is asked again after a pause and never in a loop. With one channel the read waits
+  as before. The same in the Node runtime
+  0.8.15 and aamio-php 0.4.15.
+
 ## 0.7.21 - 2026-12-17
 
 - `aamio ask PARTNER QUESTION` puts one question to an open model partner, as an aamio-ollama worker with `open` and

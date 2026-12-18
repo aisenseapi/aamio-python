@@ -7653,17 +7653,21 @@ class Runtime:
                 if ask(channel, 0, not_asked) in ("ok", "gone"):
                     answered.append(channel)
 
-            # Only when nothing was waiting anywhere does the read wait, on the
-            # first channel that answered, usually the inbox. The others are
-            # asked once more when it ends, so what reached them meanwhile comes
-            # with this answer, at the end of the wait: only the first channel
-            # can end the wait early.
+            # Only when nothing was waiting anywhere does the read wait. With one
+            # channel it waits on that one. With more, every channel is waited
+            # on at once, so a reply on any of them ends the wait, and then each
+            # is asked again with no wait, through ask, which alone moves a
+            # cursor. Until 17 December 2026 only the first channel waited, and a
+            # reply on a private thread came at the end of the inbox's wait.
             if not collected and wait and carried_service is not None:
                 self._wait_with_transports(carried_service, collected, limit, int(wait), answered, ask, not_asked_after, carried_budget)
             elif not collected and wait and answered:
-                ask(answered[0], wait, not_asked_after)
-                for channel in answered[1:]:
-                    ask(channel, 0, not_asked_after)
+                if len(answered) == 1:
+                    ask(answered[0], wait, not_asked_after)
+                else:
+                    self._wake_on_any(answered, wait)
+                    for channel in answered:
+                        ask(channel, 0, not_asked_after)
 
             # One note for the read, under one key: a second note under the
             # same key used to replace the first, so a read that met both its
@@ -7982,6 +7986,12 @@ class Runtime:
     # How long a read on the command line waits on the inbox at a time, while
     # transports run beside it: what comes over one is not held behind the wait.
     CARRIED_SLICE = 5
+    # How long a read that waits on several channels at once asks the service
+    # to hold one of them at a time. When one channel wakes the read, the waits
+    # on the others are let go: a wait the service still holds for a client
+    # that has gone keeps its place there, eight per thread, until its time is
+    # up, and a thread here lives as long. Five seconds bounds both.
+    WAKE_STEP = 5
     CARRIED_NOTES = {
         "confirmed": "The partner's aamio took it in over %(via)s and said so with a receipt.",
         "handed_over": "Every frame went out over %(via)s, and no receipt came within %(wait)d seconds. It is sent again with the same bytes while an aamio owns this home, and aamio transport list says how it ends.",
@@ -8282,11 +8292,104 @@ class Runtime:
             if left <= 0:
                 break
             piece = max(1, min(self.CARRIED_SLICE, int(left)))
-            state = ask(answered[0], piece, not_asked_after) if answered else None
-            if state not in ("ok", "gone"):
-                service._wait(something_came, time.monotonic() + min(left, piece))
+            if len(answered) > 1:
+                # Every channel at once, and what came over a transport meanwhile.
+                if self._wake_on_any(answered, piece, waiter=service._wait, also=something_came):
+                    for channel in answered:
+                        ask(channel, 0, not_asked_after)
+            else:
+                state = ask(answered[0], piece, not_asked_after) if answered else None
+                if state not in ("ok", "gone"):
+                    service._wait(something_came, time.monotonic() + min(left, piece))
             taken = {entry["mark"] for entry in collected if entry.get("mark")}
             self._carried_take(self._carried_ready(self._carried_entries(service, skip=taken)), collected, limit, budget)
         for channel in answered[1:]:
             ask(channel, 0, not_asked_after)
+
+    @staticmethod
+    def _plain_wait(condition, until):
+        """Until condition holds or until: what a wait without transports does."""
+        while True:
+            if condition():
+                return True
+            left = until - time.monotonic()
+            if left <= 0:
+                return False
+            time.sleep(min(0.05, left))
+
+    def _wake_on_any(self, channels, seconds, waiter=None, also=None):
+        """Wait up to seconds until one of the channels has something, or also says something came: whether it did.
+
+        It reads nothing for the caller. Each channel is held by a thread of its
+        own in waits of up to WAKE_STEP seconds asking for one message, and the
+        thread only says that something is there; the caller asks every channel
+        afterwards through ask, so cursors, budgets and the replay register are
+        moved in one place, and a message that came to a channel while the others
+        were let go is in that answer too. A channel the service answers early
+        for a reason of its own, a full worker or one going away, is asked again
+        after a pause; one it answers early with nothing to say, or with an
+        error, stops waking the read and is asked with the others at the end.
+        """
+        until = time.monotonic() + seconds
+        woke = threading.Event()
+        stop = threading.Event()
+        client = self.client
+        step_most = self.WAKE_STEP
+
+        def watch(w, read_key, after):
+            try:
+                while not stop.is_set():
+                    # The service waits whole seconds. The last step is rounded to the nearest one, and none is
+                    # begun for less than half a second: the read itself ends at its time whatever a step does.
+                    left = until - time.monotonic()
+                    if left < 0.5:
+                        return
+                    step = max(1, min(step_most, int(left + 0.5)))
+                    started = time.monotonic()
+                    status, data = client.read(w, read_key, after, step, limit=1)
+                    if stop.is_set():
+                        return
+                    if status != 200 or not isinstance(data, dict):
+                        return
+                    if data.get("messages") or any(data.get(flag) for flag in ("reset", "more", "too_large")):
+                        woke.set()
+                        return
+                    # A step the service held to its end, as it says in waited or as it took here, is followed by the next.
+                    waited = data.get("waited")
+                    if (isinstance(waited, int) and not isinstance(waited, bool) and waited >= step) or time.monotonic() - started >= step - 0.5:
+                        continue
+                    if not data.get("note"):
+                        return
+                    stop.wait(min(2.0, max(0.0, until - time.monotonic())))
+            except Exception:
+                return
+
+        threads = []
+        for channel in channels:
+            thread = threading.Thread(target=watch, args=(channel.w, channel.read_key, channel.after), name="aamio-wake", daemon=True)
+            try:
+                thread.start()
+            except RuntimeError:
+                continue  # no thread to spare: this channel is asked with the others at the end
+            threads.append(thread)
+        came = []
+
+        def transport_came():
+            if also is not None and also():
+                came.append(True)
+                return True
+            return False
+
+        def settled():
+            return woke.is_set() or transport_came() or all(not thread.is_alive() for thread in threads)
+
+        wait_for = waiter or self._plain_wait
+        try:
+            wait_for(settled, until)
+            if not woke.is_set() and not came and also is not None and time.monotonic() < until:
+                # Every channel stopped waking early; what comes over a transport still gets the rest of the time.
+                wait_for(transport_came, until)
+        finally:
+            stop.set()
+        return woke.is_set() or bool(came)
 
