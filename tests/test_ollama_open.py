@@ -188,6 +188,20 @@ def test_a_sealed_question_at_the_door_is_answered_at_the_address_it_named(partn
     assert (row["state"], row["via"], row["reply_to"], row["peer"], row["question"]) == ("delivered", "door", asker.w, asker.keys.public, None)
 
 
+def test_large_open_answer_fits_the_sealed_service_message(partner, service, fake):
+    from aamio.runtime import MESSAGE_MAX_BYTES
+
+    fake.answer = 'Blå 🌊\n"' * 6000
+    one = partner(max_answer_bytes=65000)
+    asker = Asker(service)
+    asker.ask(one.doors()[0], one.key, "How is the sea?", RID)
+    until(lambda: asker.got())
+    message, body = asker.got()[0]
+    assert message["verified"] and len(message["body"].encode("utf-8")) <= MESSAGE_MAX_BYTES
+    assert protocol.json_size(body["text"]) > 45000 and body["text"].endswith("…")
+    assert body["data"] == protocol.reply_data(RID)
+
+
 def test_a_sealed_message_with_no_id_is_answered_under_the_start_of_its_envelope_s_hash(partner, service, fake):
     one = partner()
     asker = Asker(service)

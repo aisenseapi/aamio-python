@@ -35,6 +35,7 @@ from aamio import addons, transports
 from aamio.crypto import Keys
 from aamio.runtime import Runtime
 from aamio_ollama import client, protocol
+from aamio_ollama import worker as worker_module
 from aamio_ollama.cli import doctor, main
 from aamio_ollama.config import parse
 from aamio_ollama.worker import Worker, ended_of
@@ -286,6 +287,68 @@ def test_a_route_made_readable_between_the_question_and_the_answer_stops_the_ans
     job = p.job(request_id)
     assert job["state"] == "failed" and job["note"] == "not_sealed", job
     assert p.reply(request_id, seconds=3) is None
+
+
+def test_an_answer_ready_while_the_transport_waits_to_start_again_is_kept_and_goes_when_it_is_up(pair, fake, monkeypatch):
+    """A transport between two starts has no carrier and is not down. The answer is not given up: it is tried again,
+    as it was before the worker asked the transport what it carries, and it goes once the transport is up."""
+    monkeypatch.setattr(worker_module, "NOT_SENT_RETRY", 0)
+    p = pair()
+    worker = p.open_worker()
+    request_id = p.send_ask("Hva er 3 + 3?")
+    p.receive_only(request_id)
+    assert worker.answer_next() and p.job(request_id)["state"] == "ready"
+    service = worker.rt.transport_service()
+    with monkeypatch.context() as between:
+        between.setattr(service, "_carrier", lambda name: None)
+        assert worker.deliver_next()
+    job = p.job(request_id)
+    assert (job["state"], job["note"]) == ("ready", "transport_down"), job
+    assert any("did not go (transport_down): tried again later" in line for line in p.lines), p.lines
+    p.serve_until(lambda: p.job(request_id).get("state") == "delivered")
+    reply = p.reply(request_id)
+    assert reply is not None and reply["text"] == "Svar:\nHva er 3 + 3?", p.lines
+    assert len(fake.calls) == 1
+
+
+def test_an_answer_whose_transport_stops_for_good_before_the_send_is_kept_and_goes_after_a_new_start(pair, fake, monkeypatch):
+    """The worker asks the transport what it carries and then sends. A transport that stops for good between the two
+    gives transport_down from the send itself, before anything is in its outbox: nothing went. The answer is kept as
+    when no session opened, stays ready for as long as that worker runs, and goes when the worker has started again."""
+    monkeypatch.setattr(worker_module, "NOT_SENT_RETRY", 0)
+    p = pair()
+    worker = p.open_worker()
+    request_id = p.send_ask("Hva er 3 + 3?")
+    p.receive_only(request_id)
+    assert worker.answer_next() and p.job(request_id)["state"] == "ready"
+    service = worker.rt.transport_service()
+    carries = service.limits
+    asked = []
+
+    def stops_after(*args, **kwargs):
+        said = carries(*args, **kwargs)
+        asked.append(said["via"])
+        with service.lock:
+            # As the core takes a transport that has stopped too many times: down until aamio starts again.
+            while service.running["lan"]["down"] is None:
+                service._crashed("lan", transports.TransportFailed("transport_down", "the process ended"))
+        return said
+
+    monkeypatch.setattr(service, "limits", stops_after)
+    assert worker.deliver_next()
+    job = p.job(request_id)
+    assert asked == ["lan"] and (job["state"], job["note"]) == ("ready", "transport_down"), (asked, job, p.lines)
+    assert any("did not go (transport_down): tried again later" in line for line in p.lines), p.lines
+    # Down for as long as this worker runs: tried again, the transport says so itself and the answer stays ready.
+    assert worker.deliver_next()
+    job = p.job(request_id)
+    assert asked == ["lan"] and (job["state"], job["note"], job["send_tries"]) == ("ready", "transport_down", 2), (asked, job)
+    p.halt()
+    p.start()
+    reply = p.reply(request_id)
+    assert reply is not None and reply["text"] == "Svar:\nHva er 3 + 3?", p.lines
+    until(lambda: p.job(request_id)["state"] == "delivered", what="the answer was sent and never marked as delivered")
+    assert len(fake.calls) == 1
 
 
 def test_after_a_receipt_of_kind_3_the_answer_goes_again_at_once_in_a_new_session(pair, fake):

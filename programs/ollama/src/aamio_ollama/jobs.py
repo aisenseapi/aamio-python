@@ -34,6 +34,8 @@ import os
 import sqlite3
 import time
 
+from . import protocol
+
 SCHEMA_VERSION = "2"
 OPEN = ("received", "generating")
 DONE = ("delivered", "uncertain", "failed")
@@ -171,8 +173,12 @@ class Jobs:
             elif found["value"] != SCHEMA_VERSION:
                 raise JobsError("the queue in %s has schema %s, and this version of aamio-ollama knows %s" % (path, found["value"], SCHEMA_VERSION))
             # An additive, nullable field. Older readers of schema 2 name their insert columns and ignore it.
-            if not any(row["name"] == "retry" for row in self.db.execute("PRAGMA table_info(jobs)")):
+            columns = {row["name"] for row in self.db.execute("PRAGMA table_info(jobs)")}
+            if "retry" not in columns:
                 self.db.execute("ALTER TABLE jobs ADD COLUMN retry TEXT")
+            # A restart with routing disabled must respect a previous single-attempt claim.
+            if "no_replay" not in columns:
+                self.db.execute("ALTER TABLE jobs ADD COLUMN no_replay INTEGER NOT NULL DEFAULT 0")
 
     def close(self):
         self.db.close()
@@ -423,7 +429,7 @@ class Jobs:
 
     # ------------------------------------------------------------------ the model
 
-    def claim_question(self):
+    def claim_question(self, *, no_replay=False):
         """The question that goes to the model next, now marked as generating, or None: the oldest a partner asked,
         and when there is none, the oldest that came through the door."""
         now = self._now()
@@ -432,20 +438,24 @@ class Jobs:
                                   (now,)).fetchone()
             if job is None:
                 return None
-            return self._set(job, state="generating", model_tries=job["model_tries"] + 1)
+            return self._set(job, state="generating", model_tries=job["model_tries"] + 1, no_replay=int(no_replay))
 
     def answered(self, job, text, kind="answer", code=None):
         """The model's answer, or an error in words, ready to go. The question's text is not kept beyond this."""
         with self._write():
             return self._set(job, state="ready", answer=text, kind=kind, code=code, question=None, next_try_at=self._now(), note=None)
 
-    def model_failed(self, job, code, retryable, max_tries, retry_in, partial=None):
+    def model_failed(self, job, code, retryable, max_tries, retry_in, partial=None, *, max_answer_bytes=None):
         """Again later while tries are left and it may help; else the error goes to the asker in words, for an
         answer the model did not finish the part of it that came, marked as cut."""
-        if retryable and job["model_tries"] < max_tries:
+        if retryable and not job["no_replay"] and job["model_tries"] < max_tries:
             with self._write():
                 return self._set(job, state="received", next_try_at=self._now() + retry_in, note=code)
-        return self.answered(job, error_text(code, partial), "error", code)
+        text = error_text(code, partial)
+        if max_answer_bytes is not None:
+            # Count the incomplete marker and any operator-independent error text too.
+            text, _ = protocol.fit(text, max_answer_bytes)
+        return self.answered(job, text, "error", code)
 
     # ------------------------------------------------------------------ sending
 
@@ -508,18 +518,18 @@ class Jobs:
     # ------------------------------------------------------------------ after a stop
 
     def resume(self, max_tries):
-        """What a stop left half done. A question the model was answering is asked again while tries are left. An answer
+        """What a stop left half done. Only repeatable questions with tries left go back to the model. An answer
         that was being sent may have gone, so it is uncertain: the same question asked again sends it."""
         with self._write():
             generating = self.db.execute("SELECT * FROM jobs WHERE state='generating'").fetchall()
             sending = self.db.execute("SELECT * FROM jobs WHERE state='sending'").fetchall()
             for job in sending:
                 self._set(job, state="uncertain", note="stopped while sending")
-            again = [job for job in generating if job["model_tries"] < max_tries]
+            again = [job for job in generating if not job["no_replay"] and job["model_tries"] < max_tries]
             for job in again:
                 self._set(job, state="received", next_try_at=0, note="stopped while the model worked")
         for job in generating:
-            if job["model_tries"] >= max_tries:
+            if job["no_replay"] or job["model_tries"] >= max_tries:
                 self.answered(job, error_text("interrupted"), "error", "interrupted")
         return {"asked_again": len(again), "given_up": len(generating) - len(again), "uncertain": len(sending)}
 

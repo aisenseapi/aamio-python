@@ -4,6 +4,27 @@ aamio-ollama. Dates are the day the version was committed; it is tagged on
 release, and the two are the same day. Every entry says what changed for
 somebody using it.
 
+## 0.2.5 - 2026-12-19
+
+- Create a new configuration with `init`. Public access stays off.
+- Optionally answer from public documents with a local SQLite index and
+  Ollama embeddings. Use `knowledge sync` after changes or opt into
+  scheduled refresh. Check the index with `knowledge status`.
+- Override the selector's instructions and each answer profile's system
+  message, temperature and byte limit. Omitted settings retain their defaults.
+- Reserve room for metadata and sealing on large answers over the service.
+- Optional local selection between answer profiles, with bounded parallelism,
+  a fallback profile and a single generation attempt for routed questions.
+  An interrupted routed question stays interrupted even if routing is
+  switched off before the worker restarts.
+- Named local Ollama instances, an explicit foreground launcher and optional
+  NVIDIA load-aware assignment. Existing single-model configurations still work.
+- An answer whose transport is down when it is ready is kept and tried again
+  every half minute, until two hours after its question, as one the partner
+  did not take on the medium already was. A transport that stays down until
+  aamio starts again no longer ends the answer at once: it goes when the
+  worker has been started again.
+
 ## 0.2.4 - 2026-12-18
 
 - **Change on upgrade.** When `keep_alive` is omitted, Ollama is asked to

@@ -13,6 +13,7 @@ the address the question named. A partner's question and answer go as before.
 """
 
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait as wait_for_model
+from dataclasses import replace
 import json
 import os
 import sqlite3
@@ -20,13 +21,14 @@ import time
 
 from aamio import transports
 from aamio.client import AamioClient
-from aamio.crypto import hash_prefix, is_key
+from aamio.crypto import hash_prefix, is_key, unb64url
 from aamio.errors import code_of
 from aamio.runtime import Runtime, SendFailed
 
-from . import model, protocol
+from . import knowledge, model, protocol
 from .door import Door, board_for
 from .jobs import BUSY, Jobs
+from .routing import Router, _check_guard
 
 FOLLOW_EVERY = 5          # seconds between looks at the outbox for answers a transport still carries
 PRUNE_EVERY = 600         # seconds between prunes of rows that are done
@@ -36,6 +38,9 @@ NOT_SENT_GIVE_UP = 7200   # seconds after the question came when an answer that 
 FAILED_TURN_PAUSE = 5     # seconds after a turn that failed in a way nothing here foresaw
 # What a body takes beside the answer's text, measured with the longest values re and seen can have; and a little more.
 ROOM_MARGIN = 32
+# The HTTPS service accepts 65,536 bytes AFTER sealing. 48,000 bytes of
+# plaintext expand to 64,000 in base64, leaving room for the box and envelope.
+SERVICE_BODY_BYTES = 48_000
 ENDINGS = ("not_stored", "session_unknown", "session_unknown_other")
 GREET_GAP = 300           # seconds before a key that poked is greeted again: the address it got is good for longer
 GREET_TRIES = 3           # tries at a greeting that is known not to have gone, NOT_SENT_RETRY apart
@@ -107,15 +112,23 @@ def ended_of(sent):
 
 
 class Worker:
-    def __init__(self, config, runtime_factory=None, chat=None, clock=time.time, log=None, door_factory=None):
+    def __init__(self, config, runtime_factory=None, chat=None, clock=time.time, log=None, door_factory=None,
+                 model_guard=None):
+        # A failed chat might already have reached a selected model. Never replay
+        # routed jobs automatically, including recovery of interrupted generations.
+        if config.router and config.router.enabled and config.model_tries != 1:
+            config = replace(config, model_tries=1)
         self.config = config
         self.allowed = frozenset(config.allowed_keys)
         self.runtime_factory = runtime_factory or self._runtime
         self.door_factory = door_factory or self._door
         self.door = None
         self.chat = chat or model.chat
+        self.router = Router(config, guard=model_guard) if config.router and config.router.enabled else None
         self.clock = clock
         self.log = log or (lambda line: None)
+        self.model_guard = model_guard
+        self.refresher = None
         self.rt = None
         self.jobs = None
         self.followed_at = 0.0
@@ -169,6 +182,10 @@ class Worker:
             self.rt.start(require_inbox=False)
             if self.config.open:
                 self.door = self.door_factory(self.rt).open()
+            if any(kb.sync_hours for kb in self.config.active_knowledge):
+                slot = self.router.embedding_slot if self.router else None
+                self.refresher = knowledge.Refresher(self.config, self.log, self.model_guard, slot)
+                self.refresher.start()
         except BaseException:
             self.close()
             raise
@@ -181,6 +198,9 @@ class Worker:
 
     def close(self):
         try:
+            if self.refresher is not None:
+                self.refresher.close()
+                self.refresher = None
             try:
                 if self._pool is not None:
                     self._pool.shutdown(wait=True)
@@ -468,7 +488,7 @@ class Worker:
     def answer_next(self):
         if len(self._pending) >= self.config.model_parallel:
             return False
-        job = self.jobs.claim_question()
+        job = self.jobs.claim_question(no_replay=self.router is not None)
         if job is None:
             return False
         began = time.monotonic()
@@ -481,9 +501,24 @@ class Worker:
         return self._save_model_result(job, began, lambda: self._ask_model(job["question"]))
 
     def _ask_model(self, question):
+        if self.router is not None:
+            return self.router.answer(question, self.chat)
         config = self.config
         options = {} if config.think is None else {"think": config.think}
-        return self.chat(config.ollama_port, config.model, config.system, question, config.model_timeout,
+        system, timeout = config.system, config.model_timeout
+        if config.default_knowledge:
+            kb, = config.active_knowledge
+            deadline = time.monotonic() + timeout
+            prompt = knowledge.prepare(kb, question, deadline, self.model_guard)
+            if prompt is None:
+                return protocol.fit(kb.missing, config.max_answer_bytes)[0]
+            rules, question = prompt
+            system += "\n\n" + rules
+            timeout = deadline - time.monotonic()
+            if timeout <= 0:
+                raise model.ModelError("timeout", "Knowledge lookup timed out", False)
+            _check_guard(self.model_guard, config.ollama_port)
+        return self.chat(config.ollama_port, config.model, system, question, timeout,
                          config.num_predict, config.temperature, config.keep_alive, **options)
 
     def _collect(self):
@@ -501,7 +536,7 @@ class Worker:
             text = result()
         except model.ModelError as error:
             after = self.jobs.model_failed(job, error.code, error.retryable, config.model_tries, MODEL_RETRY,
-                                           partial=getattr(error, "partial", None))
+                                           partial=error.partial, max_answer_bytes=error.max_answer_bytes)
             self.log("the model did not answer question %s (%s, try %d of %d): %s" % (job["request_id"][:8], error.code, job["model_tries"], config.model_tries,
                                                                                     "asked again later" if after["state"] == "received" else "the asker gets an error"))
             return True
@@ -517,13 +552,33 @@ class Worker:
     # ------------------------------------------------------------------ sending
 
     def _room(self, data, max_content):
-        """The bytes the answer's text may take in JSON: the operator's limit, and under it what the route's profile takes."""
-        room = self.config.max_answer_bytes
-        if max_content is not None:
-            shell = {"from": "0" * 8, "text": "", "data": data, "re": "0" * 64, "seen": "0" * 64}
-            overhead = len(json.dumps(shell, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
-            room = min(room, max_content - overhead - ROOM_MARGIN)
-        return room
+        """Budget JSON text separately from metadata for the service or a sealed transport."""
+        shell = {"from": "0" * 8, "text": "", "data": data, "re": "0" * 64, "seen": "0" * 64}
+        if max_content is None:
+            max_content = SERVICE_BODY_BYTES
+            shell["reply_to"] = "a" * 20
+        overhead = len(json.dumps(shell, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+        return min(self.config.max_answer_bytes, max_content - overhead - ROOM_MARGIN)
+
+    def _delivery_route(self, peer):
+        problem, limit = self.route(peer)
+        if problem or limit is None:
+            return problem, limit
+        # Opening a transport can wait for hardware. Do this only when sending.
+        # Earlier core versions only expose the configured content limit.
+        try:
+            limits = getattr(self.rt.transport_service(), "limits", None)
+            if limits is None:
+                return None, limit
+            actual = limits(unb64url(peer), wait=self.config.send_wait)
+            if not actual["sealed"]:
+                return "not_sealed", None
+            return None, min(limit, actual["max_content"])
+        except Exception as error:
+            code = code_of(error)
+            # Not up within send_wait: nothing went, as when a send finds no session on the medium. The answer is
+            # kept and tried again, as it was before the transport was asked what it carries.
+            return (code if code == "transport_down" else "transport_limits: %s" % code), None
 
     def deliver_next(self):
         job = self.jobs.claim_answer()
@@ -532,11 +587,15 @@ class Worker:
         rid, who = job["request_id"][:8], self._who(job["peer"])
         if job["via"] == "door":
             return self.deliver_open(job, rid, who)
-        problem, max_content = ("not_allowed", None) if job["peer"] not in self.allowed else self.route(job["peer"])
+        problem, max_content = ("not_allowed", None) if job["peer"] not in self.allowed else self._delivery_route(job["peer"])
         data = protocol.reply_data(job["request_id"], job["kind"] or "answer", job["code"])
         room = self._room(data, max_content)
         if problem is None and room < 16:
             problem = "no_room: the route's profile takes %s bytes" % max_content
+        if problem == "transport_down":
+            after = self.jobs.not_sent(job, problem, NOT_SENT_RETRY, NOT_SENT_GIVE_UP)
+            self.log("the answer to %s for %s did not go (%s): %s" % (rid, who, problem, "tried again later" if after["state"] == "ready" else after["state"]))
+            return True
         if problem is not None:
             self.jobs.failed(job, problem)
             self.log("the answer to %s for %s cannot go (%s); asked again, it is tried again" % (rid, who, problem))
@@ -554,8 +613,9 @@ class Worker:
             return True
         except Exception as error:
             code = code_of(error)
-            if code == "carry_not_sent":
-                # Nothing went: the partner did not answer on the medium within send_wait.
+            if code in ("carry_not_sent", "transport_down"):
+                # Nothing went: the partner did not answer on the medium within send_wait, or the transport stopped
+                # after it said what it carries. The core raises both before the message is in its outbox.
                 after = self.jobs.not_sent(job, code, NOT_SENT_RETRY, NOT_SENT_GIVE_UP)
             else:
                 after = self.jobs.failed(job, code)
@@ -578,9 +638,9 @@ class Worker:
             self.jobs.failed(job, "open is off" if self.door is None else "no address to answer at")
             self.log("the answer to %s for %s cannot go (%s)" % (rid, who, "open is off in the configuration" if self.door is None else "the question named no address"))
             return True
-        text, cut = protocol.fit(job["answer"], self.config.max_answer_bytes)
-        body = {"from": self.rt.keys.hash[:8], "text": text, "data": protocol.reply_data(job["request_id"], job["kind"] or "answer", job["code"]),
-                "re": job["envelope_sha"]}
+        data = protocol.reply_data(job["request_id"], job["kind"] or "answer", job["code"])
+        text, cut = protocol.fit(job["answer"], self._room(data, None))
+        body = {"from": self.rt.keys.hash[:8], "text": text, "data": data, "re": job["envelope_sha"]}
         address = self.door.tend()
         if address is not None:
             # Where the next question goes: the door in use now, which may be a newer one than the question came to.

@@ -28,11 +28,12 @@ class ModelError(Exception):
     """Why the model gave no answer: a code, the words, whether trying again later can help, and for an answer the
     model did not finish, the part of it that came."""
 
-    def __init__(self, code, message, retryable, partial=None):
+    def __init__(self, code, message, retryable, partial=None, *, max_answer_bytes=None):
         super().__init__(message)
         self.code = code
         self.retryable = retryable
         self.partial = partial
+        self.max_answer_bytes = max_answer_bytes
 
 
 def _call(port, method, path, payload, timeout):
@@ -102,6 +103,11 @@ def chat(port, model, system, question, timeout, num_predict, temperature, keep_
     The question goes only to a model whose weights Ollama says are on this machine, asked again each time.
     """
     where(port, model, min(timeout, SHOW_TIMEOUT), think=think)
+    return _chat_verified(port, model, system, question, timeout, num_predict, temperature, keep_alive, think=think)
+
+
+def _chat_verified(port, model, system, question, timeout, num_predict, temperature, keep_alive, *, think=None):
+    """Called immediately after checking the exact local endpoint, model and thinking mode."""
     messages = [{"role": "system", "content": system}] if system else []
     messages.append({"role": "user", "content": question})
     payload = {"model": model, "stream": False, "keep_alive": keep_alive, "messages": messages,

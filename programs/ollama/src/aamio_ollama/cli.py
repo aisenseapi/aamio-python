@@ -1,5 +1,7 @@
-"""aamio-ollama on the command line: doctor, run and ask.
+"""aamio-ollama on the command line.
 
+    aamio-ollama init --config partner.toml [--home HOME --model MODEL] [--source FILE_OR_URL]
+    aamio-ollama knowledge sync|status --config partner.toml [--name NAME]
     aamio-ollama doctor --config partner.toml [--probe] [--keep-alive TIME]
     aamio-ollama run --config partner.toml [--keep-alive TIME]
     aamio-ollama ask --home ASKING_HOME PARTNER "question" [--id ID] [--wait 120] [--json]
@@ -22,9 +24,11 @@ from aamio.errors import code_of
 from aamio.runtime import Runtime
 
 from . import __version__, client, model, protocol
-from .config import ConfigError, load
+from .config import ConfigError, load, parse
 from .door import board_for
 from .jobs import Jobs
+from .instances import serve
+from .routing import decide
 from .worker import Worker
 
 PROBE = "Reply with one word: ready?"
@@ -46,11 +50,103 @@ def _keep_alive(text):
 def _config(path, keep_alive=None):
     try:
         config = load(path)
+        if config.router and config.router.enabled:
+            # doctor and startup check the actual fallback, including its think setting.
+            fallback = next(p for p in config.profiles if p.name == config.router.fallback)
+            config = replace(config, model=fallback.model, ollama_port=fallback.ollama_ports[0],
+                             think=fallback.think, num_predict=fallback.num_predict, model_tries=1)
         if keep_alive is not None:
             config = replace(config, keep_alive=keep_alive)
         return config, None
     except ConfigError as error:
         return None, error
+
+
+def init(args):
+    """Write only the requested TOML. Never open a home, start a listener or fetch a source here."""
+    if os.path.lexists(args.config):
+        print("That configuration already exists. Choose another path.", file=sys.stderr)
+        return 2
+    try:
+        interactive = args.home is None or args.model is None
+        home = args.home
+        if home is None:
+            home = input("Aamio home, relative to the config [home]: ").strip() or "home"
+        model_name = args.model if args.model is not None else input("Installed local Ollama model: ").strip()
+        sources = args.source
+        if interactive and not sources:
+            first = input("Optional public document path or HTTPS URL [none]: ").strip()
+            if first:
+                sources = [first]
+    except (EOFError, KeyboardInterrupt):
+        print("Setup cancelled.", file=sys.stderr)
+        return 2
+
+    if (not home.strip() or not model_name.strip() or model_name.lower().strip().endswith((":cloud", "-cloud"))
+            or re.search(r"[\x00-\x1f\x7f]", home + model_name)):
+        print("Supply a home and a local Ollama model.", file=sys.stderr)
+        return 2
+    raw = {"home": home, "model": model_name}
+    if sources:
+        raw["default_knowledge"] = "docs"
+        raw["knowledge"] = {"docs": {"database": "knowledge.sqlite", "sources": sources}}
+    try:
+        parse(raw, args.config)
+    except ConfigError as error:
+        for problem in error.problems:
+            print("configuration: " + problem, file=sys.stderr)
+        return 2
+    # JSON string escaping also quotes backslashes in Windows paths for TOML basic strings.
+    lines = ["home = " + json.dumps(home, ensure_ascii=False), "model = " + json.dumps(model_name, ensure_ascii=False),
+             "# Add trusted public keys before running. Public access is off.", "allowed_keys = []"]
+    if sources:
+        lines.extend(['default_knowledge = "docs"', "", "[knowledge.docs]", 'database = "knowledge.sqlite"',
+                      "sources = " + json.dumps(sources, ensure_ascii=False)])
+    try:
+        data = ("\n".join(lines) + "\n").encode("utf-8")
+        with os.fdopen(os.open(args.config, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as file:
+            file.write(data)
+    except FileExistsError:
+        print("That configuration already exists. Choose another path.", file=sys.stderr)
+        return 2
+    except (OSError, UnicodeError, ValueError):
+        print("Could not write the configuration. Check the directory and its permissions.", file=sys.stderr)
+        return 1
+    print("Configuration created. Initialise the aamio home separately if needed, then set allowed_keys and check routes.")
+    if sources:
+        print("Run aamio-ollama knowledge sync with this --config before starting the worker.")
+    return 0
+
+
+def _index_status(item, sync=False):
+    from . import knowledge
+
+    try:
+        return knowledge.sync(item) if sync else knowledge.status(item)
+    except knowledge.KnowledgeError as error:
+        # KnowledgeError is the index's redacted operator diagnostic.
+        return {"ready": False, "error": str(error)}
+    except (model.ModelError, OSError):
+        return {"ready": False, "error": "check local Ollama and the index directory"}
+    except Exception:
+        # An unexpected provider or database exception can quote source content.
+        return {"ready": False, "error": "unexpected knowledge error"}
+
+
+def knowledge_command(args):
+    """Explicit maintenance, including indexes prepared before a profile is enabled."""
+    config, error = _config(args.config)
+    if error is not None:
+        for problem in error.problems:
+            print("configuration: " + problem, file=sys.stderr)
+        return 2
+    selected = [item for item in config.knowledge if args.name is None or item.name == args.name]
+    if not selected:
+        print("No matching knowledge table. Check --name and the configuration.", file=sys.stderr)
+        return 2
+    results = {item.name: _index_status(item, sync=args.operation == "sync") for item in selected}
+    print(json.dumps(results, sort_keys=True))
+    return 0 if all(result.get("ready") is True for result in results.values()) else 1
 
 
 def doctor(path, probe, *, keep_alive=None):
@@ -73,6 +169,11 @@ def doctor(path, probe, *, keep_alive=None):
             bad("configuration: " + problem)
         return 1
     ok("configuration %s" % path)
+    for item in config.active_knowledge:
+        if _index_status(item).get("ready") is True:
+            ok("knowledge %s has a local index" % item.name)
+        else:
+            bad("knowledge %s is unavailable. Run aamio-ollama knowledge sync with this --config" % item.name)
     info("keep_alive = %s (requested model retention after a call)" % config.keep_alive)
     service = (config.host or os.environ.get("AAMIO_HOST") or DEFAULT_HOST).rstrip("/")
     info("model %s at 127.0.0.1:%d, home %s, HTTPS for listed partners %s"
@@ -116,7 +217,10 @@ def doctor(path, probe, *, keep_alive=None):
                 info("pokes for this key are looked for on %s, and answered with the door's address" % board)
         else:
             info("poke is off: a key has to be given the door's address another way")
-        info("what the model says goes out signed by this home's key, to whoever asked: it reads no files and calls no tools, and it can be wrong")
+        if config.active_knowledge:
+            info("answers are signed by this home's key and can include indexed text. Use only public documentation")
+        else:
+            info("what the model says goes out signed by this home's key, to whoever asked: it reads no files and calls no tools, and it can be wrong")
 
     try:
         names = model.installed(config.ollama_port)
@@ -134,13 +238,38 @@ def doctor(path, probe, *, keep_alive=None):
                 % (config.model, " (installed: %s)" % ", ".join(names) if names else "", config.model))
         if probe and local:
             began = time.monotonic()
+            system, temperature = config.system, config.temperature
+            if config.router and config.router.enabled:
+                fallback = next(p for p in config.profiles if p.name == config.router.fallback)
+                system, temperature = fallback.generation(config)
             try:
-                text = model.chat(config.ollama_port, config.model, config.system, PROBE, config.model_timeout,
-                                  config.num_predict, config.temperature, config.keep_alive, think=config.think)
+                text = model.chat(config.ollama_port, config.model, system, PROBE, config.model_timeout,
+                                  config.num_predict, temperature, config.keep_alive, think=config.think)
                 ok("the model answered a test question in %.1f s, %d bytes" % (time.monotonic() - began, len(text.encode("utf-8"))))
             except model.ModelError as failure:
                 bad("the model did not answer a test question: %s%s" % (failure, ". Ollama's own log says why: a model that cannot load is one cause"
                                                                        if failure.code.startswith("http_5") else ""))
+
+    if config.router and config.router.enabled:
+        router = config.router
+        info("routing enabled, fallback %s, one model attempt per job" % router.fallback)
+        try:
+            if probe:
+                selected = decide(router, config.profiles, PROBE, time.monotonic() + router.timeout_ms / 1000,
+                                  config.keep_alive)
+                ok("the router selected profile %s" % selected)
+            else:
+                model.where(router.ollama_port, router.model, timeout=3)
+                ok("the decision model is local at port %d" % router.ollama_port)
+        except model.ModelError as exc:
+            bad("router check failed (%s), check /v1/systemone and the timeout" % exc.code)
+        for profile in config.profiles:
+            for port in profile.ollama_ports:
+                try:
+                    model.where(port, profile.model, timeout=3, think=profile.think)
+                    ok("profile %s on port %d has local weights" % (profile.name, port))
+                except model.ModelError as exc:
+                    bad("profile %s on port %d failed (%s)" % (profile.name, port, exc.code))
 
     if os.path.isfile(config.jobs_path):
         jobs = Jobs(config.jobs_path)
@@ -339,6 +468,19 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="aamio-ollama", description="A local Ollama model as an aamio partner.")
     parser.add_argument("--version", action="version", version="aamio-ollama %s" % __version__)
     commands = parser.add_subparsers(dest="command", required=True)
+    setup = commands.add_parser("init", help="create a private configuration without creating keys or starting a worker")
+    setup.add_argument("--config", default="partner.toml", help="new file to create (default: partner.toml)")
+    setup.add_argument("--home", help="path to the aamio home, relative to the config")
+    setup.add_argument("--model", help="installed local Ollama model")
+    setup.add_argument("--source", action="append", metavar="FILE_OR_URL",
+                       help="enable knowledge with a public document path or HTTPS URL, repeat for more")
+    indexes = commands.add_parser("knowledge", help="maintain optional local knowledge indexes")
+    indexes.add_argument("operation", choices=("sync", "status"), help="sync configured sources or report offline readiness")
+    indexes.add_argument("--config", required=True)
+    indexes.add_argument("--name", help="one knowledge table (default: all configured tables)")
+    instance = commands.add_parser("serve-instance", help="run one configured local Ollama server in the foreground")
+    instance.add_argument("name", help="instance name from the configuration")
+    instance.add_argument("--config", required=True)
     checked = commands.add_parser("doctor", help="check the configuration, the home, its partners and routes, Ollama and the queue")
     checked.add_argument("--config", required=True)
     checked.add_argument("--probe", action="store_true", help="ask the model one short test question and time it")
@@ -377,6 +519,17 @@ switch back. No global changes and no fallback to our bot on failure.""")
     asking.add_argument("--poke", action="store_true",
                         help="ask an open partner from a key and an inbox made for this question: it is poked, and its greeting says where to ask. No home is used")
     args = parser.parse_args(argv)
+    if args.command == "init":
+        return init(args)
+    if args.command == "knowledge":
+        return knowledge_command(args)
+    if args.command == "serve-instance":
+        config, error = _config(args.config)
+        if error is not None:
+            for problem in error.problems:
+                print("configuration: " + problem, file=sys.stderr)
+            return 2
+        return serve(config, args.name)
     if args.command == "doctor":
         return doctor(args.config, args.probe, keep_alive=args.keep_alive)
     if args.command == "run":
