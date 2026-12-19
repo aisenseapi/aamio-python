@@ -538,6 +538,69 @@ If the selector itself fails and a configured keyword matches, the worker
 reports unavailability. A normal classification can still be wrong.
 Keywords and profiles do not enforce access rights.
 
+### Language and intent on a documentation profile
+
+Add these settings to the existing tables in a routed configuration.
+The collection in this example has English and Norwegian documentation.
+
+```toml
+[knowledge.docs]
+# Keep the database, sources and embedding settings here.
+languages = ["en", "nb"]
+keywords = ["Example", "ExampleCLI"]
+
+[profiles.support]
+description = "Questions about Example, including API limits and defaults. Exclude rewriting supplied text."
+knowledge = "docs"
+translate_via = "en"
+verify_intent = true
+```
+
+Both features are optional and independent. Both are settings of a profile,
+so they need the router. Leave them out to keep the original behaviour. In
+single-model mode a question is searched for as written, in every language.
+
+- `languages` declares the languages the collection covers. The operator
+  supplies lowercase two-letter codes. `no` is treated as `nb`. This list
+  does not filter passages, inspect their language or require a new index.
+  By itself it changes nothing. It is what `translate_via` reads.
+- `translate_via = "off"` (default) searches directly in every language.
+  A code such as `"en"` must occur in the collection's list. The profile's
+  local model detects the question language. A covered or undetermined
+  language goes straight to search. For a Spanish question in this example,
+  it translates into English, searches once, answers from the excerpts and
+  translates the answer back into Spanish. The configured `missing` text
+  is returned as written when search finds nothing. Consider a multilingual
+  message. Inline code, addresses, long options and numbers written with a
+  point, comma or colon, such as `1.5`, `0.7.22` or `12:30`, come back as
+  written. Any other number must come back with the same digits. `50%` may
+  return as `50 %`, `5-10` as `5 to 10`, and the digits may be those of
+  another script. A bad language code, a lost keyword, or a literal or
+  number that changed stops the request with an error. Translation can
+  still change the meaning.
+- `verify_intent = true` (default `false`) can correct a selector that
+  mistakes a question about an API limit for arithmetic. A whole keyword
+  must match. If a general profile was chosen, a local yes/no check uses
+  the collection's keywords and the documentation profile's description.
+  A genuine calculation keeps its original profile. A request that the
+  selector assigned to the documentation profile is also checked when it
+  begins with translate, rewrite or summarize in English or Norwegian, or
+  with translate in Spanish, French, German, Italian, Dutch, Swedish or
+  Danish. It goes to the fallback on a negative decision. Use a general
+  fallback. The check cannot be enabled on the fallback. Enabled profiles
+  must have distinct keywords. If multiple candidates match a general
+  choice the request stops. An explicit document choice never switches
+  collections.
+
+These extra calls share the original timeout and the profile's local
+instances. They cost time and capacity. If a thinking switch is configured,
+the model must also support `think = false` for the extra steps. Only the
+final reply is fitted to the byte limit. A failed intermediate step cannot
+return partial text or trigger another attempt on a general model. Check
+`language.direct`, `language.translated`, `language.completed` and
+`language.failed` in the router counters. Test the languages, numbers,
+commands and ambiguous questions your callers actually use.
+
 ### Maintaining the sources
 
 Use explicit local files ending in `.md`, `.txt`, `.htm` or `.html`, or
@@ -591,7 +654,7 @@ between -1 and 1. Tune it with matching and unrelated questions in the
 languages you support. It is not a probability. `max_context_bytes` limits
 the JSON excerpts to 512–16,000 bytes. The answer model must still have
 room for the instructions, question and answer. For no match, set `missing`
-to the short reply to return without invoking the chat model. An unavailable
+to the short reply to return without generating an answer from excerpts. An unavailable
 index or embedding service produces an error. A busy documentation profile
 does not silently switch to an ungrounded chat answer.
 
@@ -736,11 +799,12 @@ the keys used to sign the answer stay with the same worker.
 - The decision budget covers queueing and the local model check as well as
   the choice. The default is 1000 ms, configurable from 50 to 5000 ms,
   capped at half the model timeout. A missing, late or invalid decision
-  selects the configured fallback. Socket timeouts can delay the return.
+  selects the configured fallback unless a documentation keyword matches,
+  in which case the worker reports unavailability. Socket timeouts can delay the return.
 - A profile can limit concurrent generations in total and per instance.
   Named instances also limit requests across profiles. If a preferred
   instance is unavailable before generation, another eligible instance
-  can take the question. A saturated profile can fall back. Temporary
+  can take the question. A saturated general profile can fall back. Temporary
   contention between profiles can wait up to three seconds for a slot.
   A full fallback can wait up to twenty seconds within the model budget.
 - With `adaptive = true`, recent NVIDIA samples give priority to a less
@@ -751,7 +815,7 @@ the keys used to sign the answer stay with the same worker.
   fewest active requests and breaks ties by past assignments. Existing
   inferences stay on the card that started them.
 - Once generation may have started, the worker does not automatically send
-  that question to another model. Routing mode uses one generation attempt
+  that question to another model. Routing mode uses one answer attempt
   even on recovery after a restart. A caller can still ask again explicitly.
 - Embedders can read `worker.router.snapshot()` for aggregate choices,
   admission failures, answer counts, elapsed milliseconds and active jobs.

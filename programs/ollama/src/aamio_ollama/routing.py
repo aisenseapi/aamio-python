@@ -5,7 +5,7 @@ from contextlib import contextmanager
 import threading
 import time
 
-from . import knowledge, model, protocol
+from . import knowledge, language, model, protocol
 from .instances import Load, pressure
 
 _NATIVE_CHAT = model.chat
@@ -150,7 +150,8 @@ class Router:
                 # A short answer on the other card may finish before a slow
                 # slot opens on this one. Do not downgrade that request at once.
                 left = until - time.monotonic()
-                if left <= 0 or (profile is not self.fallback and self.active[profile.name] >= profile.max_parallel):
+                if left <= 0 or (profile is not self.fallback and self.active[profile.name] >= profile.max_parallel
+                                 and not profile.verify_intent and profile.translate_via == "off"):
                     return None
                 self.lock.wait(left)
             port = min(ports, key=priority)
@@ -161,12 +162,17 @@ class Router:
             return port
 
     @contextmanager
-    def embedding_slot(self, kb, limit=None):
+    def embedding_slot(self, kb, limit=None, *, until=None):
         # Embedding and generation may share an instance. Give the slot back before reserving for chat.
         port = kb.ollama_port
         with self.lock:
             if port in self.instances and self.ports[port] >= self.instances[port].max_parallel:
-                raise model.ModelError("unreachable", "Embedding instance busy", False, max_answer_bytes=limit)
+                self.count("embedding.wait")
+                if until is None or not self.lock.wait_for(
+                        lambda: self.ports[port] < self.instances[port].max_parallel,
+                        timeout=max(0, until - time.monotonic())):
+                    self.count("embedding.busy")
+                    raise model.ModelError("unreachable", "Embedding instance busy", False, max_answer_bytes=limit)
             self.ports[port] += 1
         try:
             yield
@@ -175,88 +181,182 @@ class Router:
                 self.ports[port] -= 1
                 self.lock.notify_all()
 
-    def answer(self, question, chat):
-        cfg = self.config
-        deadline = time.monotonic() + cfg.model_timeout
+    def _limit(self, profile):
+        if profile.max_answer_bytes is not None:
+            return min(profile.max_answer_bytes, self.config.max_answer_bytes)
+
+    @contextmanager
+    def _language_errors(self, profile):
+        try:
+            yield
+        except model.ModelError as exc:
+            # Neither an intermediate answer nor a partial translation is a peer reply.
+            self.count("language.failed")
+            raise model.ModelError(exc.code, "Local language processing failed", False,
+                                   max_answer_bytes=self._limit(profile)) from None
+
+    def _select(self, question, chat, deadline):
         first = self.choose(question)
-        last_error = None
         if first.knowledge and first is not self.fallback and not knowledge.matches(self.collections[first.knowledge], question):
             self.count("knowledge.skipped")
             first = self.fallback
-        # A saturated document profile must never turn into an ungrounded guess.
-        options = (first,) if first is self.fallback or first.knowledge else (first, self.fallback)
-        for profile in options:
-            skipped = set()
-            limit = profile.max_answer_bytes
-            if limit is not None:
-                limit = min(limit, cfg.max_answer_bytes)
-            system, temperature = profile.generation(cfg)
-            if profile.knowledge:
-                kb = self.collections[profile.knowledge]
-                started = time.monotonic()
+        # An explicit document choice never crosses into another collection.
+        if first.knowledge:
+            if not first.verify_intent or not language.TRANSFORM.match(question):
+                return first
+            candidate = first
+        else:
+            matched = [p for p in self.profiles.values() if p.verify_intent
+                       and knowledge.matches(self.collections[p.knowledge], question)]
+            if not matched:
+                return first
+            if len(matched) > 1:
+                self.count("knowledge.ambiguous")
+                raise model.ModelError("invalid", "Ambiguous knowledge profile", False)
+            candidate = matched[0]
+
+        def run(stage, system, text, tokens):
+            return self._generate(candidate, text, chat, deadline, system=system, tokens=tokens, stage=stage)
+
+        with self._language_errors(candidate):
+            if language.wants_reference(run, question, candidate.description,
+                                        self.collections[candidate.knowledge].keywords):
+                self.count("language.product")
+                return candidate
+        self.count("language.other")
+        return self.fallback if first is candidate else first
+
+    def answer(self, question, chat):
+        deadline = time.monotonic() + self.config.model_timeout
+        first = self._select(question, chat, deadline)
+        if not first.knowledge and first is not self.fallback:
+            result = self._generate(first, question, chat, deadline)
+            if result is not None:
+                return self._fit(first, result)
+            self.count("fallback." + first.name)
+            first = self.fallback
+        if not first.knowledge:
+            return self._fit(first, self._generate(first, question, chat, deadline))
+        return self._document(first, question, chat, deadline)
+
+    def _fit(self, profile, result, translated=False):
+        # Fit once, before queueing. A later transport can only reduce this allowance.
+        limit = self._limit(profile)
+        if limit is not None or translated:
+            result, cut = protocol.fit(result, limit or self.config.max_answer_bytes)
+            if cut:
+                self.count("language.trimmed" if translated else "trimmed." + profile.name)
+        return result
+
+    def _document(self, profile, question, chat, deadline):
+        kb = self.collections[profile.knowledge]
+        limit = self._limit(profile)
+        pivot = profile.translate_via
+
+        def run(stage, system, text, tokens):
+            return self._generate(profile, text, chat, deadline, system=system, tokens=tokens, stage=stage)
+
+        def lookup(query):
+            started = time.monotonic()
+            try:
+                wait = min(deadline, started + 3) if profile.verify_intent or pivot != "off" else None
+                with self.embedding_slot(kb, limit, until=wait):
+                    prompt = knowledge.prepare(kb, query, deadline, self.guard, limit)
+            except model.ModelError:
+                self.count("knowledge.failed", started)
+                raise
+            if prompt is None:
+                self.count("knowledge.miss", started)
+                return None
+            self.count("knowledge.hit", started)
+            rules, message = prompt
+            system, _ = profile.generation(self.config)
+            return self._generate(profile, message, chat, deadline, system=system + "\n\n" + rules)
+
+        def missing():
+            return protocol.fit(kb.missing, limit or self.config.max_answer_bytes)[0]
+
+        if not knowledge.matches(kb, question):
+            self.count("knowledge.miss")
+            return missing()
+        if pivot != "off":
+            with self._language_errors(profile):
+                source = language.detect(run, question)
+                if source is not None and source not in kb.languages:
+                    self.count("language.translated")
+                    query = language.translate(run, "query", question, source, pivot, profile.num_predict)
+                    if not knowledge.matches(kb, query) or len(query.encode("utf-8")) > self.config.max_question_bytes:
+                        raise model.ModelError("invalid", "Unusable translated question", False)
+                    answer = lookup(query)
+                    if answer is None:
+                        return missing()
+                    result = language.translate(run, "reply", answer, pivot, source, profile.num_predict)
+                    self.count("language.completed")
+                    return self._fit(profile, result, translated=True)
+                self.count("language.direct" if source else "language.unknown")
+        result = lookup(question)
+        return missing() if result is None else self._fit(profile, result)
+
+    def _generate(self, profile, question, chat, deadline, *, system=None, tokens=None, stage=None):
+        """Return None only if an ordinary profile ran out of slots before sending."""
+        cfg = self.config
+        last_error = None
+        skipped = set()
+        limit = self._limit(profile)
+        default, temperature = profile.generation(cfg)
+        system = default if system is None else system
+        prefix = "language." + stage + "." if stage else ""
+        think = profile.think
+        if stage:
+            temperature = 0.0
+            # Do not require a thinking switch from a model that never declared one.
+            if think is not None:
+                think = False
+        until = min(deadline, time.monotonic() + (20 if profile is self.fallback and not stage else 3))
+        while (port := self.reserve(profile, skipped, until)) is not None:
+            try:
+                # Only preflight is safe to repeat. Nothing in the guard or /show contains the question.
                 try:
-                    with self.embedding_slot(kb, limit):
-                        prompt = knowledge.prepare(kb, question, deadline, self.guard, limit)
-                except model.ModelError:
-                    self.count("knowledge.failed", started)
-                    raise
-                if prompt is None:
-                    self.count("knowledge.miss", started)
-                    return protocol.fit(kb.missing, limit or cfg.max_answer_bytes)[0]
-                self.count("knowledge.hit", started)
-                rules, question = prompt
-                system = system + "\n\n" + rules
-            until = min(deadline, time.monotonic() + (20 if profile is self.fallback else 3))
-            while (port := self.reserve(profile, skipped, until)) is not None:
-                try:
-                    # Only preflight is safe to repeat. Nothing in the guard or /show contains the question.
-                    try:
-                        _check_guard(self.guard, port)
-                        left = deadline - time.monotonic()
-                        if left <= 0:
-                            raise model.ModelError("timeout", "Model admission timed out", False)
-                        model.where(port, profile.model, timeout=min(2, left), think=profile.think)
-                    except model.ModelError as exc:
-                        last_error = exc
-                        self.count("unavailable." + profile.name)
-                        skipped.add(port)
-                        continue
+                    _check_guard(self.guard, port)
                     left = deadline - time.monotonic()
                     if left <= 0:
-                        raise model.ModelError("timeout", "Model admission timed out", False, max_answer_bytes=limit)
-                    args = {} if profile.think is None else {"think": profile.think}
-                    self.count("sent." + profile.name)
-                    started = time.monotonic()
-                    try:
-                        generate = model._chat_verified if chat is _NATIVE_CHAT else chat
-                        result = generate(port, profile.model, system, question, left, profile.num_predict,
-                                          temperature, cfg.keep_alive, **args)
-                        if time.monotonic() > deadline:
-                            raise model.ModelError("timeout", "The model answered after the deadline", False)
-                    except Exception as exc:
-                        self.count("error." + profile.name, started)
-                        if limit is None:
-                            raise
-                        if isinstance(exc, model.ModelError):
-                            raise model.ModelError(exc.code, str(exc), exc.retryable, exc.partial,
-                                                   max_answer_bytes=limit) from exc
-                        raise model.ModelError("failed", "The model call failed", False, max_answer_bytes=limit) from exc
-                    # Fit before queueing so retries and restarts retain this profile's cap.
-                    # The worker checks the current route's smaller allowance at delivery.
-                    if limit is not None:
-                        result, cut = protocol.fit(result, limit)
-                        if cut:
-                            self.count("trimmed." + profile.name)
-                    self.count("answered." + profile.name, started)
-                    return result
-                finally:
-                    with self.lock:
-                        self.ports[port] -= 1
-                        self.active[profile.name] -= 1
-                        self.by_profile[profile.name, port] -= 1
-                        self.lock.notify_all()
-            if profile is not self.fallback and not profile.knowledge:
-                self.count("fallback." + profile.name)
+                        raise model.ModelError("timeout", "Model admission timed out", False)
+                    model.where(port, profile.model, timeout=min(2, left), think=think)
+                except model.ModelError as exc:
+                    last_error = exc
+                    self.count(prefix + "unavailable." + profile.name)
+                    skipped.add(port)
+                    continue
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    raise model.ModelError("timeout", "Model admission timed out", False, max_answer_bytes=limit)
+                args = {} if think is None else {"think": think}
+                self.count(prefix + "sent." + profile.name)
+                started = time.monotonic()
+                try:
+                    generate = model._chat_verified if chat is _NATIVE_CHAT else chat
+                    result = generate(port, profile.model, system, question, left, tokens or profile.num_predict,
+                                      temperature, cfg.keep_alive, **args)
+                    if time.monotonic() > deadline:
+                        raise model.ModelError("timeout", "The model answered after the deadline", False)
+                except Exception as exc:
+                    self.count(prefix + "error." + profile.name, started)
+                    if limit is None:
+                        raise
+                    if isinstance(exc, model.ModelError):
+                        raise model.ModelError(exc.code, str(exc), exc.retryable, exc.partial,
+                                               max_answer_bytes=limit) from exc
+                    raise model.ModelError("failed", "The model call failed", False, max_answer_bytes=limit) from exc
+                self.count(prefix + "answered." + profile.name, started)
+                return result
+            finally:
+                with self.lock:
+                    self.ports[port] -= 1
+                    self.active[profile.name] -= 1
+                    self.by_profile[profile.name, port] -= 1
+                    self.lock.notify_all()
+        if profile is not self.fallback and not profile.knowledge:
+            return None
         if last_error is not None:
             last_error.max_answer_bytes = limit
             raise last_error

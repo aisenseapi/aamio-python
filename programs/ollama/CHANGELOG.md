@@ -6,6 +6,10 @@ somebody using it.
 
 ## 0.2.5 - 2026-12-19
 
+- Declare the languages covered by a local collection. A documentation
+  profile can translate other questions via one of those languages and
+  translate the answer back. A separate optional intent check can recover
+  a documentation question mistaken for arithmetic. Both default to off.
 - Create a new configuration with `init`. Public access stays off.
 - Optionally answer from public documents with a local SQLite index and
   Ollama embeddings. Use `knowledge sync` after changes or opt into

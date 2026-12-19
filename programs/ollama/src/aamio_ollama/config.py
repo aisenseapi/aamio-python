@@ -54,6 +54,7 @@ class Knowledge:
     sync_hours: int = 0
     question_prefix: str = ""
     document_prefix: str = ""
+    languages: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -70,6 +71,8 @@ class Profile:
     temperature: float | None = None
     max_answer_bytes: int | None = None
     knowledge: str | None = None
+    translate_via: str = "off"
+    verify_intent: bool = False
 
     def generation(self, config):
         """Resolve overrides against the worker's current settings, including a temperature of zero."""
@@ -284,12 +287,27 @@ def _instance_port(field, name, by_name, problems):
     return by_name[name]
 
 
+def language_code(value):
+    """Canonical two-letter code for a declaration or a local language detection result."""
+    if isinstance(value, str) and re.fullmatch("[a-z]{2}", value):
+        return "nb" if value == "no" else value
+    return None
+
+
 def _profile(name, raw, defaults, by_name, problems):
     prefix = _named_table("profiles", name, problems)
-    values = _settings(raw, prefix, problems, ("description", "model", "system", "knowledge"), ("think",), PROFILE_NUMBERS,
-                       ("ollama_ports", "instances"))
+    values = _settings(raw, prefix, problems, ("description", "model", "system", "knowledge"),
+                       ("think", "verify_intent"), PROFILE_NUMBERS, ("ollama_ports", "instances", "translate_via"))
     if not isinstance(raw, dict):
         return
+    for key in ("translate_via", "verify_intent"):
+        if key in raw and "knowledge" not in values:
+            problems.append("%s.%s needs a knowledge table on the profile" % (prefix, key))
+    via = raw.get("translate_via", Profile.translate_via)
+    if via != "off":
+        via = language_code(via)
+        if not via:
+            problems.append('%s.translate_via is "off" or a lowercase two-letter language code' % prefix)
     if "description" not in raw:
         problems.append("%s.description is needed" % prefix)
     description = values.get("description", "")
@@ -321,7 +339,8 @@ def _profile(name, raw, defaults, by_name, problems):
                    ollama_ports=ports, max_parallel=values.get("max_parallel", defaults.get("model_parallel", Config.model_parallel)),
                    max_per_instance=values.get("max_per_instance", Profile.max_per_instance),
                    system=values.get("system"), temperature=values.get("temperature"),
-                   max_answer_bytes=values.get("max_answer_bytes"), knowledge=values.get("knowledge"))
+                   max_answer_bytes=values.get("max_answer_bytes"), knowledge=values.get("knowledge"),
+                   translate_via=via or Profile.translate_via, verify_intent=values.get("verify_intent", Profile.verify_intent))
 
 
 def _routing(raw, values, problems):
@@ -392,6 +411,50 @@ def _sources(prefix, raw, directory, problems):
     return tuple(sources)
 
 
+def _languages(prefix, raw, problems):
+    if not isinstance(raw, list) or not raw:
+        problems.append("%s.languages is a non-empty list of language codes" % prefix)
+        return ()
+    codes = []
+    for i, item in enumerate(raw):
+        code = language_code(item)
+        if not code:
+            problems.append("%s.languages[%d] is a lowercase two-letter language code" % (prefix, i))
+        else:
+            codes.append(code)
+    if len(set(codes)) != len(codes):
+        problems.append("%s.languages contains a duplicate (no and nb are the same)" % prefix)
+    return tuple(codes)
+
+
+def _profile_knowledge(tables, values, problems):
+    indexes = {item.name: item for item in values["knowledge"]}
+    owners = {}
+    for profile in values.get("profiles", ()):
+        if not profile or not profile.knowledge:
+            continue
+        prefix = "profiles.%s" % profile.name
+        if profile.knowledge not in tables:
+            problems.append("%s.knowledge must name a declared knowledge table" % prefix)
+            continue
+        index = indexes.get(profile.knowledge)
+        if not index:
+            # Declared, with a problem of its own that is said where it was found.
+            continue
+        if profile.translate_via != "off" and profile.translate_via not in index.languages:
+            problems.append("%s.translate_via must be in knowledge.%s.languages" % (prefix, index.name))
+        if not profile.verify_intent:
+            continue
+        if profile.name == values["router"].fallback:
+            problems.append("%s.verify_intent cannot be enabled on router.fallback" % prefix)
+        if not index.keywords:
+            problems.append("%s.verify_intent needs non-empty knowledge.%s.keywords" % (prefix, index.name))
+        for keyword in index.keywords:
+            owner = owners.setdefault(keyword.casefold(), profile.name)
+            if owner != profile.name:
+                problems.append("%s.verify_intent shares a keyword with profiles.%s" % (prefix, owner))
+
+
 def _knowledge(raw, path, values, problems):
     tables = raw.get("knowledge", {})
     if not isinstance(tables, dict):
@@ -407,7 +470,7 @@ def _knowledge(raw, path, values, problems):
     for name, table in tables.items():
         prefix = _named_table("knowledge", name, problems)
         fields = _settings(table, prefix, problems, ("database", "embedding_model", "missing"), (), KNOWLEDGE_NUMBERS,
-                           ("sources", "keywords", "instance", "question_prefix", "document_prefix"))
+                           ("sources", "keywords", "instance", "question_prefix", "document_prefix", "languages"))
         if not isinstance(table, dict):
             continue
         if fields.get("embedding_model", "").lower().endswith((":cloud", "-cloud")):
@@ -424,6 +487,8 @@ def _knowledge(raw, path, values, problems):
                 problems.append("%s.%s is text" % (prefix, key))
             else:
                 fields[key] = text
+        if "languages" in table:
+            fields["languages"] = _languages(prefix, table["languages"], problems)
         keywords = table.get("keywords", [])
         if not isinstance(keywords, list) or not all(isinstance(k, str) and k.strip() for k in keywords):
             problems.append("%s.keywords is a list of non-empty phrases" % prefix)
@@ -452,9 +517,7 @@ def _knowledge(raw, path, values, problems):
             problems.append("default_knowledge must name a declared knowledge table")
         if values.get("router") and values["router"].enabled:
             problems.append("default_knowledge is for single-model mode. With routing, set knowledge on the relevant profiles")
-    for profile in values.get("profiles", ()):
-        if profile and profile.knowledge and profile.knowledge not in tables:
-            problems.append("profiles.%s.knowledge must name a declared knowledge table" % profile.name)
+    _profile_knowledge(tables, values, problems)
 
 
 def parse(raw, path="the configuration"):
