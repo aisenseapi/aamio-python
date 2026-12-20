@@ -3,7 +3,7 @@
 aamio-files, the add-on. Dates are the day the version was committed. Every
 entry says what changed for somebody using it.
 
-## Unreleased
+## 0.5.0a6 - alpha, 2026-12-20
 
 - An offer is declined at once when another file in the folder has its name, and the terminal says why. Before this the
   whole content was sent first, up to 16 MiB through the storage or minutes over a radio, and refused as it was saved.
@@ -11,6 +11,7 @@ entry says what changed for somebody using it.
 - The pre-releases 0.5.0a3 to 0.5.0a5 were made without what 0.4.5 and 0.4.6 changed, and have it from here on: the
   program writes UTF-8 wherever its output goes, also on a pipe on Windows, and the format-1 vectors are in the
   package as `aamio_files/format1.json`.
+- The three editions still send each other every format they share, 0.5.0a5 and the stable 0.4.6 included.
 
 ## 0.5.0a5 - alpha, 2026-12-20
 

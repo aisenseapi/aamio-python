@@ -1,8 +1,8 @@
-# aamio-files 0.5.0a5
+# aamio-files 0.5.0a6
 
 **Alpha pre-release.** Exchange a file with one verified partner. Ordinary send and receive use format 1 (up to 16 KiB). Format 2 is opt-in at both ends on a sealed transport. It supports resumable transfers up to 1 MiB, with at most 256 blocks. Keep existing installations in a separate environment when evaluating this version.
 
-**New in this pre-release.** A file over 16 KiB and up to 16 MiB can go to an inbox partner through encrypted storage. Both partners must approve before upload. The default is [AiSense Storage](https://aisense.no/free-public-api-storage-api-endpoint). Choose `--big-files-storage custom|webdav|folder|off` to change it or turn it off. The partner needs 0.5.0a5 in Python or PHP, or 0.5.0-alpha.5 in Node.
+**In this pre-release.** A file over 16 KiB and up to 16 MiB can go to an inbox partner through encrypted storage. Both partners must approve before upload. The default is [AiSense Storage](https://aisense.no/free-public-api-storage-api-endpoint). Choose `--big-files-storage custom|webdav|folder|off` to change it or turn it off. The partner needs 0.5.0a5 or later in Python or PHP, or 0.5.0-alpha.5 or later in Node.
 
 ```sh
 # Kari takes one file from Ola, and allows storage for this command. Start this one first.
@@ -15,7 +15,7 @@ The next section has the settings and limits in Norwegian. [The Node edition's R
 
 ## Store filer
 
-Denne funksjonen er under utprøving. Begge ender trenger forhåndsversjonen: 0.5.0a5 i Python og PHP, eller 0.5.0-alpha.5 i Node. En partner med en eldre utgave svarer ikke på et slikt tilbud, og avsenderen får vite det når ventetiden er ute. Vanlige filer på opptil 16 KiB går fortsatt direkte. En partner på lokal transport bruker aldri ekstern lagring. Med `--v2` kan Python fortsatt gjenoppta en overføring på opptil 1 MiB over en forseglet lokal transport.
+Denne funksjonen er under utprøving. Begge ender trenger en forhåndsversjon: 0.5.0a5 eller nyere i Python og PHP, eller 0.5.0-alpha.5 eller nyere i Node. En partner med en eldre utgave svarer ikke på et slikt tilbud, og avsenderen får vite det når ventetiden er ute. Vanlige filer på opptil 16 KiB går fortsatt direkte. En partner på lokal transport bruker aldri ekstern lagring. Med `--v2` kan Python fortsatt gjenoppta en overføring på opptil 1 MiB over en forseglet lokal transport.
 
 For filer fra 16 385 byte til og med 16 MiB via innboksen foreslår klienten kryptert lagring. Begge parter må ha valgt samme leverandør og kunne nå samme lager. Kontroller partner, vert og fil på terminalen. Lagringstjenesten kan se IP-adresser, størrelse og tidspunkt. Filen lastes først opp etter at mottakeren har godtatt.
 
@@ -51,7 +51,7 @@ Kun `saved` fra partneren bekrefter at filen ble lagret og kontrollert. Ved tids
 Use Python 3.10 or later in a new virtual environment. This release requires aamio 0.7.16 or later. The example uses the LAN transport.
 
 ```sh
-python -m pip install "aamio-files==0.5.0a5" "aamio-lan==0.2.0"
+python -m pip install "aamio-files==0.5.0a6" "aamio-lan==0.2.0"
 python -m pip check
 python -m aamio_files --help
 ```
@@ -186,7 +186,7 @@ Tillegget bruker AAMIOs mal og kontrakt 2. `aamio addon files --help` viser `off
 
 På ledningen brukes `body.data.files` versjon 1: `offer → accept → data → saved`, med `decline`, `cancel` og `failed` ved avslag eller avbrudd. Svar må ha riktig full avsendernøkkel, overførings-ID og SHA-256. Filinnhold og filnavn ligger i den forseglede meldingen. Den lokale runtimens vanlige arkivinnstillinger gjelder. Mottaket husker behandlet tilbudsposisjon per kontakt og kanal i AAMIO-hjemmet.
 
-## Filformat 2 i 0.5.0a5
+## Filformat 2 i 0.5.0a6
 
 Velg en eksisterende privat mottaksmappe utenfor hjemmet. `--allow` er forhåndssamtykke til å lagre filer med navnet eller mønsteret du velger. Bruk en konkret regel, gjerne også `--max-bytes`. Start en ny mottaker for hver nettverkskommando. Etter en pause med `--pause-after`, og etter `status` for en overføring som kan gå videre, venter mottakeren i stedet på `status` og `resume` til sin egen `--timeout` er ute, slik den gjør når avsenderen stopper uten å si fra. Begge skal ha valgt hverandres nøkkel og samme transport.
 
