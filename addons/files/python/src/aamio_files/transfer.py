@@ -933,6 +933,14 @@ def run():
 
 
 def main():
+    # The words are Norwegian. Written in the locale's code page they come out garbled on a pipe on Windows, where the
+    # console and the Node and PHP editions give UTF-8, so this program writes UTF-8 wherever its output goes.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8")
+            except (ValueError, OSError):
+                pass
     try:
         return run()
     except ChannelGone as exc:

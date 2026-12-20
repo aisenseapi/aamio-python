@@ -87,7 +87,7 @@ def test_files_check_catches_drift_in_the_root_manifest(tmp_path):
 
 def test_the_add_on_s_own_tests_pass_against_this_core(tmp_path):
     done = own_tests(tmp_path, "test_files.py")
-    assert done.returncode == 0 and "Ran 65 tests" in done.stderr and "\nOK" in done.stderr, done.stderr[-3000:]
+    assert done.returncode == 0 and "Ran 67 tests" in done.stderr and "\nOK" in done.stderr, done.stderr[-3000:]
 
 
 def through_the_stand_in_service(tmp_path, select):

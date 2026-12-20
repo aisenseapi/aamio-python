@@ -3,6 +3,12 @@
 aamio-files, the add-on. Dates are the day the version was committed. Every
 entry says what changed for somebody using it.
 
+## Unreleased
+
+- The pre-releases 0.5.0a3 to 0.5.0a5 were made without what 0.4.5 and 0.4.6 changed, and have it from here on: the
+  program writes UTF-8 wherever its output goes, also on a pipe on Windows, and the format-1 vectors are in the
+  package as `aamio_files/format1.json`.
+
 ## 0.5.0a5 - alpha, 2026-12-20
 
 - A file over 16 KiB and up to 16 MiB can go to a partner through storage both of you approve (format 3). It is
@@ -13,6 +19,26 @@ entry says what changed for somebody using it.
 - The same pre-release is out for Node and PHP, and the three send format 3 to each other. Format 2, for resuming over
   a local transport, is still in this edition only.
 - Format 1 and format 2 are unchanged.
+
+## 0.4.6 - 2026-12-17
+
+- The program `aamio-files` writes UTF-8 wherever its output goes. On a pipe on Windows its Norwegian words came out in
+  the locale's code page, as "Send �n liten fil" to a reader of UTF-8, where the console and the Node and PHP
+  editions gave UTF-8.
+- The format-1 vectors ship in the package, as `aamio_files/format1.json`, so whoever installs it can check another
+  edition or a copy of the browser core against them without fetching anything. `vectors/make_format1_vectors.py`
+  writes the same bytes there and to `vectors/format1.json`, and a test says when either is no longer what this
+  edition writes.
+- The same number as the Node edition's 0.4.6, whose browser core gains `entryOf`, and the PHP edition's.
+
+## 0.4.5 - 2026-12-17
+
+- The same number as the Node edition, which gains `aamio-files/core` for a browser, and the first PHP edition. The
+  Python edition does not change: the file format, the add-on and the `aamio-files` command are as in 0.4.4.
+- Format 1 is written down as vectors, `vectors/format1.json`, which this edition writes with
+  `vectors/make_format1_vectors.py`: the names it takes, the offers it inspects and makes, the frame it finds in a
+  message, the data packets it stores or refuses and the rules it decides. The Node and PHP editions and the browser
+  core are held to the same file, and a test here says when the file is no longer what this edition writes.
 
 ## 0.5.0a4 - alpha, 2026-12-16
 
