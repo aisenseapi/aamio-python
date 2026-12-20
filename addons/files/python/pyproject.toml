@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 classifiers = ["Development Status :: 3 - Alpha"]
 name = "aamio-files"
 dynamic = ["version"]
-description = "Send files between aamio partners and verify SHA-256 on receipt. Opt in to resumable transfers on sealed transports."
+description = "Send files between aamio partners and verify SHA-256 on receipt. Opt in to encrypted storage for files up to 16 MiB, and to resumable transfers on sealed transports."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT-0"

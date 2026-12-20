@@ -3,11 +3,16 @@
 aamio-files, the add-on. Dates are the day the version was committed. Every
 entry says what changed for somebody using it.
 
-## Unreleased
+## 0.5.0a5 - alpha, 2026-12-20
 
-- The terminal can offer encrypted storage to one verified inbox partner for files over 16 KiB
-  through 16 MiB. Both users must approve. Choose AiSense (default), a compatible API, WebDAV,
-  a shared folder or off. Format 1 and opt-in local format 2 keep their existing limits.
+- A file over 16 KiB and up to 16 MiB can go to a partner through storage both of you approve (format 3). It is
+  encrypted on your computer, and the key goes sealed to the partner. Choose AiSense Storage (the default), a
+  compatible API, WebDAV, a shared folder or `off`.
+- Did the word that the file was saved not come? Send the same file again. A partner that has it answers at once, and
+  nothing is uploaded.
+- The same pre-release is out for Node and PHP, and the three send format 3 to each other. Format 2, for resuming over
+  a local transport, is still in this edition only.
+- Format 1 and format 2 are unchanged.
 
 ## 0.5.0a4 - alpha, 2026-12-16
 
