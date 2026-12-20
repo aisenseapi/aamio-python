@@ -1,0 +1,425 @@
+"""No real account, cloud, network service or AAMIO home is used here."""
+import contextlib
+import io
+import itertools
+import json
+import os
+from pathlib import Path
+import socket
+import tempfile
+import threading
+import time
+import unittest
+from unittest.mock import Mock, patch
+
+from aamio_files import accept_rules, files, storage, storage_http, transfer
+
+
+class External(unittest.TestCase):
+    def setUp(self):
+        env = patch.dict(os.environ, {}, clear=True)
+        env.start()
+        self.addCleanup(env.stop)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.source = self.root / "rapport.bin"
+        self.data = os.urandom(files.LIMIT + 1)
+        self.source.write_bytes(self.data)
+        self.dest = self.root / "received"
+        self.dest.mkdir()
+        self.objects = self.root / "shared"
+        self.objects.mkdir()
+        os.environ["AAMIO_STORAGE_DIR"] = str(self.objects)
+        self.store = storage.destination("folder", 1)
+        self.offer = storage.offer(self.source, "folder")
+        self.link = Mock(partner="Kari", key="K" * 43)
+        self.link.describe.return_value = None
+        self.link.settle.return_value = []
+        self.rules = accept_rules.parse_rules(["name=rapport.bin,max-bytes=16385"], storage.LIMIT)
+
+    def test_local_choice_and_revocation(self):
+        self.assertEqual(storage.selected(), "aisense")
+        self.assertEqual(storage.destination("aisense").base, "https://aisenseapi.com/services/v1/storage")
+        os.environ["AAMIO_BIG_FILES_STORAGE"] = "folder"
+        os.environ["AAMIO_STORAGE_PARTNER_KEY"] = self.link.key
+        self.assertEqual(storage.selected(), "folder")
+        self.assertTrue(storage.allowed("folder", self.link.key, False))
+        self.assertFalse(storage.allowed("folder", "other", False))
+        self.assertFalse(storage.allowed("aisense", self.link.key, False))
+        self.assertFalse(storage.allowed("off", self.link.key, True))
+        del os.environ["AAMIO_STORAGE_PARTNER_KEY"]
+        self.assertFalse(storage.allowed("folder", self.link.key, False))
+        with self.assertRaises(storage.StorageError):
+            storage.selected("unknown")
+
+    def test_default_upload_checks_metadata_ignores_returned_url(self):
+        store = storage.destination("aisense")
+        offer = dict(self.offer, provider="aisense")
+        name = "19fd1234-fcba-42e1-bc41-e37fece4679a"
+        blob = None
+
+        def request(method, suffix, limit, body=None):
+            nonlocal blob
+            if method == "POST":
+                self.assertEqual(suffix, "max_downloads/3")
+                blob = body
+                self.assertNotIn(self.data, blob)
+                return json.dumps(dict(storage_id=name, bytes=len(blob), sha256_hash=files.digest(blob),
+                                       storage_url="https://invalid.example")).encode()
+            self.assertEqual((method, suffix, limit), ("GET", name + "/sha256/" + files.digest(blob), len(blob)))
+            return blob
+
+        with patch.object(store, "request", request):
+            packet = storage.pack(self.source, offer, store)
+            result = storage.save(offer, packet, store, self.dest)
+            self.assertEqual(result["receipt"], transfer.response("saved", offer))
+            self.assertEqual(Path(result["path"]).read_bytes(), self.data)
+        with patch.object(store, "request", return_value=b'{"bytes":0}'), self.assertRaises(storage.StorageError):
+            storage.pack(self.source, offer, store)
+
+    def test_binary_http_upload_is_one_anonymous_file_and_webdav_is_raw(self):
+        os.environ["AAMIO_STORAGE_URL"] = "https://store.example/path"
+        blob = b"\x00\xff\r\n" + os.urandom(50)
+        digest = files.digest(blob)
+        with patch.object(storage_http.http.client, "HTTPSConnection") as connect:
+            client = connect.return_value
+            response = client.getresponse.return_value.__enter__.return_value
+            response.status, response.length = 200, None
+            response.read1.side_effect = itertools.cycle([json.dumps(dict(
+                storage_id="19fd1234-fcba-42e1-bc41-e37fece4679a", bytes=len(blob), sha256_hash=digest)).encode(), b""])
+            for provider in ("aisense", "custom"):
+                storage.destination(provider).upload(blob, digest)
+                call = client.request.call_args
+                self.assertEqual(call.args[0], "POST")
+                args = call.kwargs
+                kind, boundary = args["headers"]["Content-Type"].split("; boundary=")
+                self.assertEqual(kind, "multipart/form-data")
+                self.assertRegex(boundary, r"^aamio-[a-f0-9]{32}$")
+                sent = b"".join(args["body"])
+                self.assertEqual(int(args["headers"]["Content-Length"]), len(sent))
+                self.assertEqual(sent, b"--" + boundary.encode() + b'\r\nContent-Disposition: form-data; name="file"; '
+                                 b'filename="blob.bin"\r\nContent-Type: application/octet-stream\r\n\r\n'
+                                 + blob + b"\r\n--" + boundary.encode() + b"--\r\n")
+            storage.destination("webdav").upload(blob, digest)
+            self.assertEqual(client.request.call_args.args[0], "PUT")
+            self.assertEqual(b"".join(client.request.call_args.kwargs["body"]), blob)
+            self.assertEqual(client.request.call_args.kwargs["headers"]["Content-Length"], str(len(blob)))
+            # The socket's timeout holds for one piece. TLS has it hold for all it is given at once, and 16 MiB take longer.
+            storage.destination("webdav").upload(bytes(200000), digest)
+            self.assertEqual([len(piece) for piece in client.request.call_args.kwargs["body"]], [65536] * 3 + [3392])
+
+    def test_filesize_and_offer_validation(self):
+        for size in (files.LIMIT + 1, storage.LIMIT):
+            storage.inspect(dict(self.offer, size=size))
+        for changes in ({"v": 3.0}, {"size": files.LIMIT}, {"size": storage.LIMIT + 1}, {"name": "../x"},
+                        {"provider": "off"}, {"provider": "https://invalid.example"}, {"url": "ignored"}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                storage.inspect(dict(self.offer, **changes))
+        with self.source.open("wb") as out:
+            out.truncate(storage.LIMIT + 1)
+        with self.assertRaises(files.Invalid):
+            storage.offer(self.source, "aisense")
+
+    def test_off_no_permission_no_acceptance_no_upload(self):
+        with patch("sys.stdin.isatty", return_value=False):
+            for provider, grant in (("off", True), ("folder", False)):
+                with self.assertRaises(transfer.Refused):
+                    transfer.send_file(self.link, None, self.source, 2, provider=provider, allow_storage=grant)
+            self.link.send.assert_not_called()
+        self.link.wait.return_value = transfer.response("decline", self.offer)
+        self.assertFalse(transfer.send_file(self.link, None, self.source, 2, provider="folder", allow_storage=True))
+        self.assertEqual(list(self.objects.iterdir()), [])
+
+    def test_decline_before_get(self):
+        self.link.wait.return_value = self.offer
+        with patch("sys.stdin.isatty", return_value=False), patch.object(storage, "destination") as choose:
+            for provider, grant, rules in (("off", True, self.rules), ("aisense", True, self.rules),
+                                           ("folder", False, self.rules), ("folder", True, [])):
+                self.assertFalse(transfer.receive_file(self.link, None, self.dest, 5, rules=rules,
+                                                      provider=provider, allow_storage=grant, confirm=lambda _: "ja"))
+                self.link.send.assert_called_with(transfer.response("decline", self.offer))
+            choose.assert_not_called()
+
+    def test_bad_object_and_key_tampering_and_existing_file(self):
+        packet = storage.pack(self.source, self.offer, self.store)
+        path = self.objects / packet["object"]
+        blob = path.read_bytes()
+        self.assertEqual(len(blob), len(self.data) + 40)
+        self.assertNotIn(self.data, blob)
+        for bad in ({"object": "../rapport.bin"}, {"object": "https://invalid.example"}, {"key": "00" * 32},
+                    {"id": "00" * 16}, {"v": 1}, {"blob_sha256": "00" * 32}, {"url": "invalid"}):
+            with self.subTest(fields=list(bad)), self.assertRaises(ValueError):
+                storage.save(self.offer, dict(packet, **bad), self.store, self.dest)
+        changed = blob[:-1] + bytes([blob[-1] ^ 1])
+        path.write_bytes(changed)
+        with self.assertRaises(storage.StorageError):
+            storage.save(self.offer, dict(packet, blob_sha256=files.digest(changed)), self.store, self.dest)
+        self.assertEqual(list(self.dest.iterdir()), [])
+        path.write_bytes(blob)
+        destination = self.dest / self.source.name
+        destination.write_bytes(b"old")
+        with self.assertRaises(files.Invalid):
+            storage.save(self.offer, packet, self.store, self.dest)
+        self.assertEqual(destination.read_bytes(), b"old")
+
+    def test_changed_after_offer_never_uploads(self):
+        self.source.write_bytes(b"changed")
+        with self.assertRaises(files.Invalid):
+            storage.pack(self.source, self.offer, self.store)
+        self.assertEqual(list(self.objects.iterdir()), [])
+
+    def test_folder_failure_hides_object_and_path(self):
+        with patch.object(Path, "open", side_effect=OSError("private-object")):
+            with self.assertRaises(storage.StorageError) as problem:
+                storage.pack(self.source, self.offer, self.store)
+        self.assertNotIn("private-object", str(problem.exception))
+
+    def test_no_wrong_version_instruction_or_unsigned_claim(self):
+        frame = transfer.response("accept", self.offer)
+        entry = dict(verified=True, signed=True, encrypted=True, from_key=self.link.key, body={"data": {"files": frame}})
+        for overrides in ({"encrypted": False}, {"from_key": "other"}, {"signed": False}, {"replay": True}):
+            self.assertIsNone(transfer.frame_of(dict(entry, **overrides), self.link.key, ("accept",), self.offer))
+        self.assertEqual(transfer.frame_of(entry, self.link.key, ("accept",), self.offer), frame)
+        frame.update(v=1)
+        self.assertIsNone(transfer.frame_of(entry, self.link.key, ("accept",), self.offer))
+
+    def test_only_sealed_frame_carries_file_key(self):
+        link = transfer.Link.__new__(transfer.Link)
+        link.key, link.address = self.link.key, "a" * 20
+        link.readers = [Mock(channel=Mock(w="b" * 20))]
+        link.runtime = Mock()
+        link.runtime._send.return_value = {"status": "delivered"}
+        packet = storage.pack(self.source, self.offer, self.store)
+        link.send(packet)
+        call = link.runtime._send.call_args
+        self.assertEqual(call.args[4]["files"], packet)
+        self.assertEqual(call.kwargs["archived_data"], {"files": transfer.response("data", self.offer)})
+
+    def test_only_local_endpoint_and_no_redirects_or_unbounded_reads(self):
+        for url in ("http://example.org", "https://test/?auth=secret", "https://me:pass@test",
+                    "https://test/../file", "http://localhost", "https://test:99999"):
+            os.environ["AAMIO_STORAGE_URL"] = url
+            with self.subTest(url=url), self.assertRaises(storage.StorageError):
+                storage.destination("webdav")
+        os.environ["AAMIO_STORAGE_AUTHORIZATION"] = "private"
+        os.environ["AAMIO_STORAGE_URL"] = "https://example.org/storage"
+        with patch.object(storage_http.http.client, "HTTPSConnection") as connect:
+            response = connect.return_value.getresponse.return_value.__enter__.return_value
+            response.status = 302
+            with self.assertRaisesRegex(storage.StorageError, "HTTP 302"):
+                storage.destination("custom").request("GET", "item", 12)
+            connect.assert_called_once()
+            response.status = 200
+            response.length = None
+            response.read1.return_value = bytes(13)
+            with self.assertRaises(storage.StorageError):
+                storage.destination("aisense").request("GET", "item", 12)
+            response.read1.assert_called_once()
+            self.assertNotIn("Authorization", connect.return_value.request.call_args.kwargs["headers"])
+
+    def loopback(self, answer):
+        """A store that does what answer(connection, the bytes it has, the length of the body) says, one request at a time."""
+        server = socket.create_server(("127.0.0.1", 0))
+        self.addCleanup(server.close)
+
+        def serve():
+            while True:
+                try:
+                    connection = server.accept()[0]
+                except OSError:
+                    return
+                with connection, contextlib.suppress(OSError):
+                    got = b""
+                    while b"\r\n\r\n" not in got:
+                        got += connection.recv(4096)
+                    head, _, body = got.partition(b"\r\n\r\n")
+                    sizes = [int(line.split(b":")[1]) for line in head.split(b"\r\n") if line.lower().startswith(b"content-length:")]
+                    answer(connection, body, sizes[0] if sizes else 0)
+
+        threading.Thread(target=serve, daemon=True).start()
+        os.environ["AAMIO_STORAGE_URL"] = "http://127.0.0.1:%d/store" % server.getsockname()[1]
+
+    def test_a_slow_line_has_its_time_and_a_silent_store_is_given_up(self):
+        self.assertEqual([storage.seconds_for(n) for n in (1, 6, 60, 180, 3600)], [1, 5, 50, 150, 150])
+        blob = os.urandom(1 << 20)
+
+        def slow_up(connection, body, length):
+            # More than the system holds, so the sender is kept waiting, and then an answer that takes longer than silence may.
+            got = len(body)
+            while got < length:
+                got += len(connection.recv(1 << 16))
+                time.sleep(0.005)
+            time.sleep(0.6)
+            connection.sendall(b"HTTP/1.1 201 Created\r\nContent-Length: 0\r\n\r\n")
+
+        def slow_down(connection, body, length):
+            connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % len(blob))
+            for at in range(0, len(blob), 1 << 16):
+                connection.sendall(blob[at:at + (1 << 16)])
+                time.sleep(0.06)
+
+        def stops(connection, body, length):
+            connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % len(blob) + blob[:1000])
+            time.sleep(1)
+
+        def drips(connection, body, length):
+            connection.sendall(b"HTTP/1.1 200 OK\r\n\r\n")
+            while True:
+                connection.sendall(b"x")
+                time.sleep(0.05)
+
+        with patch.object(storage_http, "IDLE", 0.25):
+            self.loopback(slow_up)
+            self.assertRegex(storage.destination("webdav", 20).upload(bytes(1 << 23), ""), "^[0-9a-f]{32}$")
+            self.loopback(slow_down)
+            self.assertEqual(storage.destination("webdav", 10).download("0" * 32, "0" * 64, len(blob)), blob)
+            self.loopback(stops)
+            with self.assertRaisesRegex(storage.StorageError, "ikke kommet noe"):
+                storage.destination("webdav", 10).download("0" * 32, "0" * 64, len(blob))
+            self.loopback(drips)
+            with self.assertRaisesRegex(storage.StorageError, "ikke ferdig på 1 s. Hev --timeout"):
+                storage.destination("webdav", 1).download("0" * 32, "0" * 64, len(blob))
+
+    def test_the_whole_time_holds_to_the_last_step_and_a_cut_answer_is_no_answer(self):
+        def slows_down(connection, body, length):
+            connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\n")
+            time.sleep(0.7)
+            connection.sendall(b"x")
+            time.sleep(1.5)
+
+        self.loopback(slows_down)
+        began = time.monotonic()
+        with self.assertRaisesRegex(storage.StorageError, "ikke ferdig på 1 s"):
+            storage.destination("webdav", 1).download("0" * 32, "0" * 64, 9)
+        self.assertLess(time.monotonic() - began, 1.4)
+
+        def takes_nothing(connection, body, length):
+            time.sleep(2.5)
+
+        self.loopback(takes_nothing)
+        began = time.monotonic()
+        with self.assertRaisesRegex(storage.StorageError, "ikke ferdig på 1 s"):
+            storage.destination("webdav", 1).upload(bytes(1 << 24), "")
+        self.assertLess(time.monotonic() - began, 1.6)
+        taken = []
+
+        def takes_slowly(method, path, body=None, headers=None):
+            for piece in body:
+                taken.append(len(piece))
+                time.sleep(0.4)
+
+        address, os.environ["AAMIO_STORAGE_URL"] = os.environ["AAMIO_STORAGE_URL"], "https://store.example"
+        with patch.object(storage_http.http.client, "HTTPSConnection") as connect:
+            connect.return_value.request.side_effect = takes_slowly
+            with self.assertRaisesRegex(storage.StorageError, "ikke ferdig på 1 s"):
+                storage.destination("webdav", 1).upload(bytes(1 << 20), "")
+        self.assertEqual(taken, [65536] * 3)
+        os.environ["AAMIO_STORAGE_URL"] = address
+        blob = b"ab"
+        reply = json.dumps(dict(storage_id="19fd1234-fcba-42e1-bc41-e37fece4679a", bytes=2, sha256_hash=files.digest(blob))).encode()
+
+        def cut(connection, body, length):
+            got = len(body)
+            while got < length:
+                got += len(connection.recv(4096))
+            connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % (len(reply) + extra) + reply)
+
+        self.loopback(cut)
+        extra = 0
+        self.assertEqual(storage.destination("custom", 5).upload(blob, files.digest(blob)), "19fd1234-fcba-42e1-bc41-e37fece4679a")
+        extra = 1
+        with self.assertRaisesRegex(storage.StorageError, "Ufullstendig svar"):
+            storage.destination("custom", 5).upload(blob, files.digest(blob))
+
+    def test_a_store_that_refuses_is_quoted(self):
+        def refuses(connection, body, length):
+            got = len(body)
+            while got < length:
+                got += len(connection.recv(1 << 16))
+            connection.sendall(b"HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\n\r\n")
+
+        self.loopback(refuses)
+        with self.assertRaisesRegex(storage.StorageError, "HTTP 429"):
+            storage.destination("webdav").upload(os.urandom(1 << 18), "")
+        # And one that is down, or hangs up without a word, is an error the transfer ends on and the partner hears of.
+        self.loopback(lambda connection, body, length: None)
+        for url in (os.environ["AAMIO_STORAGE_URL"], "http://127.0.0.1:9/store"):
+            os.environ["AAMIO_STORAGE_URL"] = url
+            for step in (lambda store: store.upload(os.urandom(1 << 18), ""), lambda store: store.download("0" * 32, "0" * 64, 9)):
+                with self.assertRaisesRegex(storage.StorageError, "Kunne ikke fullføre"):
+                    step(storage.destination("webdav"))
+
+    def test_a_synced_object_may_come_late_have_its_size_first_or_be_held(self):
+        packet = storage.pack(self.source, self.offer, self.store)
+        path = self.objects / packet["object"]
+        blob = path.read_bytes()
+        saved = self.dest / self.source.name
+        for first in (None, blob[:10], bytes(len(blob))):
+            with self.subTest(first=None if first is None else len(first)):
+                path.unlink()
+                if first is not None:
+                    path.write_bytes(first)
+                later = threading.Timer(0.3, path.write_bytes, (blob,))
+                later.start()
+                storage.save(self.offer, packet, self.store, self.dest)
+                later.join()
+                self.assertEqual(saved.read_bytes(), self.data)
+                saved.unlink()
+        held, opened = [PermissionError(13, "held"), PermissionError(13, "held")], os.open
+
+        def open_held(target, *rest, **more):
+            if Path(target) == path and held:
+                raise held.pop()
+            return opened(target, *rest, **more)
+
+        with patch.object(os, "open", open_held):
+            storage.save(self.offer, packet, self.store, self.dest)
+        self.assertEqual((saved.read_bytes(), held), (self.data, []))
+        path.unlink()
+        with self.assertRaisesRegex(storage.StorageError, "ikke ferdig synkronisert etter 1 s"):
+            storage.save(self.offer, packet, self.store, self.dest)
+
+    def test_a_folder_that_filled_up_keeps_no_part_of_the_object(self):
+        with patch.object(os, "fsync", side_effect=OSError(28, "full")), self.assertRaises(storage.StorageError):
+            storage.pack(self.source, self.offer, self.store)
+        self.assertEqual(list(self.objects.iterdir()), [])
+
+    def test_the_inbox_is_renewed_before_a_message_whose_answer_takes_its_time(self):
+        calls = []
+        self.link.send.side_effect = lambda frame: calls.append(frame["kind"])
+        self.link.keep_inbox.side_effect = lambda: calls.append("inbox")
+        self.link.wait.side_effect = [transfer.response("accept", self.offer), transfer.response("saved", self.offer)]
+        with patch.object(storage, "offer", return_value=self.offer):
+            self.assertTrue(transfer.send_file(self.link, None, self.source, 2, provider="folder", allow_storage=True))
+        self.assertEqual(calls, ["offer", "inbox", "data"])
+        packet = self.link.send.call_args.args[0]
+        calls.clear()
+        self.link.wait.side_effect = [self.offer, packet]
+        self.assertTrue(transfer.receive_file(self.link, None, self.dest, 5, rules=self.rules, provider="folder", allow_storage=True))
+        self.assertEqual(calls, ["inbox", "accept", "saved"])
+
+    def test_the_terminal_says_what_stopped_a_large_file(self):
+        self.link.wait.side_effect = transfer.TimedOut("Tidsavbrudd.")
+        with self.assertRaisesRegex(transfer.TransferError, "^Tidsavbrudd. Har Kari en eldre aamio-files, tar den ikke imot"):
+            transfer.send_file(self.link, None, self.source, 2, provider="folder", allow_storage=True)
+        with self.assertRaisesRegex(transfer.Refused, "større enn 16 KiB, og ekstern lagring er slått av"):
+            transfer.send_file(self.link, None, self.source, 2, provider="off", allow_storage=True)
+        small = self.root / "small.bin"
+        small.write_bytes(b"x")
+        with self.assertRaisesRegex(transfer.TimedOut, "^Tidsavbrudd.$"):
+            transfer.send_file(self.link, Mock(call=Mock(return_value=dict(self.offer, v=1))), small, 2, provider="folder")
+        odd = self.root / "a (1).bin"
+        odd.write_bytes(self.data)
+        with self.assertRaisesRegex(transfer.Refused, "^Bruk et kort filnavn"):
+            transfer.send_file(self.link, None, odd, 2, provider="folder", allow_storage=True)
+        with self.source.open("wb") as out:
+            out.truncate(storage.LIMIT + 1)
+        with self.assertRaisesRegex(transfer.Refused, "^Velg en vanlig fil på høyst 16 MiB"):
+            transfer.send_file(self.link, None, self.source, 2, provider="folder", allow_storage=True)
+        self.assertEqual(transfer.said(files.Invalid("name_in_use", "Check it.")), transfer.REFUSED["name_in_use"])
+        self.link.wait.side_effect = [dict(self.offer, provider="webdav")]
+        told = io.StringIO()
+        with contextlib.redirect_stderr(told):
+            self.assertFalse(transfer.receive_file(self.link, None, self.dest, 5, rules=self.rules, provider="folder", allow_storage=True))
+        self.assertIn("Kari tilbyr fila gjennom webdav, og her er folder valgt.", told.getvalue())

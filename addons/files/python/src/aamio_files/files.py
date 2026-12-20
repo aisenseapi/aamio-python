@@ -31,15 +31,15 @@ def name_on_disk(name):
     return name
 
 
-def read_bytes(path):
+def read_bytes(path, limit=LIMIT):
     with os.fdopen(os.open(path, os.O_RDONLY | getattr(os, "O_BINARY", 0) |
                            getattr(os, "O_NONBLOCK", 0)), "rb") as source:
         info = os.fstat(source.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_size > LIMIT:
-            raise Invalid("file_limit", "Select a regular file of at most 16384 bytes.")
-        data = source.read(LIMIT + 1)
-    if len(data) > LIMIT:
-        raise Invalid("file_limit", "Select a file of at most 16384 bytes.")
+        if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
+            raise Invalid("file_limit", f"Select a regular file of at most {limit} bytes.")
+        data = source.read(limit + 1)
+    if len(data) > limit:
+        raise Invalid("file_limit", f"Select a file of at most {limit} bytes.")
     return data
 
 
@@ -67,7 +67,7 @@ def inspect(frame):
 
 
 def control(kind, agreement):
-    return {"v": 1, "kind": kind, "id": agreement["id"], "sha256": agreement["sha256"]}
+    return {"v": agreement.get("v", 1), "kind": kind, "id": agreement["id"], "sha256": agreement["sha256"]}
 
 
 def verify(data, agreement):
@@ -95,7 +95,13 @@ def store(agreement, packet, directory):
         data = base64.b64decode(encoded, validate=True)
     except (ValueError, binascii.Error) as e:
         raise Invalid("bad_encoding", "Request a valid base64 data packet.") from e
+    return publish(agreement, data, directory)
+
+
+def publish(agreement, data, directory):
+    """Publish verified bytes without overwriting a different file, for direct and external transfers."""
     verify(data, agreement)
+    name_on_disk(agreement["name"])
     directory = Path(directory).resolve(strict=True)
     destination = directory / agreement["name"]
     # Link a complete, flushed file into place; publishing must never replace an existing name.
@@ -114,7 +120,7 @@ def store(agreement, packet, directory):
                 os.link(stage, destination)
         except FileExistsError:
             pass
-        if destination.is_symlink() or not destination.is_file() or read_bytes(destination) != data:
+        if destination.is_symlink() or not destination.is_file() or read_bytes(destination, max(LIMIT, len(data))) != data:
             raise Invalid("name_in_use", "Check the destination file or choose another folder. No file was overwritten.")
         # Flush the directory entry where supported, before producing a receipt.
         if hasattr(os, "O_DIRECTORY"):

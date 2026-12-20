@@ -12,7 +12,7 @@ LIMIT = 16 * 1024
 WILD = "*?"
 
 
-def parse_rule(text):
+def parse_rule(text, limit=LIMIT):
     """One rule from its text, or ValueError saying what is wrong with it."""
     rule = {}
     for part in text.split(","):
@@ -21,8 +21,8 @@ def parse_rule(text):
             raise ValueError(f"«{text}» er ikke en regel. Skriv name=…, max-bytes=… og sha256=…, "
                              "skilt med komma, hver høyst én gang.")
         if key == "max-bytes":
-            if not re.fullmatch(r"[0-9]{1,5}", value) or int(value) > LIMIT:
-                raise ValueError(f"max-bytes er et heltall fra 0 til {LIMIT}.")
+            if not re.fullmatch(r"[0-9]{1,%d}" % len(str(limit)), value) or int(value) > limit:
+                raise ValueError(f"max-bytes er et heltall fra 0 til {limit}.")
             rule[key] = int(value)
         elif key == "sha256":
             if not re.fullmatch(r"[0-9a-fA-F]{64}", value):
@@ -41,8 +41,8 @@ def parse_rule(text):
     return rule
 
 
-def parse_rules(texts):
-    return [parse_rule(text) for text in texts]
+def parse_rules(texts, limit=LIMIT):
+    return [parse_rule(text, limit) for text in texts]
 
 
 def mismatch(rule, offer):

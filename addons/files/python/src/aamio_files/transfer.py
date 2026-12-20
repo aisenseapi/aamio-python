@@ -1,4 +1,4 @@
-"""Terminal host for one file transfer. All wire traffic goes through the normal AAMIO runtime."""
+"""Terminal host for one file transfer. Only format 3 stores encrypted bytes outside AAMIO."""
 import argparse
 import base64
 from collections import deque
@@ -13,7 +13,7 @@ import sys
 import tempfile
 import time
 
-from . import accept_rules
+from . import accept_rules, files, storage
 from .translog import TransferLog
 
 ADDRESS = re.compile(r"[a-z2-7]{20}")
@@ -51,10 +51,21 @@ REFUSED = {
 # it does not carry. The send stops before anything is sent, as it does at the medium's limits, and with their code: a
 # file one byte over ended with 1, the code an unclear delivery has (the field round of 10 December 2026).
 NOT_OFFERED = ("file_limit", "invalid_name")
+# A file over 16 KiB is checked here and not by the add-on's process, so its refusals are said here too.
+REFUSED_LARGE = dict(REFUSED, file_limit="Velg en vanlig fil på høyst 16 MiB (16777216 byte).")
+
+
+def said(error):
+    """What stopped a transfer, as the terminal says it."""
+    return REFUSED_LARGE.get(error.reason, str(error)) if isinstance(error, files.Invalid) else str(error)
 
 
 class TransferError(Exception):
     pass
+
+
+class TimedOut(TransferError):
+    """Nothing the partner sent came within the wait."""
 
 
 class ChannelGone(TransferError):
@@ -94,10 +105,13 @@ def frame_of(entry, key, kinds, agreement):
     body = entry.get("body")
     data = body.get("data") if isinstance(body, dict) else None
     frame = data.get("files") if isinstance(data, dict) else None
-    if (not isinstance(frame, dict) or type(frame.get("v")) is not int or frame["v"] != 1
+    if (not isinstance(frame, dict) or type(frame.get("v")) is not int or frame["v"] not in (1, 3)
             or frame.get("kind") not in kinds):
         return None
-    if agreement and (frame.get("id") != agreement["id"] or frame.get("sha256") != agreement["sha256"]):
+    if agreement and (frame["v"] != agreement.get("v", 1) or frame.get("id") != agreement["id"]
+                      or frame.get("sha256") != agreement["sha256"]):
+        return None
+    if frame["v"] == 3 and not agreement and frame["kind"] != "offer":
         return None
     if frame["kind"] not in ("offer", "data") and set(frame) != {"v", "kind", "id", "sha256"}:
         return None
@@ -216,8 +230,12 @@ class Link:
         if self.address is None:
             # Resolve the selected full key, even if an alias looks like another address.
             self.address, _ = self.runtime.address_for(self.runtime.partner_by_key(self.key))
+        # Keep only the transfer identity in the sender's archive, never the object key.
+        kwargs = {}
+        if frame.get("v") == 3 and frame["kind"] == "data":
+            kwargs["archived_data"] = {"files": response("data", frame)}
         sent = self.runtime._send(self.address, self.key, None, "aamio-files " + frame["kind"],
-                                  {"files": frame}, reply_to=self.channel.w)
+                                  {"files": frame}, reply_to=self.channel.w, **kwargs)
         if sent.get("status") == "working":
             end = time.monotonic() + self.timeout
             while time.monotonic() < end:
@@ -316,7 +334,7 @@ class Link:
             if frame["kind"] == "offer":
                 self.runtime.save_json(self.checkpoint, {"w": reader.channel.w, "instance": reader.instance, "seq": entry["seq"]})
             return frame
-        raise TransferError("Tidsavbrudd i påvente av " + "/".join(kinds) + ". Kontroller begge terminalene.")
+        raise TimedOut("Tidsavbrudd i påvente av " + "/".join(kinds) + ". Kontroller begge terminalene.")
 
     def start_fresh(self):
         """What the channels hold now came before this receive started: an offer among it is passed over, as one a
@@ -544,7 +562,7 @@ class CarriedLink:
 
 
 def response(kind, agreement):
-    return {"v": 1, "kind": kind, "id": agreement["id"], "sha256": agreement["sha256"]}
+    return {"v": agreement["v"], "kind": kind, "id": agreement["id"], "sha256": agreement["sha256"]}
 
 
 # What can stop a send or a wait on a link: the host's own errors, and the core's, which are of these kinds.
@@ -562,9 +580,35 @@ def unconfirmed(link, kinds, timeout):
         return []
 
 
-def send_file(link, addon, path, timeout, log=NO_LOG):
+def storage_notice(store):
+    print(f"Ekstern lagring: {store.provider} ({store.host}). "
+          "Lagringstjenesten kan se IP-adressen din, størrelsen og tidspunktet.", flush=True)
+
+
+def send_file(link, addon, path, timeout, log=NO_LOG, *, provider=None, allow_storage=False):
     path = path.resolve(strict=True)
-    offer = addon.call("offer", path)
+    store = None
+    if path.stat().st_size > files.LIMIT and not isinstance(link, CarriedLink):
+        provider = storage.selected(provider)
+        if provider == "off":
+            raise Refused("Fila er større enn 16 KiB, og ekstern lagring er slått av.")
+        try:
+            store = storage.destination(provider, storage.seconds_for(timeout))
+            offer = storage.offer(path, provider)
+        except ValueError as exc:
+            raise Refused(said(exc)) from exc
+        storage_notice(store)
+        if not storage.allowed(provider, link.key, allow_storage):
+            try:
+                approved = sys.stdin.isatty() and input(
+                    f"Tilby {offer['name']} til {link.partner} ({link.key}) via {provider}? Skriv ja: "
+                ).strip().casefold() == "ja"
+            except EOFError:
+                approved = False
+            if not approved:
+                raise Refused("Ekstern lagring er ikke godkjent for denne partneren. Ingenting er sendt.")
+    else:
+        offer = addon.call("offer", path)
     link.before_offer(offer)
     try:
         link.send(offer)
@@ -572,7 +616,13 @@ def send_file(link, addon, path, timeout, log=NO_LOG):
         raise TransferError(f"Fant ingen bekreftet rute til {link.partner}. Tilbudet ble ikke sendt. {error}") from error
     log.event("offer_sent", offer)
     print(f"Tilbud sendt til {link.partner}: {offer['name']} ({offer['size']} byte), overføring {offer['id']}.", flush=True)
-    decision = link.wait(("accept", "decline"), timeout, offer)
+    try:
+        decision = link.wait(("accept", "decline"), timeout, offer)
+    except TimedOut as error:
+        if store is None:
+            raise
+        # An aamio-files from before format 3 passes the offer over without a word on either side.
+        raise TransferError(f"{error} Har {link.partner} en eldre aamio-files, tar den ikke imot filer over 16 KiB.") from error
     if decision["kind"] == "decline":
         log.event("declined_by_peer")
         print("Mottakeren avslo. Ingen filinnhold sendt.")
@@ -581,12 +631,15 @@ def send_file(link, addon, path, timeout, log=NO_LOG):
         return False
     log.event("accepted")
     try:
-        packet = addon.call("pack", path, compact(offer))
-    except (TransferError, OSError):
+        packet = storage.pack(path, offer, store) if store else addon.call("pack", path, compact(offer))
+    except (TransferError, OSError, ValueError):
         link.send(response("cancel", offer))
         if unconfirmed(link, ("cancel",), timeout):
             print(f"Avbruddet er ikke kvittert av {link.partner}, som kan stå og vente på filinnholdet.", file=sys.stderr, flush=True)
         raise
+    if store:
+        # The upload took its time, and the partner answers at the address this message names.
+        link.keep_inbox()
     link.send(packet)
     log.event("data_sent")
     try:
@@ -604,14 +657,38 @@ def send_file(link, addon, path, timeout, log=NO_LOG):
     return True
 
 
-def receive_file(link, addon, directory, timeout, confirm=input, rules=(), log=NO_LOG):
+def receive_file(link, addon, directory, timeout, confirm=input, rules=(), log=NO_LOG, *,
+                 provider=None, allow_storage=False):
     directory = directory.resolve(strict=True)
     if not directory.is_dir():
         raise TransferError("Velg en eksisterende mottaksmappe.")
     link.start_fresh()
     print(f"Venter på filtilbud fra {link.partner} ...", flush=True)
-    offer = addon.call("inspect", compact(link.wait(("offer",), timeout)))
+    proposed = link.wait(("offer",), timeout)
+    external = proposed.get("v") == 3
+    offer = storage.inspect(proposed) if external else addon.call("inspect", compact(proposed))
     log.event("offer_received", offer)
+    store = None
+    if external:
+        provider = storage.selected(provider)
+        try:
+            if isinstance(link, CarriedLink):
+                raise Refused("Ekstern lagring brukes ikke for en partner på lokal transport.")
+            if provider != offer["provider"]:
+                raise Refused(f"{link.partner} tilbyr fila gjennom {offer['provider']}, og her er {provider} valgt. "
+                              "Velg det samme i begge ender med --big-files-storage.")
+            if not (storage.allowed(provider, link.key, allow_storage) if rules else sys.stdin.isatty()):
+                raise Refused("Ekstern lagring er ikke godkjent for denne partneren.")
+            store = storage.destination(provider, storage.seconds_for(timeout))
+            if provider == "folder" and directory.is_relative_to(store.root):
+                raise Refused("Velg en privat mottaksmappe utenfor den delte mappen.")
+        except (Refused, ValueError, OSError) as exc:
+            link.send(response("decline", offer))
+            log.event("declined")
+            unconfirmed(link, ("decline",), timeout)
+            print(str(exc), file=sys.stderr, flush=True)
+            return False
+        storage_notice(store)
     via = link.describe(offer)
     # The address the offer asked for answers at is the one a send --reply-to back to this partner takes.
     reply = link.reply_address()
@@ -626,7 +703,8 @@ def receive_file(link, addon, directory, timeout, confirm=input, rules=(), log=N
     else:
         why = "spørsmålet på terminalen"
         try:
-            approved = confirm("Lagre filen? Skriv ja for å godta: ").strip().casefold() == "ja"
+            question = f"Hente via {provider} og lagre filen?" if external else "Lagre filen?"
+            approved = confirm(question + " Skriv ja for å godta: ").strip().casefold() == "ja"
         except EOFError:
             approved = False
     log.event("approved" if approved else "declined", rule=why)
@@ -637,6 +715,9 @@ def receive_file(link, addon, directory, timeout, confirm=input, rules=(), log=N
             print(f"Avslaget er ikke kvittert av {link.partner}. Det ligger i utboksen og sendes igjen neste gang aamio kjører "
                   f"i dette hjemmet, og når bare fram mens kommandoen hos {link.partner} fortsatt venter.", file=sys.stderr, flush=True)
         return False
+    if external:
+        # The reference comes to the address this answer names, after an upload that may take its time.
+        link.keep_inbox()
     link.send(response("accept", offer))
     packet = link.wait(("data", "cancel"), link.phase_seconds(timeout, offer["size"]), offer)
     if packet["kind"] == "cancel":
@@ -644,11 +725,14 @@ def receive_file(link, addon, directory, timeout, confirm=input, rules=(), log=N
         unconfirmed(link, (), timeout)
         raise TransferError("Avsenderen avbrøt før filinnholdet ble sendt.")
     try:
-        with tempfile.TemporaryDirectory(prefix="aamio-files-") as folder:
-            local_packet = Path(folder, "packet.json")
-            local_packet.write_text(compact(packet), encoding="utf-8")
-            stored = addon.call("save", compact(offer), local_packet, directory)
-    except (TransferError, OSError):
+        if external:
+            stored = storage.save(offer, packet, store, directory)
+        else:
+            with tempfile.TemporaryDirectory(prefix="aamio-files-") as folder:
+                local_packet = Path(folder, "packet.json")
+                local_packet.write_text(compact(packet), encoding="utf-8")
+                stored = addon.call("save", compact(offer), local_packet, directory)
+    except (TransferError, OSError, ValueError):
         link.send(response("failed", offer))
         if unconfirmed(link, ("failed",), timeout):
             print(f"Beskjeden om at lagringen feilet, er ikke kvittert av {link.partner}, som kan stå og vente.",
@@ -707,7 +791,8 @@ def run():
     from .v2 import cli as v2
     parser = argparse.ArgumentParser(prog="aamio-files", description=(
         "Send eller motta en fil. Standard er v1 (16 KiB). Velg --v2 på begge sider for gjenopptak "
-        "på en forseglet transport (opptil 1 MiB)."))
+        "på en forseglet transport (opptil 1 MiB). Over innboksen kan større filer på opptil 16 MiB "
+        "bruke kryptert ekstern lagring med samtykke fra begge parter."))
     parser.add_argument("--home", type=Path, default=Path(home_dir()))
     parser.add_argument("--channel", default="inbox", help="egen mottakskanal, for eksempel kanalen fra en poke")
     parser.add_argument("--timeout", type=int, default=180, help="sekunder per ventefase (standard 180)")
@@ -732,6 +817,11 @@ def run():
     receive.add_argument("--ttl", type=int, help="levetiden til kanalen fra --open-channel, 30 til 3600 sekunder (standard 1800)")
     receive.add_argument("--handover-to", metavar="ADRESSE",
                          help="med --open-channel: send kanalens adresse forseglet og signert til denne skriveadressen")
+    for command in (send, receive):
+        command.add_argument("--big-files-storage", choices=(*storage.PROVIDERS, "off"),
+                             help="lager for filer over 16 KiB (AAMIO_BIG_FILES_STORAGE, standard aisense)")
+        command.add_argument("--allow-storage", action="store_true",
+                             help="godkjenn valgt lager for denne partneren én gang. Tjenesten ser IP-adressen din")
     v2.arguments(modes, send, receive)
     # A 43-character public key may start with '-'. Use the pinned core's escape
     # for argparse, then restore every field (including a key-shaped filename).
@@ -743,11 +833,18 @@ def run():
     if args.timeout < 1 or args.timeout > 3600:
         parser.error("--timeout må være mellom 1 og 3600 sekunder")
     if v2.selected(args, parser):
+        if getattr(args, "big_files_storage", None) or getattr(args, "allow_storage", False):
+            parser.error("--v2 bruker ikke ekstern lagring. Fjern lagringsvalgene.")
         return v2.execute(args)
+    try:
+        provider = storage.selected(args.big_files_storage)
+    except ValueError as error:
+        parser.error(str(error))
     rules = []
     if args.mode == "receive":
         try:
-            rules = accept_rules.parse_rules(args.accept_if)
+            allow_large = provider != "off" and (args.allow_storage or os.environ.get("AAMIO_STORAGE_PARTNER_KEY"))
+            rules = accept_rules.parse_rules(args.accept_if, storage.LIMIT if allow_large else files.LIMIT)
         except ValueError as error:
             parser.error(str(error))
         if args.open_channel and args.channel != "inbox":
@@ -795,11 +892,13 @@ def run():
         log.event("start", channel=where)
         try:
             if args.mode == "send":
-                ok = send_file(link, addon, args.file, args.timeout, log=log)
+                ok = send_file(link, addon, args.file, args.timeout, log=log,
+                               provider=provider, allow_storage=args.allow_storage)
             else:
-                ok = receive_file(link, addon, args.directory, args.timeout, rules=rules, log=log)
+                ok = receive_file(link, addon, args.directory, args.timeout, rules=rules, log=log,
+                                  provider=provider, allow_storage=args.allow_storage)
         except BaseException as error:
-            log.event("error", error=error.__class__.__name__, detail=str(error)[:300])
+            log.event("error", error=error.__class__.__name__, detail=said(error)[:300])
             raise
         log.event("end", ok=bool(ok))
         return 0 if ok else 2
@@ -820,7 +919,7 @@ def main():
         print(str(exc), file=sys.stderr)
         return 4
     except (TransferError, ValueError, LookupError, OSError, RuntimeError, subprocess.TimeoutExpired, ImportError) as exc:
-        print(str(exc), file=sys.stderr)
+        print(said(exc), file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         print("Avbrutt.", file=sys.stderr)

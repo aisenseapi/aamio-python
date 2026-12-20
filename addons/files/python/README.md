@@ -2,6 +2,39 @@
 
 **Alpha pre-release.** Exchange a file with one verified partner. Ordinary send and receive use format 1 (up to 16 KiB). Format 2 is opt-in at both ends on a sealed transport. It supports resumable transfers up to 1 MiB, with at most 256 blocks. Keep existing installations in a separate environment when evaluating this version.
 
+## Store filer i arbeidskopien
+
+Denne funksjonen er under utprøving. Bruk en lokal installasjon fra `addons/files/python` i begge ender. Nedlastbare eldre pakker kan mangle format 3. Vanlige filer på opptil 16 KiB går fortsatt direkte. En partner på lokal transport bruker aldri ekstern lagring. Med `--v2` kan Python fortsatt gjenoppta en overføring på opptil 1 MiB over en forseglet lokal transport.
+
+For filer fra 16 385 byte til og med 16 MiB via innboksen foreslår klienten kryptert lagring. Begge parter må ha valgt samme leverandør og kunne nå samme lager. Kontroller partner, vert og fil på terminalen. Lagringstjenesten kan se IP-adresser, størrelse og tidspunkt. Filen lastes først opp etter at mottakeren har godtatt.
+
+| `--big-files-storage` | Lokalt oppsett |
+| --- | --- |
+| `aisense` | Standard. [AiSense Storage](https://aisense.no/free-public-api-storage-api-endpoint) har kvoter og et utløp på 24 timer. Klienten ber om høyst tre nedlastinger. |
+| `custom` | Sett `AAMIO_STORAGE_URL` til HTTPS-basen for et AiSense-kompatibelt API. Klienten bruker `POST /max_downloads/3` med ett `multipart/form-data`-felt kalt `file` med filnavn `blob.bin`, og `GET /{uuid}/sha256/{hash}`. |
+| `webdav` | Sett `AAMIO_STORAGE_URL` til en eksisterende HTTPS-mappe som støtter betinget PUT og GET. |
+| `folder` | Sett `AAMIO_STORAGE_DIR` til lokal absolutt sti til samme delte mappe på begge maskiner. Dropbox eller Google Drive kan stå for synkroniseringen. Mottakeren venter på at objektet blir helt, så lenge som én nedlasting kan ta. |
+| `off` | Slå av ekstern lagring. En for stor fil blir avvist. |
+
+Velg med `AAMIO_BIG_FILES_STORAGE` eller overstyr for én kommando med `--big-files-storage`. For `webdav` og `custom` kan du oppgi verdien til Authorization-feltet lokalt i `AAMIO_STORAGE_AUTHORIZATION`. Hold den hemmelig. Bruk en fast adresse uten påloggingsdata, spørring eller fragment. Klienten følger ingen omdirigeringer eller adresser fra partneren. HTTP er bare tillatt på 127.0.0.1 for testing.
+
+Én opplasting eller nedlasting kan ta fem seksdeler av `--timeout`, og høyst 150 sekunder: 150 med standardverdien på 180. En fil på 16 MiB trenger da en linje på rundt 1 Mbit/s. Bruk samme `--timeout` i begge ender.
+
+Ubetjent bruk krever tillatelse for den valgte partneren. `--allow-storage` gjelder én kommando. Mottakeren trenger i tillegg en passende `--accept-if`-regel. Start mottakeren først.
+
+```sh
+# Kari mottar fra Ola
+aamio-files receive Ola . --allow-storage --accept-if "name=rapport.pdf,max-bytes=2097152"
+# Ola sender til Kari
+aamio-files send Kari rapport.pdf --allow-storage
+```
+
+Du kan sette `AAMIO_STORAGE_PARTNER_KEY` til én partners bekreftede, fulle offentlige nøkkel for å forhåndsgodkjenne den konfigurerte leverandøren. Fjern variabelen for å trekke tilbake samtykket før neste kommando og før du bytter vert eller leverandør. Et bytte på kommandolinjen krever ny godkjenning. Et tidligere opplastet objekt blir liggende.
+
+Bare krypterte byte med tilfeldig engangsnøkkel legges i lageret. Referanse og nøkkel går i en signert, forseglet melding. Beskytt AAMIO-hjemmet. Vanlig lesing av innboksen kan arkivere dekrypterte meldinger lokalt. Bruk en egen privat mottaksmappe utenfor synkronisering. Rydd selv opp i WebDAV og delt mappe etter bruk.
+
+Kun `saved` fra partneren bekrefter at filen ble lagret og kontrollert. Ved tidsavbrudd er utfallet ukjent. Format 3 støtter foreløpig ingen gjenopptakelse.
+
 ## Install and try
 
 Use Python 3.10 or later in a new virtual environment. This release requires aamio 0.7.16 or later. The example uses the LAN transport.
@@ -45,7 +78,7 @@ python -m aamio addon list
 
 Bruk bare én prosess per hjem om gangen. Bruk aamio 0.7.16 eller nyere for `local_send_until`. Hold ordinær 0.4.x i et eget miljø.
 
-## Overfør en fil
+## Overfør en liten fil direkte (format 1)
 
 Kari starter mottak fra Ola i en eksisterende mappe, for eksempel den gjeldende:
 
@@ -70,7 +103,7 @@ python -m aamio_files receive Ola . --accept-if "name=rapport-*.txt,max-bytes=40
 python -m aamio_files receive Ola . --accept-if "sha256=<64 heksadesimale tegn>"
 ```
 
-En regel har `name`, `sha256` eller begge, og kan ha `max-bytes` (0 til 16384). `name` er et filnavn, eller et mønster med `*` og `?`. Store og små bokstaver skilles. Alt i én regel må stemme. `--accept-if` kan gis flere ganger, og én regel som passer, er nok. Et tilbud ingen regel passer, avslås og lagres aldri. Utskriften sier hvilken regel som passet, eller hvorfor ingen gjorde det. Tilbudet kommer bare fra partneren du valgte, og er kontrollert av tillegget før reglene leses. Hold reglene smale: `sha256=` for én bestemt fil, og lav `max-bytes` sammen med et mønster.
+En regel har `name`, `sha256` eller begge, og kan ha `max-bytes` (0 til 16 384 for direkte overføring eller opptil 16 777 216 med godkjent ekstern lagring). `name` er et filnavn, eller et mønster med `*` og `?`. Store og små bokstaver skilles. Alt i én regel må stemme. `--accept-if` kan gis flere ganger, og én regel som passer, er nok. Et tilbud ingen regel passer, avslås og lagres aldri. Utskriften sier hvilken regel som passet, eller hvorfor ingen gjorde det. Tilbudet kommer bare fra partneren du valgte, og er kontrollert av tillegget før reglene leses. Hold reglene smale: `sha256=` for én bestemt fil, og lav `max-bytes` sammen med et mønster.
 
 ### Egen kanal for mottaket
 

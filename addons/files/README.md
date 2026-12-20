@@ -2,6 +2,8 @@
 
 **Alpha pre-release.** Exchange a file with one verified partner. Ordinary send and receive use format 1 (up to 16 KiB). Format 2 is opt-in at both ends on a sealed transport. It supports resumable transfers up to 1 MiB, with at most 256 blocks. Keep existing installations in a separate environment when evaluating this version.
 
+**Unreleased in this checkout.** Inbox transfers over 16 KiB can use encrypted storage up to 16 MiB. Both partners must approve before upload. The default is AiSense. Choose `--big-files-storage custom|webdav|folder|off` to change it or turn it off. [Setup, permissions and limits](python/README.md#store-filer-i-arbeidskopien).
+
 ## Install and try
 
 Use Python 3.10 or later in a new virtual environment. This release requires aamio 0.7.16 or later. The example uses the LAN transport.

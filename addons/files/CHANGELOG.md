@@ -3,6 +3,12 @@
 aamio-files, the add-on. Dates are the day the version was committed. Every
 entry says what changed for somebody using it.
 
+## Unreleased
+
+- The terminal can offer encrypted storage to one verified inbox partner for files over 16 KiB
+  through 16 MiB. Both users must approve. Choose AiSense (default), a compatible API, WebDAV,
+  a shared folder or off. Format 1 and opt-in local format 2 keep their existing limits.
+
 ## 0.5.0a4 - alpha, 2026-12-16
 
 - A pause with `--pause-after`, and a `status` that says the transfer can go on (`partial`), leave the receiver
