@@ -113,6 +113,19 @@ def offer(path, provider):
                         sha256=files.digest(data), provider=provider))
 
 
+def already(agreement, directory):
+    """The offered file when the directory has it from before, checked as after a transfer. None when it has not, or has
+    another file of that name."""
+    path = directory / files.name_on_disk(agreement["name"])
+    try:
+        if path.is_symlink():
+            return None
+        files.verify(files.read_bytes(path, agreement["size"]), agreement)
+    except (OSError, files.Invalid):
+        return None
+    return {"path": str(path), "receipt": files.control("saved", agreement)}
+
+
 def pack(path, agreement, store):
     if inspect(agreement)["provider"] != store.provider:
         raise StorageError("Feil lager for avtalen.")

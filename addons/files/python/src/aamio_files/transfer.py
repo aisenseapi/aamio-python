@@ -617,7 +617,8 @@ def send_file(link, addon, path, timeout, log=NO_LOG, *, provider=None, allow_st
     log.event("offer_sent", offer)
     print(f"Tilbud sendt til {link.partner}: {offer['name']} ({offer['size']} byte), overføring {offer['id']}.", flush=True)
     try:
-        decision = link.wait(("accept", "decline"), timeout, offer)
+        # saved at once: the partner has the file from an offer before this one, whose receipt was lost on the way.
+        decision = link.wait(("accept", "decline", "saved") if store else ("accept", "decline"), timeout, offer)
     except TimedOut as error:
         if store is None:
             raise
@@ -629,6 +630,10 @@ def send_file(link, addon, path, timeout, log=NO_LOG, *, provider=None, allow_st
         # The receipt the core owes for the answer goes out before the transport stops.
         unconfirmed(link, (), timeout)
         return False
+    if decision["kind"] == "saved":
+        unconfirmed(link, (), timeout)
+        print(f"{link.partner} har fila fra før, så den ble ikke lastet opp på nytt.")
+        return confirmed(link, offer, log)
     log.event("accepted")
     try:
         packet = storage.pack(path, offer, store) if store else addon.call("pack", path, compact(offer))
@@ -645,13 +650,19 @@ def send_file(link, addon, path, timeout, log=NO_LOG, *, provider=None, allow_st
     try:
         result = link.wait(("saved", "failed"), link.phase_seconds(timeout, offer["size"]), offer)
     except (TransferError, OSError, RuntimeError) as e:
-        raise TransferError(f"Filinnholdet ble sendt. Lagring er ubekreftet. {e}") from e
+        again = (f" Send den samme fila en gang til mens {link.partner} tar imot. Har {link.partner} den alt, kommer "
+                 "bekreftelsen uten ny opplasting.") if store else ""
+        raise TransferError(f"Filinnholdet ble sendt. Lagring er ubekreftet. {e}{again}") from e
     # The partner's last word has come. The receipt the core owes for it is queued now, and goes out before the
     # transport stops: the partner waits for it before it leaves.
     unconfirmed(link, (), timeout)
     if result["kind"] == "failed":
         log.event("failed_by_peer")
         raise TransferError("Mottakeren klarte ikke å lagre og kontrollere filen.")
+    return confirmed(link, offer, log)
+
+
+def confirmed(link, offer, log):
     log.event("saved_receipt")
     print(f"Mottatt av {link.partner}: {offer['name']}  SHA-256 {offer['sha256']}")
     return True
@@ -668,7 +679,7 @@ def receive_file(link, addon, directory, timeout, confirm=input, rules=(), log=N
     external = proposed.get("v") == 3
     offer = storage.inspect(proposed) if external else addon.call("inspect", compact(proposed))
     log.event("offer_received", offer)
-    store = None
+    store = stored = None
     if external:
         provider = storage.selected(provider)
         try:
@@ -688,7 +699,10 @@ def receive_file(link, addon, directory, timeout, confirm=input, rules=(), log=N
             unconfirmed(link, ("decline",), timeout)
             print(str(exc), file=sys.stderr, flush=True)
             return False
-        storage_notice(store)
+        # The same file offered again, as after a receipt that was lost: it is here, and nothing is fetched.
+        stored = storage.already(offer, directory)
+        if not stored:
+            storage_notice(store)
     via = link.describe(offer)
     # The address the offer asked for answers at is the one a send --reply-to back to this partner takes.
     reply = link.reply_address()
@@ -703,7 +717,8 @@ def receive_file(link, addon, directory, timeout, confirm=input, rules=(), log=N
     else:
         why = "spørsmålet på terminalen"
         try:
-            question = f"Hente via {provider} og lagre filen?" if external else "Lagre filen?"
+            question = (f"Fila ligger der fra før. Bekrefte det til {link.partner}?" if stored
+                        else f"Hente via {provider} og lagre filen?" if external else "Lagre filen?")
             approved = confirm(question + " Skriv ja for å godta: ").strip().casefold() == "ja"
         except EOFError:
             approved = False
@@ -715,31 +730,13 @@ def receive_file(link, addon, directory, timeout, confirm=input, rules=(), log=N
             print(f"Avslaget er ikke kvittert av {link.partner}. Det ligger i utboksen og sendes igjen neste gang aamio kjører "
                   f"i dette hjemmet, og når bare fram mens kommandoen hos {link.partner} fortsatt venter.", file=sys.stderr, flush=True)
         return False
-    if external:
-        # The reference comes to the address this answer names, after an upload that may take its time.
-        link.keep_inbox()
-    link.send(response("accept", offer))
-    packet = link.wait(("data", "cancel"), link.phase_seconds(timeout, offer["size"]), offer)
-    if packet["kind"] == "cancel":
-        log.event("cancelled_by_peer")
-        unconfirmed(link, (), timeout)
-        raise TransferError("Avsenderen avbrøt før filinnholdet ble sendt.")
-    try:
-        if external:
-            stored = storage.save(offer, packet, store, directory)
-        else:
-            with tempfile.TemporaryDirectory(prefix="aamio-files-") as folder:
-                local_packet = Path(folder, "packet.json")
-                local_packet.write_text(compact(packet), encoding="utf-8")
-                stored = addon.call("save", compact(offer), local_packet, directory)
-    except (TransferError, OSError, ValueError):
-        link.send(response("failed", offer))
-        if unconfirmed(link, ("failed",), timeout):
-            print(f"Beskjeden om at lagringen feilet, er ikke kvittert av {link.partner}, som kan stå og vente.",
-                  file=sys.stderr, flush=True)
-        raise
-    log.event("saved_local", path=stored["path"])
-    print("Lagret og kontrollert:", stored["path"], flush=True)
+    if stored:
+        log.event("saved_local", path=stored["path"], already=True)
+        print("Fila lå der fra før, og er kontrollert:", stored["path"], flush=True)
+    else:
+        stored = fetch(link, addon, offer, store, directory, timeout, log)
+        log.event("saved_local", path=stored["path"])
+        print("Lagret og kontrollert:", stored["path"], flush=True)
     # The sender waits for this word, and the core sends it again only while this program runs: it stays until the
     # receipt for it has come. In the field round of 10 December 2026 the receiver left after one send's wait, with 0.
     # The file is saved from here on, so over a transport whatever stops the word leaves one state, said as such: saved
@@ -765,6 +762,35 @@ def receive_file(link, addon, directory, timeout, confirm=input, rules=(), log=N
     if getattr(link, "confirms", False) is True:
         print(f"{link.partner} har kvittert for beskjeden om at fila er lagret.", flush=True)
     return True
+
+
+def fetch(link, addon, offer, store, directory, timeout, log):
+    """The accepted file asked for, taken and saved in directory. Gives its path and the receipt to send."""
+    external = store is not None
+    if external:
+        # The reference comes to the address this answer names, after an upload that may take its time.
+        link.keep_inbox()
+    link.send(response("accept", offer))
+    packet = link.wait(("data", "cancel"), link.phase_seconds(timeout, offer["size"]), offer)
+    if packet["kind"] == "cancel":
+        log.event("cancelled_by_peer")
+        unconfirmed(link, (), timeout)
+        raise TransferError("Avsenderen avbrøt før filinnholdet ble sendt.")
+    try:
+        if external:
+            stored = storage.save(offer, packet, store, directory)
+        else:
+            with tempfile.TemporaryDirectory(prefix="aamio-files-") as folder:
+                local_packet = Path(folder, "packet.json")
+                local_packet.write_text(compact(packet), encoding="utf-8")
+                stored = addon.call("save", compact(offer), local_packet, directory)
+    except (TransferError, OSError, ValueError):
+        link.send(response("failed", offer))
+        if unconfirmed(link, ("failed",), timeout):
+            print(f"Beskjeden om at lagringen feilet, er ikke kvittert av {link.partner}, som kan stå og vente.",
+                  file=sys.stderr, flush=True)
+        raise
+    return stored
 
 
 def open_channel(runtime, partner, ttl, handover_to=None):

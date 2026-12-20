@@ -399,6 +399,55 @@ class External(unittest.TestCase):
         self.assertTrue(transfer.receive_file(self.link, None, self.dest, 5, rules=self.rules, provider="folder", allow_storage=True))
         self.assertEqual(calls, ["inbox", "accept", "saved"])
 
+    def test_the_same_file_offered_again_is_confirmed_without_a_new_upload(self):
+        saved = self.dest / self.source.name
+        for content in (b"x" + self.data[1:], self.data + b"x", self.data[:-1], b""):
+            saved.write_bytes(content)
+            self.assertIsNone(storage.already(self.offer, self.dest))
+        saved.unlink()
+        self.assertIsNone(storage.already(self.offer, self.dest))
+        saved.mkdir()
+        self.assertIsNone(storage.already(self.offer, self.dest))
+        saved.rmdir()
+        saved.write_bytes(self.data)
+        sent, told = [], io.StringIO()
+        self.link.send.side_effect = sent.append
+        self.link.wait.return_value = self.offer
+        receive = dict(provider="folder", allow_storage=True)
+        with patch.object(storage, "save") as save, contextlib.redirect_stdout(told):
+            self.assertTrue(transfer.receive_file(self.link, None, self.dest, 5, rules=self.rules, **receive))
+        save.assert_not_called()
+        self.assertEqual(sent, [transfer.response("saved", self.offer)])
+        self.assertIn("Fila lå der fra før, og er kontrollert", told.getvalue())
+        self.assertNotIn("Ekstern lagring", told.getvalue())
+        # The owner is asked about what it is, and a no, or a rule that does not fit, says nothing of the file being here.
+        asked = []
+        sent.clear()
+        with patch("sys.stdin.isatty", return_value=True):
+            self.assertFalse(transfer.receive_file(self.link, None, self.dest, 5, confirm=lambda q: asked.append(q) or "nei", **receive))
+        self.assertEqual(asked, ["Fila ligger der fra før. Bekrefte det til Kari? Skriv ja for å godta: "])
+        other = accept_rules.parse_rules(["name=other.bin"])
+        self.assertFalse(transfer.receive_file(self.link, None, self.dest, 5, rules=other, **receive))
+        self.assertEqual(sent, [transfer.response("decline", self.offer)] * 2)
+        # And the sender takes that answer to a large offer, with nothing uploaded, and not to a small one.
+        self.link.wait.return_value = transfer.response("saved", self.offer)
+        log = Mock()
+        with patch.object(storage, "offer", return_value=self.offer), patch.object(storage, "pack") as pack:
+            self.assertTrue(transfer.send_file(self.link, None, self.source, 2, log=log, **receive))
+        pack.assert_not_called()
+        self.assertEqual([call.args[0] for call in log.event.call_args_list], ["offer_sent", "saved_receipt"])
+        self.assertEqual(self.link.wait.call_args.args[0], ("accept", "decline", "saved"))
+        self.link.wait.side_effect = transfer.TimedOut("Tidsavbrudd.")
+        small = self.root / "small.bin"
+        small.write_bytes(b"x")
+        with self.assertRaises(transfer.TimedOut):
+            transfer.send_file(self.link, Mock(call=Mock(return_value=dict(self.offer, v=1))), small, 2)
+        self.assertEqual(self.link.wait.call_args.args[0], ("accept", "decline"))
+        self.link.wait.side_effect = [transfer.response("accept", self.offer), transfer.TimedOut("Tidsavbrudd.")]
+        with patch.object(storage, "offer", return_value=self.offer), self.assertRaisesRegex(
+                transfer.TransferError, "Lagring er ubekreftet. Tidsavbrudd. Send den samme fila en gang til mens Kari tar imot."):
+            transfer.send_file(self.link, None, self.source, 2, **receive)
+
     def test_the_terminal_says_what_stopped_a_large_file(self):
         self.link.wait.side_effect = transfer.TimedOut("Tidsavbrudd.")
         with self.assertRaisesRegex(transfer.TransferError, "^Tidsavbrudd. Har Kari en eldre aamio-files, tar den ikke imot"):

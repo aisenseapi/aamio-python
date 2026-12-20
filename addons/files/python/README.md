@@ -33,7 +33,7 @@ Du kan sette `AAMIO_STORAGE_PARTNER_KEY` til én partners bekreftede, fulle offe
 
 Bare krypterte byte med tilfeldig engangsnøkkel legges i lageret. Referanse og nøkkel går i en signert, forseglet melding. Beskytt AAMIO-hjemmet. Vanlig lesing av innboksen kan arkivere dekrypterte meldinger lokalt. Bruk en egen privat mottaksmappe utenfor synkronisering. Rydd selv opp i WebDAV og delt mappe etter bruk.
 
-Kun `saved` fra partneren bekrefter at filen ble lagret og kontrollert. Ved tidsavbrudd er utfallet ukjent. Format 3 støtter foreløpig ingen gjenopptakelse.
+Kun `saved` fra partneren bekrefter at filen ble lagret og kontrollert. Ved tidsavbrudd er utfallet ukjent. Kjør da de samme to kommandoene en gang til. Ligger filen hos mottakeren fra før, med samme navn, størrelse og SHA-256, svarer den `saved` med en gang, og ingenting lastes opp. Ellers sendes filen på nytt fra begynnelsen.
 
 ## Install and try
 
