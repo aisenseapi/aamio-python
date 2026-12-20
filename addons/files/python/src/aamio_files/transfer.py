@@ -701,8 +701,10 @@ def receive_file(link, addon, directory, timeout, confirm=input, rules=(), log=N
             return False
         # The same file offered again, as after a receipt that was lost: it is here, and nothing is fetched.
         stored = storage.already(offer, directory)
-        if not stored:
-            storage_notice(store)
+    # Another file has the name, and it is never overwritten: no content is asked for, on any medium.
+    taken = not stored and files.occupied(offer, directory)
+    if external and not stored and not taken:
+        storage_notice(store)
     via = link.describe(offer)
     # The address the offer asked for answers at is the one a send --reply-to back to this partner takes.
     reply = link.reply_address()
@@ -713,8 +715,13 @@ def receive_file(link, addon, directory, timeout, confirm=input, rules=(), log=N
     if rules:
         # The owner's own rules answer in place of the question; an offer none of them fits is declined.
         approved, why = accept_rules.decide(rules, offer)
-        print(("Godtatt: " if approved else "Avslått: ") + why, flush=True)
-    else:
+        if not (approved and taken):
+            print(("Godtatt: " if approved else "Avslått: ") + why, flush=True)
+    if taken and (not rules or approved):
+        approved, why = False, "navnet er i bruk i mottaksmappa"
+        print(f"Avslått: mottaksmappa har en annen fil med navnet {offer['name']}, og den blir ikke overskrevet. "
+              f"Flytt den eller velg en annen mappe, og be {link.partner} sende på nytt.", flush=True)
+    elif not rules:
         why = "spørsmålet på terminalen"
         try:
             question = (f"Fila ligger der fra før. Bekrefte det til {link.partner}?" if stored

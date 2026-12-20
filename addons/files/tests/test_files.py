@@ -594,6 +594,45 @@ class Consent(TransferBase):
                 asked.confirm.assert_called_once()
                 self.assertEqual(asked.sent, expected)
 
+    def test_a_name_another_file_has_declines_the_offer_before_the_content_is_asked_for(self):
+        place, content = self.dest / self.offer["name"], self.source.read_bytes()
+        rules = accept_rules.parse_rules(["name=*.csv"])
+        for other in (b"x" + content[1:], content + b"x", content[:-1], b"", None):
+            for given in ((), rules):
+                with self.subTest(other=other, rules=bool(given)):
+                    place.mkdir() if other is None else place.write_bytes(other)
+                    refused = self.receive(given)
+                    self.assertEqual((refused.result, refused.sent), (False, ["decline"]))
+                    refused.confirm.assert_not_called()
+                    self.assertEqual(refused.log.events, ["offer_received", "declined"])
+                    self.assertIn("mottaksmappa har en annen fil med navnet måling.csv, og den blir ikke overskrevet", refused.out)
+                    self.assertNotIn("Godtatt", refused.out)
+                    if other is None:
+                        place.rmdir()
+                    else:
+                        self.assertEqual(place.read_bytes(), other)
+                        place.unlink()
+        # The file itself is taken as saved, as before. One that cannot be read now is left to the check after the transfer.
+        place.write_bytes(content)
+        self.assertEqual(self.receive(rules).sent, ["accept", "saved"])
+        with patch.object(files, "read_bytes", side_effect=PermissionError("held")):
+            self.assertEqual(self.receive(rules).sent, ["accept", "saved"])
+        # A rule that does not fit is the reason given, and says nothing of what the folder has.
+        place.write_bytes(b"x")
+        unfit = self.receive(accept_rules.parse_rules(["name=*.txt"]))
+        self.assertEqual(unfit.sent, ["decline"])
+        self.assertIn("ingen regel passet", unfit.out)
+        self.assertNotIn("annen fil", unfit.out)
+
+    @unittest.skipIf(os.name == "nt", "a link needs a right of its own on Windows")
+    def test_a_link_with_the_name_is_in_the_way_also_when_it_leads_to_the_same_bytes_or_nowhere(self):
+        place = self.dest / self.offer["name"]
+        for target in (self.source, self.root / "nowhere"):
+            place.symlink_to(target)
+            self.assertIs(files.occupied(self.offer, self.dest), True)
+            place.unlink()
+        self.assertIs(files.occupied(self.offer, self.dest), False)
+
     def test_the_medium_is_asked_before_the_offer_and_sets_the_wait_for_the_file_on_both_sides(self):
         link = Mock(partner="Kari")
         link.wait.side_effect = [files.control("accept", self.offer), files.control("saved", self.offer)]

@@ -103,7 +103,7 @@ Ola velger Kari og sin lokale fil:
 python -m aamio_files send Kari maaling.csv
 ```
 
-Kari ser nøkkelen, filen og lagringsstedet og skriver `ja` for å godkjenne. Andre svar avslår tilbudet. Filen overføres som én melding etter godkjenning. Ved navnekollisjon kan identiske byte kvitteres igjen. En annen fil med samme navn beholdes. På Linux og macOS må mottaksmappen støtte hardlenker. På Windows brukes en atomisk navneendring. Senderen skriver overføringens ID sammen med tilbudet, så de to sidene kan sammenlignes. Et tilbud som kom før `receive` startet, for eksempel fra en runde avsenderen ga opp, hoppes over og nevnes i utskriften. Avsenderen kan sende det på nytt.
+Kari ser nøkkelen, filen og lagringsstedet og skriver `ja` for å godkjenne. Andre svar avslår tilbudet. Filen overføres som én melding etter godkjenning. Ligger samme fil der fra før, kvitteres den igjen. Har en annen fil navnet, avslås tilbudet før noe sendes, og fila som ligger der, blir aldri overskrevet. På Linux og macOS må mottaksmappen støtte hardlenker. På Windows brukes en atomisk navneendring. Senderen skriver overføringens ID sammen med tilbudet, så de to sidene kan sammenlignes. Et tilbud som kom før `receive` startet, for eksempel fra en runde avsenderen ga opp, hoppes over og nevnes i utskriften. Avsenderen kan sende det på nytt.
 
 ### Uten terminal: godta etter egne regler
 

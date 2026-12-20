@@ -448,6 +448,23 @@ class External(unittest.TestCase):
                 transfer.TransferError, "Lagring er ubekreftet. Tidsavbrudd. Send den samme fila en gang til mens Kari tar imot."):
             transfer.send_file(self.link, None, self.source, 2, **receive)
 
+    def test_a_large_file_whose_name_is_taken_is_declined_before_the_upload(self):
+        saved = self.dest / self.source.name
+        other = self.data[:-1] + bytes([self.data[-1] ^ 1])
+        saved.write_bytes(other)
+        sent, told, nobody = [], io.StringIO(), Mock()
+        self.link.send.side_effect = sent.append
+        self.link.wait.return_value = self.offer
+        for given in (dict(rules=self.rules), dict(confirm=nobody)):
+            with patch("sys.stdin.isatty", return_value=True), patch.object(storage, "save") as save, contextlib.redirect_stdout(told):
+                self.assertFalse(transfer.receive_file(self.link, None, self.dest, 5, provider="folder", allow_storage=True, **given))
+            save.assert_not_called()
+        nobody.assert_not_called()
+        self.assertEqual(sent, [transfer.response("decline", self.offer)] * 2)
+        self.assertEqual(told.getvalue().count("mottaksmappa har en annen fil med navnet rapport.bin"), 2)
+        self.assertNotIn("Ekstern lagring", told.getvalue())
+        self.assertEqual((saved.read_bytes(), list(self.objects.iterdir())), (other, []))
+
     def test_the_terminal_says_what_stopped_a_large_file(self):
         self.link.wait.side_effect = transfer.TimedOut("Tidsavbrudd.")
         with self.assertRaisesRegex(transfer.TransferError, "^Tidsavbrudd. Har Kari en eldre aamio-files, tar den ikke imot"):

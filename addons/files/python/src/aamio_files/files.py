@@ -98,6 +98,25 @@ def store(agreement, packet, directory):
     return publish(agreement, data, directory)
 
 
+def occupied(agreement, directory):
+    """Whether something other than the offered file has its name in the directory, so that publish would refuse it.
+
+    Known before anything is asked for. False for the file itself, and for one that cannot be read now, as while a sync
+    program holds it: publish decides that one, as it decides what comes after this."""
+    path = Path(directory) / name_on_disk(agreement["name"])
+    try:
+        if not os.path.lexists(path):
+            return False
+        if path.is_symlink() or not path.is_file():
+            return True
+        verify(read_bytes(path, agreement["size"]), agreement)
+    except Invalid:
+        return True
+    except OSError:
+        pass
+    return False
+
+
 def publish(agreement, data, directory):
     """Publish verified bytes without overwriting a different file, for direct and external transfers."""
     verify(data, agreement)

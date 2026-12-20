@@ -5,6 +5,9 @@ entry says what changed for somebody using it.
 
 ## Unreleased
 
+- An offer is declined at once when another file in the folder has its name, and the terminal says why. Before this the
+  whole content was sent first, up to 16 MiB through the storage or minutes over a radio, and refused as it was saved.
+  Both programs end with 2 now, as for any other no, where they ended with 1. Nothing is overwritten, as before.
 - The pre-releases 0.5.0a3 to 0.5.0a5 were made without what 0.4.5 and 0.4.6 changed, and have it from here on: the
   program writes UTF-8 wherever its output goes, also on a pipe on Windows, and the format-1 vectors are in the
   package as `aamio_files/format1.json`.
