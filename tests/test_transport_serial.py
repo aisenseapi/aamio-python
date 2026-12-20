@@ -49,11 +49,23 @@ def transport(folder, log=None, **settings):
 
 def with_room(process, seconds=20):
     until = time.monotonic() + seconds
-    events = []
+    # A batched startup can already have credit and a queued status. Drain it
+    # without waiting, even when there is no need to wait for more credit.
+    events = process.poll()
     while process.room() <= 0:
         assert time.monotonic() < until, (process.last_error, events)
         events.extend(process.poll(timeout=0.05))
     return events
+
+
+def test_first_poll_keeps_the_status_when_start_already_saw_ready(tmp_path):
+    # The host can read describe, status and ready together before start returns.
+    process = transport(tmp_path / "t")
+    status = ("status", "up", "early")
+    process.early.append(status)
+    process.credit = 1
+    assert with_room(process) == [status]
+    assert process.poll() == []
 
 
 def sent(process, frame, seconds=20):
