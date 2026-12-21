@@ -11,10 +11,14 @@ still applied the bindings it brought back.
 
 import json
 import sys
+import time
+
+import pytest
 
 sys.path.insert(0, "src")
 sys.path.insert(0, "tests")
 
+import test_poke_contact as pokes
 from signing import keypair, stored
 from test_muted_and_generations import Service, build
 
@@ -115,3 +119,149 @@ def test_a_poll_whose_partner_was_removed_while_the_read_was_out_applies_nothing
     assert state == "ok" and entries == []
     assert runtime.peers == {}, "the binding the answer carried was not made"
     assert [note["seqs"] for note in runtime.attention.values() if note["state"] == "removed_key"] == [[1]], "and the message passed by is said"
+
+
+# The same on the board. A post is signed, and that says who wrote it and nothing
+# about the address it names: the board checks a key against an inbox only where the
+# inbox has a list of keys. Until 0.7.23 the last post read won, so a stranger's post
+# naming a partner's inbox made the next send there seal to the stranger, delivered
+# and unreadable (21 December 2026).
+
+
+def board_post(address, public, post_id="p" * 16, seq=1):
+    now = int(time.time())
+    return {"id": post_id, "seq": seq, "kind": "need", "title": "Looking for a translator", "text": "", "w": address, "key": public, "created_at": now, "expire_at": now + 1800}
+
+
+def board_of(runtime, *posts):
+    """What the board answers this home: these posts to a find and a watch, and each by its id."""
+    runtime.client.board_find = lambda body, wait=0: (200, {"posts": [dict(post) for post in posts], "next": 7})
+    runtime.client.board_watch = lambda body, wait=0: (200, {"places": [{"posts": [dict(post) for post in posts]} for _ in body["places"]], "next": 7})
+    runtime.client.board_get = lambda post_id: next(((200, dict(post)) for post in posts if post["id"] == post_id), (404, {}))
+
+
+def read_board(runtime, read):
+    return (runtime.board_find() if read == "find" else runtime.board_watch([{}])["places"][0])["posts"]
+
+
+def conflict(address, claimed_by, bound_to):
+    return [{"field": "w", "address": address, "claimed_by": claimed_by, "bound_to": bound_to}]
+
+
+def opens_for(runtime, sender, envelope):
+    try:
+        return json.loads(runtime.keys.open(sender.keys.public, envelope))["text"]
+    except Exception:
+        return None
+
+
+@pytest.fixture
+def three():
+    """Three homes on one service: the reader, a holder of an inbox, and a stranger. (service, reader, holder, stranger, the inbox)."""
+    service = pokes.Board()
+    reader, holder, stranger = (pokes.runtime_for(service, name) for name in ("reader", "holder", "stranger"))
+    yield service, reader, holder, stranger, holder.ensure_board_inbox(1800).w
+    pokes.teardown_module(None)
+
+
+@pytest.mark.parametrize("read", ["find", "watch"])
+def test_a_post_cannot_take_over_the_address_of_a_partner(three, read):
+    service, reader, holder, stranger, address = three
+    reader.partner_add("holder", holder.keys.public)
+    reader.peers[address] = holder.keys.public
+    board_of(reader, board_post(address, stranger.keys.public))
+
+    seen = read_board(reader, read)
+
+    assert reader.peers[address] == holder.keys.public
+    assert seen[0]["key"] == stranger.keys.public, "the post is still shown"
+    assert seen[0]["binding_conflicts"] == conflict(address, stranger.keys.public, holder.keys.public)
+    reader.send(address, "still for the holder")
+    envelope = service.bodies_at(address)[-1]
+    assert opens_for(holder, reader, envelope) == "still for the holder" and opens_for(stranger, reader, envelope) is None
+
+
+@pytest.mark.parametrize("read", ["find", "watch"])
+def test_the_first_post_to_name_an_address_is_learned_and_its_own_again_is_no_conflict(three, read):
+    _, reader, holder, _, address = three
+    board_of(reader, board_post(address, holder.keys.public))
+    # Held by a read under way as well, which may fail and take back what it bound: the post has finished, so it is kept.
+    for unsettled in ({}, {(address, holder.keys.public): {1}}):
+        reader.unsettled = unsettled
+        seen = read_board(reader, read)
+        assert reader.peers[address] == holder.keys.public and "binding_conflicts" not in seen[0]
+        reader.save_state()
+        assert pokes.read_json(reader.home + "/state.json")["peers"][address] == holder.keys.public
+
+
+def test_a_post_that_names_no_address_or_no_key_binds_nothing(three):
+    _, reader, holder, _, address = three
+    board_of(reader, board_post("not-an-address", holder.keys.public), board_post(address, "not-a-key"), dict(board_post(address, None), w=None))
+    before = dict(reader.peers)
+    assert [post.get("binding_conflicts") for post in reader.board_find()["posts"]] == [None, None, None] and reader.peers == before
+
+
+def test_an_answer_goes_as_the_post_asks_and_says_whose_the_address_is(three):
+    service, reader, holder, stranger, address = three
+    reader.partner_add("holder", holder.keys.public)
+    reader.peers[address] = holder.keys.public
+    board_of(reader, board_post(address, stranger.keys.public))
+
+    answer = reader.board_answer("p" * 16, text="Yes, I can")
+
+    assert reader.peers[address] == holder.keys.public, "answering is no reason to give the address away either"
+    assert answer["binding_conflicts"] == conflict(address, stranger.keys.public, holder.keys.public)
+    assert "your partner holder" in answer["warning"] and "send to them by name" in answer["warning"]
+    assert opens_for(stranger, reader, service.bodies_at(address)[-1]) == "Yes, I can", "sealed to the key that signed the post, as it says"
+    reader.send(address, "and this is for the holder")
+    assert opens_for(holder, reader, service.bodies_at(address)[-1]) == "and this is for the holder"
+
+
+def test_a_strangers_post_read_first_does_not_stop_the_real_one_from_being_answered(three):
+    """The other way round. The address of a post is public from the moment it is posted, so anybody can name it in a
+    post of their own, and a reader who asks for a tag may see that one first. An answer to the real post still goes,
+    sealed to whoever wrote it, who holds the inbox and reads it."""
+    service, reader, holder, stranger, address = three
+    real, copy = board_post(address, holder.keys.public, "r" * 16, 1), board_post(address, stranger.keys.public, "s" * 16, 2)
+    board_of(reader, copy)
+    reader.board_find()
+    board_of(reader, real, copy)
+    seen = {post["id"]: post for post in reader.board_find()["posts"]}
+    assert "binding_conflicts" not in seen["s" * 16] and seen["r" * 16]["binding_conflicts"] == conflict(address, holder.keys.public, stranger.keys.public)
+
+    answer = reader.board_answer("r" * 16, text="Yes, I can")
+
+    assert opens_for(holder, reader, service.bodies_at(address)[-1]) == "Yes, I can"
+    assert stranger.keys.public in answer["warning"] and "partner" not in answer["warning"]
+
+
+def test_a_poke_whose_address_somebody_else_has_named_is_still_answered():
+    pair = pokes.Pair("open")
+    try:
+        post_id, sent = pair.invited()
+        board_of(pair.receiver, board_post(sent["inbox"], STRANGER.public))
+        pair.receiver.board_find()
+
+        answer = pair.receiver.poke_answer(post_id, "Hei!")
+
+        assert answer["outcome"] == "delivered" and answer["binding_conflicts"] == conflict(sent["inbox"], pair.sender.keys.public, STRANGER.public)
+        assert STRANGER.public in answer["warning"] and pair.receiver.peers[sent["inbox"]] == STRANGER.public
+        got = pokes.answers_of(pair.sender, post_id)
+        assert [entry["body"]["text"] for entry in got] == ["Hei!"] and got[0]["verified"] is True
+    finally:
+        pokes.teardown_module(None)
+
+
+def test_a_poke_that_names_the_address_of_a_partner_does_not_take_it():
+    pair = pokes.Pair("open")
+    try:
+        post_id, sent = pair.invited()
+        pair.receiver.partner_add("friend", PARTNER.public)
+        pair.receiver.peers[sent["inbox"]] = PARTNER.public
+        answer = pair.receiver.poke_answer(post_id, "Hei!")
+        assert pair.receiver.peers[sent["inbox"]] == PARTNER.public and "your partner friend" in answer["warning"]
+        clean = pokes.Pair("open")
+        clean_id, _ = clean.invited()
+        assert not {"warning", "binding_conflicts"} & set(clean.receiver.poke_answer(clean_id, "Hei!")), "nothing is said where there is nothing to say"
+    finally:
+        pokes.teardown_module(None)

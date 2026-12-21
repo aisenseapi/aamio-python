@@ -4,6 +4,20 @@ Dates are the day the version was committed; this project tags on release and
 the two are the same day. Every entry says what changed for somebody using it,
 not what moved in the source.
 
+## 0.7.23 - 2026-12-21
+
+- Reading the board no longer changes whose an address is. The signature on a post says who wrote it and nothing about
+  the address it names, and the board can check that only for an inbox with a list of keys. Until now the last post
+  read won in a process that stays running, as the local MCP server or a program with the runtime in it: a stranger's
+  post naming a partner's inbox replaced the partner's key there, and so did an answer to such a post or poke. The next
+  message sent to that address was sealed to the stranger. It came out as delivered and the partner could not open it;
+  the stranger does not hold the inbox, so nobody could. A message sent to a partner by name was not affected, and on
+  the command line `board find` and `board answer` wrote none of it down. Now the first key seen for an address keeps
+  it, as with a claim in a message since September and as in the Node client. A post that names the address for another
+  key is shown with `binding_conflicts`. An answer to one goes as the post asks, sealed to the key that signed it, and
+  comes with `binding_conflicts` and a `warning` that says whose the address is here. An inbox lives for an hour at
+  most, so nothing taken over before the upgrade outlasts that.
+
 ## 0.7.22 - 2026-12-18
 
 - A read that waits with more than one channel open, as `aamio read --wait`, waits on every channel at once, so a

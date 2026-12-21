@@ -1681,7 +1681,7 @@ def test_forget_before_the_post_still_stops_a_first_answer():
     pair = Pair("open")
     post_id, sent = pair.invited()
     receiver = pair.receiver
-    real = receiver._bind_settled
+    real = receiver._bind_posted
     held, go = threading.Event(), threading.Event()
 
     def bind(*args, **kwargs):
@@ -1689,7 +1689,7 @@ def test_forget_before_the_post_still_stops_a_first_answer():
         assert go.wait(5)
         return real(*args, **kwargs)
 
-    receiver._bind_settled = bind
+    receiver._bind_posted = bind
     outcome = []
 
     def answer():

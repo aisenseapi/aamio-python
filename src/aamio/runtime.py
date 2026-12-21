@@ -3210,8 +3210,7 @@ class Runtime:
                 raise CodedRuntimeError("board_failed", "the board did not say it read scope %s, so these posts are not shown" % held["name"])
             data["scope_name"] = held["name"]
         for post in data.get("posts", []):
-            if post.get("w") and post.get("key"):
-                self._bind_settled(post["w"], post["key"])
+            self._learn_from_post(post)
         return data
 
     # What a place in a watch takes: what board_find takes, but after and wait,
@@ -3283,8 +3282,7 @@ class Runtime:
             if held is not None:
                 answer["scope_name"] = held["name"]
             for post in answer.get("posts", []):
-                if post.get("w") and post.get("key"):
-                    self._bind_settled(post["w"], post["key"])
+                self._learn_from_post(post)
         return data
 
     def board_get(self, post_id):
@@ -3361,7 +3359,7 @@ class Runtime:
             )
         if own_post:
             self.log("this post is signed by your own key, so the answer is sealed to you and nobody else will read it")
-        self._bind_settled(post["w"], post["key"])
+        conflict = self._bind_posted(post["w"], post["key"])
         body = {"post": post["id"], "reply_to": channel.w, "from": self.keys.hash[:8]}
         body.update(self._conversation(post["key"]))
         if text is not None:
@@ -3398,6 +3396,7 @@ class Runtime:
             answer["trace_error"] = entry["trace_error"]
         if archive_error is not None:
             answer["archive_error"] = archive_error
+        self._say_conflict(answer, conflict)
         if own_post:
             answer["warning"] = "You answered your own post. The answer is sealed to your own key, so it reaches nobody but you."
         return answer
@@ -5418,6 +5417,48 @@ class Runtime:
         with self.lock:
             self.peers[address] = key
             self.__dict__.setdefault("unsettled", {}).pop((address, key), None)
+
+    def _bind_posted(self, address, key):
+        """The address a post on the board names, bound to the key that signed the post, once. The conflict when another key has it, or None.
+
+        The board checks that a post is signed, and that its key may write to
+        the address where that inbox has a list of keys. For an inbox open to
+        any key it cannot, so a post naming somebody else's address says only
+        that its writer wrote it. Until 0.7.23 the last post read won: a
+        stranger's post naming a partner's inbox replaced that partner's key,
+        and the next message sent to the address was sealed to the stranger, so
+        the partner could not read it and it looked delivered. The rule is the
+        one for a message now, and the one the Node client has had: the first
+        is learned, the same key again changes nothing, and another key leaves
+        the binding as it is and is said.
+        """
+        if not isinstance(address, str) or not re.fullmatch(r"[a-z2-7]{20}", address) or not is_key(str(key)):
+            return None
+        with self.lock:
+            if self.peers.setdefault(address, key) == key:
+                # The post is read and done with: written down with the next save, whatever a read under way holds of it.
+                self.__dict__.setdefault("unsettled", {}).pop((address, key), None)
+        return self._binding_conflict("w", address, key)
+
+    def _learn_from_post(self, post):
+        """What a post on the board says of its address, taken as _bind_posted takes it, with a conflict said on the post as it is on a message."""
+        conflict = self._bind_posted(post.get("w"), post.get("key"))
+        if conflict is not None:
+            post["binding_conflicts"] = [conflict]
+
+    def _say_conflict(self, answer, conflict):
+        """Beside an answer that went to an address another key has here.
+
+        It went as the post asked, sealed to the key that signed it. Refusing
+        it would let anybody stop a real post from being answered, with a post
+        of their own that names the same address and is read first.
+        """
+        if conflict is None:
+            return
+        name = self.name_for_key(conflict["bound_to"])
+        answer["binding_conflicts"] = [conflict]
+        answer["warning"] = "The address %s belongs to %s here, and what you answered is signed by another key. A signature proves who wrote it, not who holds the address it names, so this answer may have reached somebody who cannot open it. Messages to that address go on being sealed to %s.%s" % (
+            conflict["address"], "your partner %s" % name if name else "the key %s" % conflict["bound_to"], name or "that key", " To write to %s, send to them by name." % name if name else "")
 
     def _bind_claimed_address(self, channel, entry, field, address, sender_key):
         """A verified message that names an address binds its signer's key to it, once.
@@ -7446,7 +7487,8 @@ class Runtime:
                 with self.lock:
                     self.__dict__.setdefault("contact_guards", {})[entry["id"]] = lambda: authority.admit(post_id, record)
             try:
-                self._bind_settled(w, record["key"])
+                # A poke is a post, and binds as one.
+                conflict = self._bind_posted(w, record["key"])
                 # A wake round's work is held to a minute: a round does not wait on a slow gate for ever.
                 budget = self._call_budget() if authority.kind == "owner" else WORKER_WORK_BUDGET
                 try:
@@ -7465,6 +7507,7 @@ class Runtime:
         answer = self._contact_outcome(entry, reused=False)
         if isinstance(result, dict) and result.get("stopped"):
             answer["stopped"] = result["stopped"]
+        self._say_conflict(answer, conflict)
         # From the moment the answer has left, the two are in contact. A home that holds eight says so beside the
         # outcome, and the answer stands as it went.
         full = self._contact_answered(entry)[1]
