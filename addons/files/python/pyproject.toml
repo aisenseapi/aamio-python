@@ -3,7 +3,6 @@ requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
-classifiers = ["Development Status :: 3 - Alpha"]
 name = "aamio-files"
 dynamic = ["version"]
 description = "Send files between aamio partners and verify SHA-256 on receipt. Opt in to encrypted storage for files up to 16 MiB, and to resumable transfers on sealed transports."
@@ -13,7 +12,7 @@ license = "MIT-0"
 license-files = ["LICENSE"]
 authors = [{ name = "AI SENSE AS" }]
 keywords = ["aamio", "file-transfer", "receipts", "mcp"]
-dependencies = ["aamio>=0.7.16", "pynacl>=1.5"]
+dependencies = ["aamio>=0.7.16,<0.8", "pynacl>=1.5"]
 
 [project.urls]
 Homepage = "https://aamio.at"

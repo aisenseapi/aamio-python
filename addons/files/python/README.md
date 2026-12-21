@@ -1,21 +1,23 @@
-# aamio-files 0.5.0a6
+# aamio-files 0.5.0
 
-**Alpha pre-release.** Exchange a file with one verified partner. Ordinary send and receive use format 1 (up to 16 KiB). Format 2 is opt-in at both ends on a sealed transport. It supports resumable transfers up to 1 MiB, with at most 256 blocks. Keep existing installations in a separate environment when evaluating this version.
+Send a file to one verified aamio partner, and get a signed word back once it is saved and checked at the other end. Files up to 16 KiB go directly, sealed in a message. Larger files, up to 16 MiB, go through encrypted storage that both partners approve. The editions for Python, Node and PHP send each other both. This Python edition can also resume an interrupted transfer of up to 1 MiB over a sealed local transport, when both ends choose `--v2`.
 
-**In this pre-release.** A file over 16 KiB and up to 16 MiB can go to an inbox partner through encrypted storage. Both partners must approve before upload. The default is [AiSense Storage](https://aisense.no/free-public-api-storage-api-endpoint). Choose `--big-files-storage custom|webdav|folder|off` to change it or turn it off. The partner needs 0.5.0a5 or later in Python or PHP, or 0.5.0-alpha.5 or later in Node.
+**Files over 16 KiB.** A file of up to 16 MiB can go to an inbox partner through encrypted storage. Both partners must approve before upload. The default is [AiSense Storage](https://aisense.no/free-public-api-storage-api-endpoint). Choose `--big-files-storage custom|webdav|folder|off` to change it or turn it off. The partner needs 0.5.0a5 or later in Python or PHP, or 0.5.0-alpha.5 or later in Node. A partner with 0.4.x takes files up to 16 KiB.
 
 ```sh
+python -m pip install aamio-files
+aamio addon enable files
 # Kari takes one file from Ola, and allows storage for this command. Start this one first.
 aamio-files receive Ola . --allow-storage --accept-if "name=report.pdf,max-bytes=2097152"
 # Ola sends to Kari
 aamio-files send Kari report.pdf --allow-storage
 ```
 
-The next section has the settings and limits in Norwegian. [The Node edition's README](https://github.com/aisenseapi/aamio-js/tree/main/addons/files#larger-files-and-consent) has the same ones in English.
+Both partners register each other's confirmed public key with `aamio partner add NAME FULL_KEY` first. The next section has the settings and limits in Norwegian. [The Node edition's README](https://github.com/aisenseapi/aamio-js/tree/main/addons/files#larger-files-and-consent) has the same ones in English.
 
 ## Store filer
 
-Denne funksjonen er under utprøving. Begge ender trenger en forhåndsversjon: 0.5.0a5 eller nyere i Python og PHP, eller 0.5.0-alpha.5 eller nyere i Node. En partner med en eldre utgave svarer ikke på et slikt tilbud, og avsenderen får vite det når ventetiden er ute. Vanlige filer på opptil 16 KiB går fortsatt direkte. En partner på lokal transport bruker aldri ekstern lagring. Med `--v2` kan Python fortsatt gjenoppta en overføring på opptil 1 MiB over en forseglet lokal transport.
+Begge ender trenger 0.5.0a5 eller nyere i Python og PHP, eller 0.5.0-alpha.5 eller nyere i Node. En partner med 0.4.x svarer ikke på et slikt tilbud, og avsenderen får vite det når ventetiden er ute. Vanlige filer på opptil 16 KiB går fortsatt direkte. En partner på lokal transport bruker aldri ekstern lagring. Med `--v2` kan Python fortsatt gjenoppta en overføring på opptil 1 MiB over en forseglet lokal transport.
 
 For filer fra 16 385 byte til og med 16 MiB via innboksen foreslår klienten kryptert lagring. Begge parter må ha valgt samme leverandør og kunne nå samme lager. Kontroller partner, vert og fil på terminalen. Lagringstjenesten kan se IP-adresser, størrelse og tidspunkt. Filen lastes først opp etter at mottakeren har godtatt.
 
@@ -46,12 +48,12 @@ Bare krypterte byte med tilfeldig engangsnøkkel legges i lageret. Referanse og 
 
 Kun `saved` fra partneren bekrefter at filen ble lagret og kontrollert. Ved tidsavbrudd er utfallet ukjent. Kjør da de samme to kommandoene en gang til. Ligger filen hos mottakeren fra før, med samme navn, størrelse og SHA-256, svarer den `saved` med en gang, og ingenting lastes opp. Ellers sendes filen på nytt fra begynnelsen.
 
-## Install and try
+## Resume a transfer: format 2, Python only
 
-Use Python 3.10 or later in a new virtual environment. This release requires aamio 0.7.16 or later. The example uses the LAN transport.
+Use Python 3.10 or later in a new virtual environment. This release requires aamio 0.7.16 or later in the 0.7 series. The example uses the LAN transport.
 
 ```sh
-python -m pip install "aamio-files==0.5.0a6" "aamio-lan==0.2.0"
+python -m pip install aamio-files "aamio-lan==0.2.0"
 python -m pip check
 python -m aamio_files --help
 ```
@@ -70,7 +72,7 @@ After an interruption, use `aamio-files status bob ID` with the original transfe
 
 ## Evidence and field limits
 
-The 0.5.0a3 pilot passed 126 tests on Windows, with five additional mixed-version tests and 13 manifest checks. Loopback LAN and simulated radio each transferred 65,536 bytes across a pause. Tests included process termination, a missing final acknowledgement and recovery with the same ID. Physical power loss, storage exhaustion on target hardware and interrupted transfers over real BLE or acoustic links still require field tests. Keep backups of both endpoints.
+Before 0.5.0 the three editions were sent to each other in every direction, locally and over the internet with aamio.at and AiSense Storage: with a lost receipt, a download cut off or slowed down, the time limit, a name in use and partners with older releases. Two physical machines, a Windows PC and a Surface on ARM64, passed seven steps between them, two of them through a synced Dropbox folder. The format 2 pilot passed 126 tests in 0.5.0a3 over loopback LAN and a simulated radio, with process termination, a missing final acknowledgement and recovery with the same ID. Physical power loss, a full disk on target hardware and interrupted transfers over real BLE or acoustic links are not tested. Keep backups of both endpoints.
 
 ## Norsk bruksveiledning
 
@@ -87,7 +89,7 @@ python -m aamio transport bind PARTNER lan
 python -m aamio addon list
 ```
 
-Bruk bare én prosess per hjem om gangen. Bruk aamio 0.7.16 eller nyere for `local_send_until`. Hold ordinær 0.4.x i et eget miljø.
+Bruk bare én prosess per hjem om gangen. Bruk aamio 0.7.16 eller nyere for `local_send_until`.
 
 ## Overfør en liten fil direkte (format 1)
 
@@ -186,7 +188,7 @@ Tillegget bruker AAMIOs mal og kontrakt 2. `aamio addon files --help` viser `off
 
 På ledningen brukes `body.data.files` versjon 1: `offer → accept → data → saved`, med `decline`, `cancel` og `failed` ved avslag eller avbrudd. Svar må ha riktig full avsendernøkkel, overførings-ID og SHA-256. Filinnhold og filnavn ligger i den forseglede meldingen. Den lokale runtimens vanlige arkivinnstillinger gjelder. Mottaket husker behandlet tilbudsposisjon per kontakt og kanal i AAMIO-hjemmet.
 
-## Filformat 2 i 0.5.0a6
+## Filformat 2, bare i Python
 
 Velg en eksisterende privat mottaksmappe utenfor hjemmet. `--allow` er forhåndssamtykke til å lagre filer med navnet eller mønsteret du velger. Bruk en konkret regel, gjerne også `--max-bytes`. Start en ny mottaker for hver nettverkskommando. Etter en pause med `--pause-after`, og etter `status` for en overføring som kan gå videre, venter mottakeren i stedet på `status` og `resume` til sin egen `--timeout` er ute, slik den gjør når avsenderen stopper uten å si fra. Begge skal ha valgt hverandres nøkkel og samme transport.
 

@@ -3,6 +3,20 @@
 aamio-files, the add-on. Dates are the day the version was committed. Every
 entry says what changed for somebody using it.
 
+## 0.5.0 - 2026-12-21
+
+The first stable release since 0.4.6. What it changes for somebody who has 0.4.6:
+
+- A file over 16 KiB and up to 16 MiB goes through storage both partners approve (format 3). It is encrypted on the
+  sender's computer, and the key goes sealed to the partner. The storage is AiSense Storage unless you choose a
+  compatible API, WebDAV, a shared folder or `off`. A partner with 0.4.x takes files up to 16 KiB as before.
+- Did the word that the file was saved not come? Send the same file again: a partner that has it answers at once.
+  And a name another file has in the receiver's folder is declined before anything is sent.
+- Format 2 resumes a transfer of up to 1 MiB over a sealed local transport, when both ends choose `--v2`. It is in this
+  edition only.
+- It installs beside aamio 0.7.16 or later in the 0.7 series.
+- Nothing changes since 0.5.0a6.
+
 ## 0.5.0a6 - alpha, 2026-12-20
 
 - An offer is declined at once when another file in the folder has its name, and the terminal says why. Before this the
