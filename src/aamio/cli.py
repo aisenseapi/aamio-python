@@ -23,6 +23,8 @@
                                    knock on a signed card: a contact for up to an hour
     aamio poke pair ID [--code DIGITS --name NAME] [--no]
                                    become partners with a contact, on six digits both sides show
+    aamio contact show             this home's contact link, made from its key file alone
+    aamio contact inspect          check a link or a key someone gave you, read from standard input
     aamio addon list               the add-ons installed beside aamio, and which of them run here
     aamio addon enable NAME        let an installed add-on run here; disable takes it out again
     aamio addon NAME ...           an add-on's commands: aamio addon domain --help with Domain Keys
@@ -34,6 +36,7 @@ and AAMIO_VERIFYUM over the hosts at the top of aamio/client.py.
 
 import argparse
 import json
+import os
 import re
 import sys
 import threading
@@ -41,7 +44,7 @@ import threading
 from .client import NotJson
 from . import __version__, addons, compat, storage
 from .gate import GateStop
-from .errors import code_of
+from .errors import CodedValueError, code_of
 from .runtime import (BODY_MAX_DEPTH, unfit_json, Runtime, SendFailed, send_advice, BOARD_TTL, SEND_TRY_LATER, handover_unsettled, check_channel_ttl, check_gate, check_label,
                       check_partner, check_re, check_scope_add, check_scope_name)
 
@@ -480,6 +483,91 @@ def ask_command(args):
     return 0 if reply["kind"] == "answer" else 3
 
 
+def _typed_at(stream):
+    """Whether standard input is a terminal someone types at, where contact inspect would sit and wait for them.
+
+    isatty is true of NUL on Windows as well, a device that holds nothing, so there the console itself is asked, and
+    `< NUL` is input with nothing in it, as `< /dev/null` is. What cannot be told is taken for a terminal, so that
+    nothing is read from it.
+    """
+    try:
+        if not stream.isatty():
+            return False
+        if os.name != "nt":
+            return True
+        import ctypes
+        import msvcrt
+
+        mode = ctypes.c_ulong()
+        return bool(ctypes.WinDLL("kernel32").GetConsoleMode(ctypes.c_void_p(msvcrt.get_osfhandle(stream.fileno())), ctypes.byref(mode)))
+    except (AttributeError, OSError, ValueError):
+        return True
+
+
+def _contact_given():
+    """What came on standard input for contact inspect, read to one byte past the most it takes, so that more is known as more."""
+    from .contact_link import LIMIT
+
+    if sys.stdin is None:
+        raise Usage("contact inspect reads the contact on standard input, and this process has none: printf '%s' LINK | aamio contact inspect")
+    if _typed_at(sys.stdin):
+        raise Usage("contact inspect reads the contact on standard input and does not wait at a terminal: printf '%s' LINK | aamio contact inspect")
+    # The bytes as they came, past the text layer: whether they are UTF-8, and which line end they have, is the check's.
+    source = getattr(sys.stdin, "buffer", sys.stdin)
+    data = b""
+    try:
+        while len(data) <= LIMIT:
+            chunk = source.read(LIMIT + 1 - len(data))
+            if not chunk:
+                break
+            data += chunk
+    except (OSError, TypeError, ValueError) as error:
+        raise Usage("contact inspect could not read standard input (%s)" % error.__class__.__name__) from None
+    return data
+
+
+def contact_command(args, home, host):
+    """aamio contact show and aamio contact inspect: the answer as JSON with 0, a refusal as JSON with 1, before any runtime.
+
+    show reads the home's key file and nothing else, and inspect reads standard input and nothing else. Neither makes a
+    folder or a file, takes the home's lock or asks the network: the link is wanted while a server holds the home, and
+    a check of what somebody sent must not make a home where there was none. home and host are what --home and --host
+    gave, or None.
+    """
+    from . import contact_link
+    from .crypto import Keys
+    from .runtime import home_dir
+
+    try:
+        if args.contact_command == "show":
+            # The service first: a home on another one has no link of this kind, whatever its key file holds.
+            contact_link.check_public_service(host or os.environ.get("AAMIO_HOST"), os.environ.get("AAMIO_BOARD"))
+            home = home or home_dir()
+            path = os.path.join(home, "key")
+            try:
+                # As the runtime reads it, and nothing else of the home.
+                with open(path, "r", encoding="utf-8") as handle:
+                    text = handle.read()
+            except (FileNotFoundError, NotADirectoryError):
+                # No home, or a file where the home would be: either way no key, and nothing is made here to hold one.
+                raise CodedValueError("identity_required", "%s holds no key, so this home has no contact link yet: aamio init makes one, "
+                                                           "and this command makes nothing" % home) from None
+            except (OSError, ValueError) as error:
+                raise CodedValueError("key_unreadable", contact_link.unreadable(path, error.__class__.__name__)) from None
+            out(contact_link.card(Keys(contact_link.seed_of(text, path)).public_raw))
+            return 0
+        if args.contact_words:
+            raise Usage("contact inspect takes the contact on standard input and nothing as an argument: printf '%s' LINK | aamio contact inspect")
+        out(contact_link.inspect(_contact_given()))
+        return 0
+    except Usage as wrong:
+        print("aamio: %s" % wrong, file=sys.stderr)
+        return 2
+    except ValueError as error:
+        out({"error": str(error), "error_code": code_of(error)})
+        return 1
+
+
 def main(argv=None):
     # The answers are JSON, and JSON is UTF-8. A pipe on Windows was written in
     # the locale's code page: a name outside ASCII came out as bytes no reader
@@ -699,6 +787,20 @@ def main(argv=None):
     pk.add_argument("--no", action="store_true", help="your no: the pairing is over, and nobody is added")
     from .wake_cli import arguments as wake_arguments
     wake_arguments(pks)
+    contact_said = ("this home's contact link, https://poke.aamio.at/PREFIX#key=KEY, and a check of a link or a key someone gave you. "
+                    "Neither opens the home, takes its lock or asks the network")
+    p = sub.add_parser("contact", help=contact_said, description=contact_said)
+    cts = p.add_subparsers(dest="contact_command", required=True)
+    show_said = ("this home's contact link, made from its key file alone, which lasts as long as the key: anyone who has it can ask you to get "
+                 "in touch with a poke. It makes no folder, key or file, and is refused with public_service_only when --host, AAMIO_HOST "
+                 "or AAMIO_BOARD names another service")
+    cts.add_parser("show", help=show_said, description=show_said)
+    inspect_said = ("check a contact link or a public key someone gave you, read from standard input, at most 4096 bytes and never from an "
+                    "argument: whether it is well formed and its key matches its prefix. It says nothing of who holds the key, and opens "
+                    "no home and no network")
+    ci = cts.add_parser("inspect", help=inspect_said, description=inspect_said + ". As in: printf '%s' LINK | aamio contact inspect")
+    # Taken so that a contact given as an argument is told where it goes, in words that do not repeat it.
+    ci.add_argument("contact_words", nargs="*", help=argparse.SUPPRESS)
     p = sub.add_parser("scope")
     ss = p.add_subparsers(dest="scope_command", required=True)
     sn = ss.add_parser("new")
@@ -784,6 +886,13 @@ def main(argv=None):
         from .runtime import home_dir
         out(read_status(known.home or home_dir()))
         return 0
+    # The contact link is made from the key file alone and a contact is checked from standard input alone, so both are
+    # answered here, before the add-ons are loaded and before a runtime would take the home's lock and make what it
+    # lacks: the link is wanted while a server holds the home, and inspect opens no home at all.
+    if rest[:1] == ["contact"]:
+        args = parser.parse_args(argv)
+        args.contact_words = _given_back(getattr(args, "contact_words", None))
+        return contact_command(args, known.home, known.host)
     # What is installed beyond the core, each under its short name. An add-on
     # that cannot be used stops here with the reason: a broken install is not a
     # quiet absence.

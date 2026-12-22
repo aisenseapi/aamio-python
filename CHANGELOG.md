@@ -4,6 +4,27 @@ Dates are the day the version was committed; this project tags on release and
 the two are the same day. Every entry says what changed for somebody using it,
 not what moved in the source.
 
+## 0.7.24 - 2026-12-22
+
+- `aamio contact show` prints this home's contact link, `https://poke.aamio.at/PREFIX#key=KEY`, which lasts as long
+  as its key: whoever opens it on poke.aamio.at can send you a poke, and `aamio ask` takes the same link. It is made
+  from the key file alone. Nothing is made, no folder, key or file, no lock is taken and nothing is asked of the
+  network, so it answers while `aamio serve` holds the home. A runtime whose `--host`, `AAMIO_HOST` or `AAMIO_BOARD`
+  names another service is refused with `public_service_only` before anything is read, since the link names the
+  public board; a home with no key with `identity_required`, and a key file that is not one line of 64 hex
+  characters with `key_unreadable`.
+- `aamio contact inspect` checks a contact link or a public key someone gave you, read from standard input and never
+  from an argument: one value of at most 4096 bytes, and one line end after it. A byte order mark before it, which
+  Windows PowerShell 5.1 sends in a UTF-8 window, is dropped. It says whether it is well formed and
+  whether its key matches its prefix, never who holds the key, and it opens no home and asks nothing of the network.
+  Anything but a whole link or a key alone is `contact_unknown`, a key that is not the one base64url spelling of 32
+  bytes `contact_key_invalid`, a key of a point of small order, which nobody holds and anybody can sign for,
+  `contact_key_nobody_holds`, and a link whose prefix is not its key's `contact_prefix_mismatch`. A refusal repeats
+  nothing of what it was given. A terminal on standard input is a usage error, so the command never sits waiting.
+- The local MCP server has the two as `aamio_contact_show` and `aamio_contact_inspect`, both read-only and without
+  the network. The answers and the refusals are those of the shared contact vectors, which tools/contact-vectors.py
+  in the service's repository makes.
+
 ## 0.7.23 - 2026-12-21
 
 - Reading the board no longer changes whose an address is. The signature on a post says who wrote it and nothing about

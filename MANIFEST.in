@@ -7,5 +7,8 @@ include tests/requirements-parallel.txt
 # And the vectors they read: test_domain_keys.py and test_domain_fetch.py have
 # nothing to run without them.
 include tests/*.json
+# The contact vectors lie in testdata/, as in every client's repository, and
+# test_contact_link.py reads them there.
+include testdata/*.json
 # The add-on is a distribution of its own, built from addons/domain-keys, and not in this one.
 prune addons

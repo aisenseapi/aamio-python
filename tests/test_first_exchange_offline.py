@@ -443,13 +443,16 @@ def test_the_readme_counts_what_pip_installs():
     the last release is named apart, and the next version stops here until the words follow."""
     readme = open(os.path.join(os.path.dirname(HERE), "README.md"), encoding="utf-8").read()
 
-    assert "thirty tools" in readme, "the core, whatever is installed beside it"
+    # aamio_contact_show and aamio_contact_inspect are built after 0.7.23 and out with the next version, which counts
+    # them and drops the words that name them apart.
+    unreleased = ["aamio_contact_show", "aamio_contact_inspect"] if mcp_server.__version__ == "0.7.23" else []
+    assert ("thirty tools" if unreleased else "thirty-two tools") in readme, "the core, whatever is installed beside it"
     # And the list under it names exactly the tools the server offers, the core alone: the sentences after the list
     # name what an add-on brings. In the release check of 13 December 2026 the count said twenty-nine and the list
     # left aamio_poke_pair out as not yet in a package, in the tree that was to be 0.7.10; a count held by its words
     # alone says nothing of the names.
-    names = sorted(tool["name"] for tool in mcp_server.TOOLS)
-    assert len(names) == 30, "the count in words above is this number"
+    names = sorted(tool["name"] for tool in mcp_server.TOOLS if tool["name"] not in unreleased)
+    assert len(names) == (30 if unreleased else 32), "the count in words above is this number"
     listed = next(line for line in readme.splitlines() if line.startswith("Tools: ")).split(". ", 1)[0]
     assert sorted(re.findall(r"`(aamio_[a-z0-9_]+)`", listed)) == names
     if mcp_server.__version__ == "0.6.24":
@@ -460,5 +463,7 @@ def test_the_readme_counts_what_pip_installs():
     elif mcp_server.__version__ == "0.7.9":
         # aamio_poke_pair is built and out with the next version, which counts it and drops the words.
         assert "In the source and not yet in a package: `aamio_poke_pair`" in readme
+    elif mcp_server.__version__ == "0.7.23":
+        assert "In the source and not yet in a package: `aamio_contact_show` and `aamio_contact_inspect`" in readme
     else:
         assert "not yet in a package" not in readme
