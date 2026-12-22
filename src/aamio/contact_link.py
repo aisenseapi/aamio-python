@@ -104,10 +104,9 @@ def inspect(data):
         text = bytes(data).decode("utf-8")
     except UnicodeDecodeError:
         raise CodedValueError("contact_unknown", NOT_UTF8) from None
-    # One byte order mark at the start, which nobody sees: Windows PowerShell 5.1 sends one before what it pipes when its
-    # window is set to UTF-8, and a file saved as UTF-8 with a mark begins with one.
-    if text.startswith("\ufeff"):
-        text = text[1:]
+    # The byte order marks at the start, which nobody sees: Windows PowerShell 5.1 sends one before what it pipes when its
+    # window is set to UTF-8 and one more when $OutputEncoding is, and a file saved as UTF-8 with a mark begins with one.
+    text = text.lstrip("\ufeff")
     # One line end, as echo, a file or a terminal leaves one, and no more: a second one is something after the contact.
     if text.endswith("\r\n"):
         text = text[:-2]

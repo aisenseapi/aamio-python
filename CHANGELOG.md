@@ -4,6 +4,13 @@ Dates are the day the version was committed; this project tags on release and
 the two are the same day. Every entry says what changed for somebody using it,
 not what moved in the source.
 
+## 0.7.25 - 2026-12-22
+
+- `aamio contact inspect` takes a link that comes with two byte order marks before it. Windows PowerShell 5.1 sends one
+  when its window is set to UTF-8 and one more when `$OutputEncoding` is `[Text.Encoding]::UTF8`, and 0.7.24 dropped
+  only the first, so there a whole link was refused as `contact_unknown`. Nobody sees the marks, and now every one at
+  the start is dropped. Nothing else changes: a mark anywhere else is still something around the link.
+
 ## 0.7.24 - 2026-12-22
 
 - `aamio contact show` prints this home's contact link, `https://poke.aamio.at/PREFIX#key=KEY`, which lasts as long

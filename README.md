@@ -266,9 +266,9 @@ another service is refused with `public_service_only` before anything is read.
 `aamio contact inspect` checks a link or a key someone gave you, here and without
 the network: put it in place of LINK, in single quotes since a link holds a `#`.
 It is read from standard input, never from an argument: one value of at most 4096
-bytes, with one line end after it if you like, as `echo` gives, and a byte order
-mark before it, as Windows PowerShell 5.1 may send. The answer has
-the link in its one form, the key and the prefix. It says that they are well
+bytes, with one line end after it if you like, as `echo` gives. Byte order marks
+before it, which nobody sees and Windows PowerShell 5.1 may send, are dropped. The
+answer has the link in its one form, the key and the prefix. It says that they are well
 formed and that the key matches the prefix, and never who holds the key: compare
 the whole key with its owner by a way you trust. Refused are nothing at all
 (`contact_empty`), more than 4096 bytes (`contact_too_long`), anything but a

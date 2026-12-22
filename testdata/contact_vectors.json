@@ -183,6 +183,17 @@
    }
   },
   {
+   "name": "two byte order marks before the link and a line end after it, as Windows PowerShell 5.1 can pipe it",
+   "input_hex": "efbbbfefbbbf68747470733a2f2f706f6b652e61616d696f2e61742f6162343666326130236b65793d59345f5551517a69545739514f77616c6f4e70347a5a51365a715147497730466755314e543936436e4a450d0a",
+   "expect": {
+    "kind": "poke_link",
+    "link": "https://poke.aamio.at/ab46f2a0#key=Y4_UQQziTW9QOwaloNp4zZQ6ZqQGIw0FgU1NT96CnJE",
+    "key": "Y4_UQQziTW9QOwaloNp4zZQ6ZqQGIw0FgU1NT96CnJE",
+    "hash_prefix": "ab46f2a0",
+    "note": "Well formed. That says nothing about who holds the key: compare the whole key with its owner."
+   }
+  },
+  {
    "name": "a byte order mark before a key",
    "input_hex": "efbbbf59345f5551517a69545739514f77616c6f4e70347a5a51365a715147497730466755314e543936436e4a45",
    "expect": {
@@ -194,8 +205,19 @@
    }
   },
   {
-   "name": "two byte order marks before the link",
-   "input_hex": "efbbbfefbbbf68747470733a2f2f706f6b652e61616d696f2e61742f6162343666326130236b65793d59345f5551517a69545739514f77616c6f4e70347a5a51365a715147497730466755314e543936436e4a45",
+   "name": "three byte order marks before a key",
+   "input_hex": "efbbbfefbbbfefbbbf59345f5551517a69545739514f77616c6f4e70347a5a51365a715147497730466755314e543936436e4a45",
+   "expect": {
+    "kind": "key",
+    "link": "https://poke.aamio.at/ab46f2a0#key=Y4_UQQziTW9QOwaloNp4zZQ6ZqQGIw0FgU1NT96CnJE",
+    "key": "Y4_UQQziTW9QOwaloNp4zZQ6ZqQGIw0FgU1NT96CnJE",
+    "hash_prefix": "ab46f2a0",
+    "note": "Well formed. That says nothing about who holds the key: compare the whole key with its owner."
+   }
+  },
+  {
+   "name": "a space between two byte order marks",
+   "input_hex": "efbbbf20efbbbf68747470733a2f2f706f6b652e61616d696f2e61742f6162343666326130236b65793d59345f5551517a69545739514f77616c6f4e70347a5a51365a715147497730466755314e543936436e4a45",
    "expect": {
     "error_code": "contact_unknown"
    }
@@ -224,6 +246,13 @@
   {
    "name": "a byte order mark and a line end",
    "input_hex": "efbbbf0d0a",
+   "expect": {
+    "error_code": "contact_empty"
+   }
+  },
+  {
+   "name": "two byte order marks and a line end",
+   "input_hex": "efbbbfefbbbf0d0a",
    "expect": {
     "error_code": "contact_empty"
    }
