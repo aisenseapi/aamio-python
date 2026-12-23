@@ -32,12 +32,16 @@ def name_on_disk(name):
 
 
 def read_bytes(path, limit=LIMIT):
-    with os.fdopen(os.open(path, os.O_RDONLY | getattr(os, "O_BINARY", 0) |
-                           getattr(os, "O_NONBLOCK", 0)), "rb") as source:
-        info = os.fstat(source.fileno())
+    descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0))
+    try:
+        # Asked before a stream is made of it: outside Windows a folder opens, and the stream is what fails on it.
+        info = os.fstat(descriptor)
         if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
             raise Invalid("file_limit", f"Select a regular file of at most {limit} bytes.")
-        data = source.read(limit + 1)
+        with os.fdopen(descriptor, "rb", closefd=False) as source:
+            data = source.read(limit + 1)
+    finally:
+        os.close(descriptor)
     if len(data) > limit:
         raise Invalid("file_limit", f"Select a file of at most {limit} bytes.")
     return data

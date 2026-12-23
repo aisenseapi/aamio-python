@@ -134,6 +134,8 @@ While the receiver waits for an offer in the inbox, it renews the public presenc
 
 The inbox lives for an hour, and the runtime gives it a new address when less than three minutes are left. When that happens while a transfer waits, the add-on reads both the new and the old inbox until the old one expires, and puts the new one in presence. What is sent after that asks for answers at the new one. A channel of its own, from a poke or from `--open-channel`, is not renewed, because a new channel has a new address the partner does not know.
 
+A break in the connection does not end a wait. The program says `No answer from aamio` once for each break, asks again with growing pauses and goes on when the answer comes, until `--timeout` runs out. A message that breaks off while it is being sent is not sent again, since it may have arrived. The program then ends with 1, and you check the received file before a new transfer.
+
 `--timeout 180` before `send` or `receive` sets the wait of each phase in seconds. The exit code is
 
 - 0 when the transfer is done,

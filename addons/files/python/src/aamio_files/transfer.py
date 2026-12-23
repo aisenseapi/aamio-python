@@ -157,6 +157,7 @@ class Link:
         self.timeout = timeout
         self.pending = deque()
         self.held_by_others = set()
+        self.silent = False
         # The inbox is the runtime's, and the runtime renews it before it expires: a new address,
         # while the old one is read on until it ends, since a partner may have written there already.
         self.follows_inbox = channel.label == "inbox"
@@ -228,16 +229,32 @@ class Link:
                 time.sleep(0.25)
             raise TransferError(f"AAMIO has not confirmed {frame['kind']}. Check aamio outbox before you try again.")
 
+    def ask(self, reader, wait, limit):
+        """One read of a channel, or None when it says nothing about the channel and is to be asked again: a rate limit,
+        a connection that broke, a service or a proxy on its way up. Until 0.5.1 one such answer ended a transfer that
+        had minutes left to wait. Said once for each stretch without an answer."""
+        status, page = self.runtime.client.read(reader.channel.w, reader.channel.read_key, reader.after, wait=wait, limit=limit)
+        if status == 429:
+            return None
+        if status == 0 or status >= 500:
+            if not self.silent:
+                print(f"No answer from aamio ({f'HTTP {status}' if status else 'no connection'}). Trying again.",
+                      file=sys.stderr, flush=True)
+            self.silent = True
+            return None
+        self.silent = False
+        return status, page
+
     def read_batch(self, end):
         outcome = "empty"
         for reader in list(self.readers):
             newest = reader is self.readers[-1]
             # Only the newest channel is waited on; an older one is looked at in passing.
             wait = min(3, max(0, int(end - time.monotonic()))) if newest else 0
-            status, page = self.runtime.client.read(reader.channel.w, reader.channel.read_key,
-                                                   reader.after, wait=wait, limit=32)
-            if status == 429:
-                return "limit"
+            answer = self.ask(reader, wait, 32)
+            if answer is None:
+                return "again"
+            status, page = answer
             why = self.ended(reader, status, page)
             if why is not None:
                 if not newest:
@@ -272,9 +289,9 @@ class Link:
                     self.runtime.publish_presence()
                 outcome = self.read_batch(end)
                 if outcome != "messages":
-                    delay = backoff if outcome == "limit" else 0.25
+                    delay = backoff if outcome == "again" else 0.25
                     time.sleep(min(delay, max(0, end - time.monotonic())))
-                backoff = min(8, backoff * 2) if outcome == "limit" else 0.5
+                backoff = min(8, backoff * 2) if outcome == "again" else 0.5
                 continue
             entry = self.pending.popleft()
             reader = entry.get("_reader") or self.readers[-1]
@@ -320,9 +337,16 @@ class Link:
     def start_fresh(self):
         """What the channels hold now came before this receive started: an offer among it is passed over, as one a
         sender gave up on may be (the field test of 9 December 2026). The service's count of the thread marks it,
-        so no clock is asked."""
+        so no clock is asked. Without that count an old offer would be taken for a new one, so it is asked for until it
+        comes."""
+        end, backoff = time.monotonic() + self.timeout, 0.5
         for reader in self.readers:
-            status, page = self.runtime.client.read(reader.channel.w, reader.channel.read_key, reader.after, wait=0, limit=1)
+            while (answer := self.ask(reader, 0, 1)) is None:
+                if time.monotonic() >= end:
+                    raise TimedOut("Timed out waiting for aamio to answer.")
+                time.sleep(min(backoff, max(0, end - time.monotonic())))
+                backoff = min(8, backoff * 2)
+            status, page = answer
             why = self.ended(reader, status, page)
             if why is not None:
                 raise ChannelGone(why)
@@ -570,8 +594,11 @@ def storage_notice(store):
 
 def _ask_line(question):
     print(question, end="", flush=True)
-    # input() also returns a partial line at EOF. Require a submitted answer.
-    line = sys.stdin.readline()
+    # input() also returns a partial line at EOF. Require a submitted answer. Read as bytes: the answers are ASCII, and a
+    # byte order mark is the same three bytes whatever code page Python would read the pipe in.
+    line = getattr(sys.stdin, "buffer", sys.stdin).readline()
+    if isinstance(line, bytes):
+        line = line.decode("utf-8", "replace")
     return line if line.endswith("\n") else ""
 
 
@@ -580,8 +607,12 @@ def _accepts(question, confirm=_ask_line):
         line = confirm(question + " [y/N] ")
     except EOFError:
         return False
-    return (isinstance(line, str) and line.isascii()
-            and line.strip(" \t\r\n").lower() in {"y", "yes", "ja"})
+    if not isinstance(line, str):
+        return False
+    # Windows PowerShell 5.1 puts a byte order mark before what it pipes when its window is UTF-8, and one more when
+    # $OutputEncoding is UTF-8. Nobody typed it.
+    line = line.lstrip("\ufeff")
+    return line.isascii() and line.strip(" \t\r\n").lower() in {"y", "yes", "ja"}
 
 
 def send_file(link, addon, path, timeout, log=NO_LOG, *, provider=None, allow_storage=False):

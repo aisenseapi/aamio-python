@@ -14,6 +14,13 @@ entry says what changed for somebody using it.
   unchanged.
 - An answer needs its Enter. 0.5.0 also took a `ja` from input that ended right after the word, as `printf ja` gives
   through a pipe. That is a no now, and `echo ja` is still a yes to an ordinary offer.
+- A yes piped from Windows PowerShell 5.1 counts. In a window that is UTF-8 it puts an invisible byte order mark before
+  what it pipes, and that made the answer a no.
+- A break in the connection no longer ends a transfer that is waiting. When the connection fails, or something on the way
+  answers with HTTP 5xx, the program says so once, asks again with growing pauses and goes on when the answer comes, until
+  `--timeout` runs out. Up to 0.5.0 one such answer stopped the wait at either end, also when the file was already saved.
+- A folder given as the file to send is refused in plain words and with exit code 2 on Linux and macOS, as in the Node and
+  PHP editions. It was `[Errno 21] Is a directory` and exit code 1.
 - The format-1 vectors give the reasons of the accept rules in English. Check another edition, or a copy of the browser
   core, against the vectors of its own version.
 - The guide in the package's README is in English.

@@ -1,6 +1,7 @@
 import base64
 from contextlib import redirect_stderr, redirect_stdout
 import hashlib
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import io
 import json
 import math
@@ -9,6 +10,7 @@ from pathlib import Path
 import stat
 import sys
 import tempfile
+import threading
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,7 +24,7 @@ if os.environ.get("AA_FILES_INSTALLED") == "1":
         raise ImportError("The wheel test imported aamio_files from another directory")
 from aamio_files.process import handle
 from aamio_files.transfer import (SMALL_CONTENT, SMALL_LEAST, CarriedLink, ChannelGone, Link, Refused, TransferError, Unconfirmed,
-                                  carried_size, main, receive_file, send_file, spoken)
+                                  _accepts, _ask_line, carried_size, main, receive_file, send_file, spoken)
 from aamio_files.translog import TransferLog
 from types import SimpleNamespace
 from unittest.mock import ANY, Mock, patch
@@ -55,6 +57,19 @@ class FileTests(unittest.TestCase):
         self.source.write_bytes(b"x" * (files.LIMIT + 1))
         with self.assertRaises(files.Invalid):
             files.offer(self.source)
+
+    def test_a_folder_is_not_a_file_to_send(self):
+        # Windows does not open a folder as a file, and says so itself. Elsewhere it opens, and the refusal is this one,
+        # as in the Node and PHP editions. Up to 0.5.0 it was "[Errno 21] Is a directory: 3" there.
+        expected = PermissionError if os.name == "nt" else files.Invalid
+        held = len(os.listdir("/proc/self/fd")) if os.path.isdir("/proc/self/fd") else None
+        with self.assertRaises(expected) as refused:
+            files.offer(self.dest)
+        if os.name != "nt":
+            self.assertEqual((refused.exception.reason, str(refused.exception)),
+                             ("file_limit", "Select a regular file of at most 16384 bytes."))
+        if held is not None:
+            self.assertEqual(len(os.listdir("/proc/self/fd")), held)
 
     def test_the_limit_is_the_16_kib_both_sides_promise(self):
         # In numbers, not files.LIMIT: a version with another limit would offer what
@@ -410,6 +425,106 @@ class ChannelEnd(TransferBase):
                 self.assertIn(str(error), said.getvalue())
 
 
+class Outage(TransferBase):
+    """What says nothing about the channel does not end a wait: the connection broke, or something on the way answered."""
+    NOTHING = (0, {"error": "no response", "detail": "RemoteDisconnected"})
+
+    def link(self, answers, timeout=10):
+        channel = a_channel("a" * 20)
+        rt = a_runtime(self.root, channel)
+        rt.client.read.side_effect = answers
+        rt._read_entry.side_effect = lambda channel, raw: dict(self.entry(raw["frame"]), seq=raw["seq"])
+        return rt, Link(rt, "Kari", channel, timeout)
+
+    def raw(self, seq, frame):
+        return {"seq": seq, "from": "peer", "verified": True, "frame": frame}
+
+    def test_a_break_is_waited_out_with_growing_pauses_and_said_once(self):
+        saved = files.control("saved", self.offer)
+        rt, link = self.link([self.NOTHING, (502, "<html>"), (429, {}), self.NOTHING, (200, a_page("a" * 20)), (503, None),
+                              (200, a_page("a" * 20, self.raw(1, saved)))])
+        with patch("aamio_files.transfer.time.sleep") as pause, redirect_stderr(io.StringIO()) as said:
+            self.assertEqual(link.wait(("saved",), 60, self.offer), saved)
+        self.assertEqual([call.args[0] for call in pause.call_args_list], [0.5, 1.0, 2.0, 4.0, 0.25, 0.5])
+        # Once for each stretch without an answer, and not at all for a rate limit.
+        self.assertEqual(said.getvalue().splitlines(), ["No answer from aamio (no connection). Trying again.",
+                                                        "No answer from aamio (HTTP 503). Trying again."])
+
+    def test_a_break_that_lasts_ends_when_the_wait_does(self):
+        rt, link = self.link(lambda *asked, **more: self.NOTHING)
+        with self.clocked(), redirect_stderr(io.StringIO()) as said, \
+                self.assertRaisesRegex(TransferError, "Timed out waiting for offer"):
+            link.wait(("offer",), 60)
+        self.assertIn(rt.client.read.call_count, range(8, 14), "asked again and again, and not in a hurry")
+        self.assertEqual(said.getvalue().count("No answer from aamio"), 1)
+
+    def test_an_answer_about_the_read_itself_still_ends_the_wait_at_once(self):
+        for status in (302, 400, 401, 403, 404):
+            with self.subTest(status=status):
+                rt, link = self.link([(status, {"error": "no"})])
+                with self.clocked(), self.assertRaisesRegex(TransferError, f"Could not read the file channel .HTTP {status}"):
+                    link.wait(("offer",), 10)
+                self.assertEqual(rt.client.read.call_count, 1)
+
+    def test_a_receive_asks_until_it_knows_what_was_there_before_it_started(self):
+        old = dict(self.offer, id="1" * 32)
+        first, second = self.raw(1, old), self.raw(2, self.offer)
+        rt, link = self.link([self.NOTHING, (502, "<html>"), (429, {}), (200, a_page("a" * 20, first, count=1)),
+                              (200, a_page("a" * 20, first, second, count=2))])
+        with self.clocked(), redirect_stdout(io.StringIO()) as said, redirect_stderr(io.StringIO()):
+            link.start_fresh()
+            self.assertEqual(link.readers[0].floor, 1)
+            self.assertEqual(link.wait(("offer",), 10), self.offer)
+        self.assertIn(old["id"], said.getvalue())
+        rt, link = self.link(lambda *asked, **more: self.NOTHING)
+        with self.clocked(), redirect_stderr(io.StringIO()), \
+                self.assertRaisesRegex(TransferError, "Timed out waiting for aamio to answer"):
+            link.start_fresh()
+
+    def test_a_connection_that_is_dropped_is_such_a_break_to_the_core(self):
+        # With the core's own client, since what it answers for a dropped connection is what the wait goes by.
+        from aamio.client import AamioClient
+        page = json.dumps(a_page("a" * 20, {"seq": 1, "from": None, "sig": None, "body": "-", "at": 1})).encode()
+        asked = []
+
+        class Service(BaseHTTPRequestHandler):
+            def do_GET(self):
+                asked.append(self.path)
+                if len(asked) == 1:
+                    self.close_connection = True  # nothing is answered
+                    return
+                if len(asked) == 2:
+                    self.send_response(200)
+                    self.send_header("Content-Length", "500")
+                    self.end_headers()
+                    self.wfile.write(b'{"exists": tr')  # and the rest never comes
+                    self.close_connection = True
+                    return
+                self.send_response(502 if len(asked) == 3 else 200)
+                self.send_header("Content-Length", str(len(page)))
+                self.end_headers()
+                self.wfile.write(page)
+
+            def log_message(self, *words):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Service)
+        self.addCleanup(server.server_close)
+        thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 10)
+        self.addCleanup(server.shutdown)
+        rt, link = self.link(None)
+        with patch.dict(os.environ, {"NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}):
+            rt.client = AamioClient(f"http://127.0.0.1:{server.server_port}")
+        with patch("aamio_files.transfer.time.sleep") as pause, redirect_stderr(io.StringIO()) as said:
+            outcomes = [link.read_batch(0) for _ in range(4)]
+        self.assertEqual(outcomes, ["again", "again", "again", "messages"])
+        self.assertEqual([line for line in said.getvalue().splitlines() if line.startswith("No answer")],
+                         ["No answer from aamio (no connection). Trying again."])
+        pause.assert_not_called()
+
+
 class InboxRenewal(TransferBase):
     def test_a_renewed_inbox_is_read_beside_the_old_one_until_the_old_one_ends(self):
         old, new = a_channel("a" * 20), a_channel("c" * 20)
@@ -588,14 +703,29 @@ class Consent(TransferBase):
         refused.confirm.assert_not_called()
 
     def test_without_rules_the_owner_is_asked_as_before(self):
-        yes = ("y", "Y", "yes", "Yes", " YES\t", "ja", "JA")
-        no = ("", " ", "n", "NO", "nei", "j", "yesterday", "yes please", "ja!", "yes\0", "yeſ", None, True, EOFError)
+        yes = ("y", "Y", "yes", "Yes", " YES\t", "ja", "JA", "\ufeffy", "\ufeff\ufeffJA")
+        no = ("", " ", "n", "NO", "nei", "j", "yesterday", "yes please", "ja!", "yes\0", "yeſ", "\ufeff", "\ufeffn", "y\ufeff",
+              " \ufeffy", None, True, EOFError)
         for answer in yes + no:
             expected = ["accept", "saved"] if answer in yes else ["decline"]
             with self.subTest(answer=answer):
                 asked = self.receive(answer=answer)
                 asked.confirm.assert_called_once_with("Accept and save this file? [y/N] ")
                 self.assertEqual(asked.sent, expected)
+
+    def test_the_mark_windows_powershell_puts_before_a_piped_answer_is_no_part_of_it(self):
+        # 'y' | aamio-files receive ..., from Windows PowerShell 5.1 in a window that is UTF-8. Python reads the pipe in the
+        # code page of the machine, where the mark is three characters.
+        mark = b"\xef\xbb\xbf"
+        for encoding in ("utf-8", "cp1252", "cp850"):
+            for piped, taken in ((mark + b"y\r\n", True), (mark + mark + b"JA\r\n", True), (b"yes\n", True), (mark + b"n\r\n", False),
+                                 (mark + b"\r\n", False), (mark + b"y", False), (mark, False), (b"y" + mark + b"\r\n", False),
+                                 (b"\xff\xfey\0\r\0\n\0", False)):
+                with self.subTest(encoding=encoding, piped=piped):
+                    stdin = io.TextIOWrapper(io.BytesIO(piped), encoding=encoding)
+                    with patch.object(sys, "stdin", stdin), redirect_stdout(io.StringIO()) as out:
+                        self.assertIs(_accepts("Accept and save this file?", _ask_line), taken)
+                    self.assertEqual(out.getvalue(), "Accept and save this file? [y/N] ")
 
     def test_a_name_another_file_has_declines_the_offer_before_the_content_is_asked_for(self):
         place, content = self.dest / self.offer["name"], self.source.read_bytes()
