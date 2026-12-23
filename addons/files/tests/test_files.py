@@ -187,9 +187,9 @@ class FileTests(unittest.TestCase):
             # passed over for one is no longer rare, and the receiver waited on without a word (the release check of
             # 11 December 2026).
             self.assertEqual(len(said.getvalue().splitlines()), 1)
-            self.assertIn("Hoppet over en melding fra Kari", said.getvalue())
+            self.assertIn("Skipped a message from Kari", said.getvalue())
             self.assertIn("d" * 20, said.getvalue())
-            self.assertIn("bundet til en annen nøkkel", said.getvalue())
+            self.assertIn("bound to another key", said.getvalue())
         finally:
             rt.close()
 
@@ -227,16 +227,16 @@ class FileTests(unittest.TestCase):
             self.assertIs(link.wait(("accept",), 10, self.offer), ok)
         self.assertEqual((link.address, runtime.peers, runtime.tried), ("b" * 20, {"b" * 20: "peer"}, 1))
         self.assertEqual(len(said.getvalue().splitlines()), 1)
-        self.assertIn("Svaradressen fra PC er ikke skrevet ned i dette hjemmet", said.getvalue())
+        self.assertIn("The reply address from PC is not saved in this home", said.getvalue())
         self.assertIn("Access is denied", said.getvalue())
         self.assertIn("aamio read", said.getvalue())
 
     def test_unconfirmed_storage(self):
         link = Mock(partner="Kari")
-        link.wait.side_effect = [files.control("accept", self.offer), TransferError("tidsavbrudd")]
+        link.wait.side_effect = [files.control("accept", self.offer), TransferError("timed out")]
         addon = Mock()
         addon.call.side_effect = [self.offer, self.packet]
-        with self.assertRaisesRegex(TransferError, "Lagring er ubekreftet"):
+        with self.assertRaisesRegex(TransferError, "Saving is not confirmed"):
             send_file(link, addon, self.source, 1)
 
     def test_presence_during_long_offer_wait(self):
@@ -280,7 +280,7 @@ class FileTests(unittest.TestCase):
                      patch("time.monotonic", side_effect=lambda: now), \
                      patch("time.sleep", side_effect=advance):
                     Runtime.publish_presence(rt, force=True)
-                    with self.assertRaisesRegex(TransferError, "Tidsavbrudd"):
+                    with self.assertRaisesRegex(TransferError, "Timed out"):
                         link.wait((kind,), 135)
                 self.assertEqual(len(registrations) - 1, expected_renewals)
                 self.assertEqual(now - registrations[-1] < PRESENCE_TTL, bool(expected_renewals))
@@ -376,7 +376,7 @@ class ChannelEnd(TransferBase):
             "reset": (200, a_page("a" * 20, reset={"after": 3, "newest": 0})),
             "restarted": (200, a_page("a" * 20, instance="other")),
         }
-        for label, advice in (("inbox", "på nytt"), ("files-1", "--open-channel")):
+        for label, advice in (("inbox", "Start again to get a new inbox"), ("files-1", "--open-channel")):
             for name, answer in answers.items():
                 with self.subTest(label=label, answer=name):
                     channel = a_channel("a" * 20, label)
@@ -403,7 +403,7 @@ class ChannelEnd(TransferBase):
         self.assertIn(channel.w, str(ended.exception))
 
     def test_a_channel_gone_exits_with_3_and_other_trouble_with_1(self):
-        for error, code in ((ChannelGone("Kanalen er borte."), 3), (TransferError("Noe annet gikk galt."), 1)):
+        for error, code in ((ChannelGone("The channel is gone."), 3), (TransferError("Something else went wrong."), 1)):
             with self.subTest(code=code), patch("aamio_files.transfer.run", side_effect=error), \
                     redirect_stderr(io.StringIO()) as said:
                 self.assertEqual(main(), code)
@@ -443,7 +443,7 @@ class InboxRenewal(TransferBase):
         rt = a_runtime(self.root, channel)
         rt.client.read.return_value = (200, a_page(channel.w))
         link = Link(rt, "Kari", channel, 10)
-        with self.clocked(), self.assertRaisesRegex(TransferError, "Tidsavbrudd"):
+        with self.clocked(), self.assertRaisesRegex(TransferError, "Timed out"):
             link.wait(("offer",), 10)
         rt.ensure_inbox.assert_not_called()
         rt.publish_presence.assert_not_called()
@@ -500,7 +500,7 @@ class Command(CommandBase):
         done = self.cli("receive", "Kari", str(self.dest), "--open-channel", runtime=rt)
         self.assertEqual(done.code, 0, done.err)
         rt.open_channel_with.assert_called_once_with("peer", 1800, ANY, None)
-        self.assertIn("ikke sendt", done.out)
+        self.assertIn("The address was not sent to anyone.", done.out)
 
     def test_wrong_words_stop_before_the_home_is_opened(self):
         for words in (("--channel", "poke-1", "receive", "Kari", ".", "--open-channel"),
@@ -552,15 +552,15 @@ class AcceptRules(unittest.TestCase):
         def decide(*rules):
             return accept_rules.decide(accept_rules.parse_rules(list(rules)), offer)
 
-        self.assertEqual(decide("name=rapport-*.txt"), (True, "regel 1 passet"))
-        self.assertEqual(decide("name=x.txt", "sha256=" + "a" * 64), (True, "regel 2 passet"))
-        self.assertEqual(decide("name=rapport-?.txt,max-bytes=100,sha256=" + "a" * 64), (True, "regel 1 passet"))
+        self.assertEqual(decide("name=rapport-*.txt"), (True, "rule 1 fits"))
+        self.assertEqual(decide("name=x.txt", "sha256=" + "a" * 64), (True, "rule 2 fits"))
+        self.assertEqual(decide("name=rapport-?.txt,max-bytes=100,sha256=" + "a" * 64), (True, "rule 1 fits"))
         for rules in (("name=rapport-*.txt,max-bytes=99",), ("name=Rapport-*.txt",), ("sha256=" + "b" * 64,),
                       ("name=rapport-*.txt,sha256=" + "b" * 64,), ("name=rapport-?.txt,max-bytes=99", "name=*.csv")):
             with self.subTest(rules=rules):
                 ok, why = decide(*rules)
                 self.assertFalse(ok)
-                self.assertTrue(why.startswith("ingen regel passet"), why)
+                self.assertTrue(why.startswith("no rule fits"), why)
 
 
 class Consent(TransferBase):
@@ -571,7 +571,7 @@ class Consent(TransferBase):
         addon = Mock()
         stored = {"path": str(self.dest / self.offer["name"]), "receipt": files.control("saved", self.offer)}
         addon.call.side_effect = [self.offer, stored]
-        confirm = Mock(return_value=answer)
+        confirm = Mock(side_effect=EOFError) if answer is EOFError else Mock(return_value=answer)
         log = Recorder()
         with redirect_stdout(io.StringIO()) as out:
             result = receive_file(link, addon, self.dest, 5, confirm=confirm, rules=list(rules), log=log)
@@ -582,16 +582,19 @@ class Consent(TransferBase):
         took = self.receive(accept_rules.parse_rules(["name=*.txt", "name=m*.csv,max-bytes=100"]))
         self.assertEqual((took.result, took.sent), (True, ["accept", "saved"]))
         took.confirm.assert_not_called()
-        self.assertIn("regel 2", took.out)
+        self.assertIn("Accepted: rule 2 fits", took.out)
         refused = self.receive(accept_rules.parse_rules(["name=m*.csv,max-bytes=7"]), answer="ja")
         self.assertEqual((refused.result, refused.sent), (False, ["decline"]))
         refused.confirm.assert_not_called()
 
     def test_without_rules_the_owner_is_asked_as_before(self):
-        for answer, expected in (("ja", ["accept", "saved"]), ("nei", ["decline"])):
+        yes = ("y", "Y", "yes", "Yes", " YES\t", "ja", "JA")
+        no = ("", " ", "n", "NO", "nei", "j", "yesterday", "yes please", "ja!", "yes\0", "yeſ", None, True, EOFError)
+        for answer in yes + no:
+            expected = ["accept", "saved"] if answer in yes else ["decline"]
             with self.subTest(answer=answer):
                 asked = self.receive(answer=answer)
-                asked.confirm.assert_called_once()
+                asked.confirm.assert_called_once_with("Accept and save this file? [y/N] ")
                 self.assertEqual(asked.sent, expected)
 
     def test_a_name_another_file_has_declines_the_offer_before_the_content_is_asked_for(self):
@@ -605,8 +608,8 @@ class Consent(TransferBase):
                     self.assertEqual((refused.result, refused.sent), (False, ["decline"]))
                     refused.confirm.assert_not_called()
                     self.assertEqual(refused.log.events, ["offer_received", "declined"])
-                    self.assertIn("mottaksmappa har en annen fil med navnet måling.csv, og den blir ikke overskrevet", refused.out)
-                    self.assertNotIn("Godtatt", refused.out)
+                    self.assertIn("the receiving folder has another file named måling.csv, and it is not overwritten", refused.out)
+                    self.assertNotIn("Accepted", refused.out)
                     if other is None:
                         place.rmdir()
                     else:
@@ -621,8 +624,8 @@ class Consent(TransferBase):
         place.write_bytes(b"x")
         unfit = self.receive(accept_rules.parse_rules(["name=*.txt"]))
         self.assertEqual(unfit.sent, ["decline"])
-        self.assertIn("ingen regel passet", unfit.out)
-        self.assertNotIn("annen fil", unfit.out)
+        self.assertIn("Declined: no rule fits", unfit.out)
+        self.assertNotIn("another file", unfit.out)
 
     @unittest.skipIf(os.name == "nt", "a link needs a right of its own on Windows")
     def test_a_link_with_the_name_is_in_the_way_also_when_it_leads_to_the_same_bytes_or_nowhere(self):
@@ -649,12 +652,12 @@ class Consent(TransferBase):
         link.wait.side_effect = [self.offer, self.packet]
         addon = Mock()
         addon.call.side_effect = [self.offer, {"path": str(self.dest / self.offer["name"]), "receipt": files.control("saved", self.offer)}]
-        link.describe.return_value = "Via: lora, omtrent 9 s"
+        link.describe.return_value = "Via: lora, about 9 s"
         with redirect_stdout(io.StringIO()) as said:
             receive_file(link, addon, self.dest, 5, rules=accept_rules.parse_rules(["name=måling.csv"]))
         link.phase_seconds.assert_called_once_with(5, self.offer["size"])
         self.assertIs(link.wait.call_args_list[1].args[1], link.phase_seconds.return_value)
-        self.assertIn("Via: lora, omtrent 9 s", said.getvalue())
+        self.assertIn("Via: lora, about 9 s", said.getvalue())
 
     def test_the_reply_address_the_offer_named_is_shown_where_there_is_one(self):
         """The short field round of 11 December 2026: receive took a file and bound the reply address its signed offer
@@ -675,9 +678,9 @@ class Consent(TransferBase):
         with redirect_stdout(io.StringIO()) as said:
             self.assertTrue(receive_file(link, addon, self.dest, 5, rules=accept_rules.parse_rules(["name=måling.csv"])))
         lines = said.getvalue().splitlines()
-        self.assertEqual([line for line in lines if line.startswith("Svaradresse")], ["Svaradresse: " + "b" * 20])
+        self.assertEqual([line for line in lines if line.startswith("Reply address")], ["Reply address: " + "b" * 20])
         shown, sender, asked = (next(n for n, line in enumerate(lines) if line.startswith(word))
-                                for word in ("Svaradresse:", "Avsender:", "Mål:"))
+                                for word in ("Reply address:", "Sender:", "Destination:"))
         self.assertTrue(sender < shown < asked, lines)
         self.assertEqual(link.reply_address(), "b" * 20)
 
@@ -688,15 +691,15 @@ class Consent(TransferBase):
         over_radio.settle.return_value = []
         over_radio.wait.side_effect = [self.offer, self.packet]
         over_radio.reply_address.return_value = None
-        over_radio.describe.return_value = "Via: lora, minst 9 s på mediet"
+        over_radio.describe.return_value = "Via: lora, at least 9 s on the medium"
         addon = Mock()
         addon.call.side_effect = [self.offer, stored]
         with redirect_stdout(io.StringIO()) as said:
             receive_file(over_radio, addon, self.dest, 5, rules=accept_rules.parse_rules(["name=måling.csv"]))
         self.assertIn("Via: lora", said.getvalue())
-        self.assertNotIn("Svaradresse", said.getvalue())
+        self.assertNotIn("Reply address", said.getvalue())
         # And only an address is ever shown: what is no text is left out, as for the line about the medium.
-        self.assertNotIn("Svaradresse", self.receive(accept_rules.parse_rules(["name=måling.csv"])).out)
+        self.assertNotIn("Reply address", self.receive(accept_rules.parse_rules(["name=måling.csv"])).out)
 
     def test_the_events_of_a_transfer_come_in_order_and_the_sender_says_its_id(self):
         took = self.receive(accept_rules.parse_rules(["name=måling.csv"]))
@@ -800,11 +803,11 @@ class Carried(TransferBase):
                 with self.assertRaises(TransferError) as stopped:
                     CarriedLink(rt, {"key": "peer", "name": "Kari"}, 10, 600)
                 said = str(stopped.exception)
-                self.assertIn("aamio 0.7.16 eller nyere", said)
+                self.assertIn("aamio 0.7.16 or later", said)
                 self.assertIn("--no-index", said)
-                self.assertIn("aamio %s" % aamio.__version__, said)
+                self.assertIn("The aamio loaded here is %s, from" % aamio.__version__, said)
                 self.assertIn(os.path.dirname(os.path.abspath(aamio.__file__)), said)
-                self.assertIn("Ingenting er sendt eller tatt imot.", said)
+                self.assertIn("Nothing was sent or received.", said)
                 self.assertEqual(service.started, 0)
                 rt.send.assert_not_called()
 
@@ -832,7 +835,7 @@ class Carried(TransferBase):
 
     def test_a_wait_with_nothing_for_it_ends_in_a_timeout(self):
         rt, link = self.link()
-        with self.clocked(), self.assertRaisesRegex(TransferError, "Tidsavbrudd"):
+        with self.clocked(), self.assertRaisesRegex(TransferError, "Timed out"):
             link.wait(("accept",), 10, self.offer)
 
     def test_a_file_too_large_for_one_message_on_the_medium_stops_before_the_offer(self):
@@ -850,7 +853,7 @@ class Carried(TransferBase):
 
     def test_a_readable_route_takes_no_file(self):
         rt, link = self.link(FakeService(sealed=False))
-        with redirect_stdout(io.StringIO()), self.assertRaisesRegex(Refused, "forseglet"):
+        with redirect_stdout(io.StringIO()), self.assertRaisesRegex(Refused, "only sent sealed"):
             link.before_offer(self.offer)
 
     def test_a_transfer_slower_than_the_owner_allows_stops_before_the_offer(self):
@@ -861,11 +864,11 @@ class Carried(TransferBase):
         with redirect_stdout(io.StringIO()), self.assertRaises(Refused) as stopped:
             link.before_offer(offer)
         self.assertIn("--max-seconds", str(stopped.exception))
-        self.assertIn("minst %d s" % int(expected), str(stopped.exception))
+        self.assertIn("at least %d s" % int(expected), str(stopped.exception))
         rt, link = self.link(FakeService(least_per_byte=0.05), max_seconds=math.ceil(expected))
         with redirect_stdout(io.StringIO()) as said:
             link.before_offer(offer)
-        self.assertIn("minst %d s" % int(expected), said.getvalue())
+        self.assertIn("at least %d s" % int(expected), said.getvalue())
         # The limit is held against the time the frames take, and not against how long a send waits for them: over LoRa
         # in the field round of 10 December 2026 a file of 8 KiB was stopped at 612 s of waiting, and took a third of it.
         rt, link = self.link(FakeService(seconds_per_byte=1.0, least_per_byte=0.01), max_seconds=600)
@@ -940,10 +943,10 @@ class CarriedCommand(CommandBase):
                 self.assertEqual(self.cli("send", "Kari", str(self.source), "--max-seconds", value).code, ("usage", 2))
 
     def test_a_refusal_before_sending_exits_with_2(self):
-        with patch("aamio_files.transfer.run", side_effect=Refused("For stor for lora.")), \
+        with patch("aamio_files.transfer.run", side_effect=Refused("Too large for lora.")), \
                 redirect_stderr(io.StringIO()) as said:
             self.assertEqual(main(), 2)
-        self.assertIn("For stor for lora.", said.getvalue())
+        self.assertIn("Too large for lora.", said.getvalue())
 
 
 class FieldTest(CommandBase):
@@ -956,18 +959,22 @@ class FieldTest(CommandBase):
         self.assertIn("aamio addon enable files", done.err)
         done.made.assert_not_called()
 
-    def test_a_refusal_of_the_add_on_is_said_in_norwegian_and_an_unknown_one_as_it_came(self):
+    def test_a_refusal_of_the_add_on_is_said_in_its_own_words(self):
+        """The words an agent gets over MCP and the ones on the terminal are the same, so one text can be looked up for
+        both. A refusal without a fix is said with its error, and one without either as a refusal."""
         from aamio_files.transfer import Addon
-        for reason, fix, said in (("file_limit", "Select a regular file of at most 16384 bytes.", "Velg en vanlig fil på høyst 16384 byte"),
-                                  ("invalid_name", "Use a short filename with letters.", "Bruk et kort filnavn"),
-                                  ("content_changed", "The contents do not match.", "Innholdet stemmer ikke"),
-                                  ("name_in_use", "Check the destination file.", "Ingen fil ble overskrevet"),
-                                  ("something_new", "A fix the host does not know.", "A fix the host does not know.")):
-            with self.subTest(reason=reason):
-                answer = subprocess_result(2, json.dumps({"reason": reason, "fix": fix}))
-                with patch("aamio_files.transfer.subprocess.run", return_value=answer), self.assertRaises(TransferError) as refused:
+        for answer, said in (({"reason": "file_limit", "fix": "Select a regular file of at most 16384 bytes."}, "Select a regular file of at most 16384 bytes."),
+                             ({"reason": "invalid_name", "fix": "Use a short filename with letters."}, "Use a short filename with letters."),
+                             ({"reason": "content_changed", "fix": "The contents do not match."}, "The contents do not match."),
+                             ({"reason": "name_in_use", "fix": "Check the destination file."}, "Check the destination file."),
+                             ({"reason": "something_new", "fix": "A fix the host does not know."}, "A fix the host does not know."),
+                             ({"error": "The add-on did not start."}, "The add-on did not start."),
+                             ({}, "The add-on refused the call.")):
+            with self.subTest(answer=answer):
+                given = subprocess_result(2, json.dumps(answer))
+                with patch("aamio_files.transfer.subprocess.run", return_value=given), self.assertRaises(TransferError) as refused:
                     Addon(self.root).call("offer", self.source)
-                self.assertIn(said, str(refused.exception))
+                self.assertEqual(str(refused.exception), said)
 
     def test_a_file_the_add_on_will_not_offer_stops_the_send_with_code_2(self):
         """A file over the add-on's own limit ended a send with 1, the code an unclear delivery has, while one too large
@@ -976,11 +983,11 @@ class FieldTest(CommandBase):
         before sending. The same answer to pack comes after the offer was accepted, and is none."""
         from aamio_files.transfer import Addon
         answer = lambda reason: subprocess_result(2, json.dumps({"reason": reason, "fix": "A fix."}))
-        for reason, said in (("file_limit", "Velg en vanlig fil på høyst 16384 byte"), ("invalid_name", "Bruk et kort filnavn")):
+        for reason in ("file_limit", "invalid_name"):
             with self.subTest(reason=reason):
                 with patch("aamio_files.transfer.subprocess.run", return_value=answer(reason)), self.assertRaises(Refused) as stopped:
                     Addon(self.root).call("offer", self.source)
-                self.assertIn(said, str(stopped.exception))
+                self.assertEqual(str(stopped.exception), "A fix.")
         for command, reason in (("pack", "file_limit"), ("pack", "invalid_name"), ("offer", "content_changed"),
                                 ("offer", "something_new"), ("store", "name_in_use")):
             with self.subTest(command=command, reason=reason):
@@ -991,7 +998,7 @@ class FieldTest(CommandBase):
                 patch("aamio_files.transfer.run", side_effect=lambda: Addon(self.root).call("offer", self.source)), \
                 redirect_stderr(io.StringIO()) as said:
             self.assertEqual(main(), 2)
-        self.assertIn("Velg en vanlig fil på høyst 16384 byte.", said.getvalue())
+        self.assertEqual(said.getvalue().strip(), "A fix.")
 
     def test_an_offer_that_came_before_the_receiver_started_is_passed_over_and_said(self):
         old = dict(self.offer, id="1" * 32)
@@ -1033,7 +1040,7 @@ class FieldTest(CommandBase):
         rt, link = Carried.link(self, FakeService(least_per_byte=0.01))
         with redirect_stdout(io.StringIO()) as said:
             link.before_offer(self.offer)
-        self.assertIn("minst", said.getvalue())
+        self.assertIn("at least", said.getvalue())
 
 
 class ArrivingService(FakeService):
@@ -1072,8 +1079,8 @@ class FieldRound(TransferBase):
 
     def test_the_time_said_is_the_time_the_frames_take_on_the_medium_and_not_how_long_a_send_waits(self):
         """Finding 14. After the test of 9 December the estimate was called the least a transfer takes, and it was the
-        core's wait for a send, with slack: over LoRa 1 KiB took 69 s against "minst 280 s" and 16 KiB 431 s against
-        "minst 986 s", and 8 KiB was stopped by the limit of 600 s. What is said, and held against the limit, is the
+        core's wait for a send, with slack: over LoRa 1 KiB took 69 s against "at least 280 s" and 16 KiB 431 s against
+        "at least 986 s", and 8 KiB was stopped by the limit of 600 s. What is said, and held against the limit, is the
         time the frames take on the medium; the wait for the file is still the core's."""
         size = self.offer["size"]
         least = 0.01 * (carried_size(size) + 3 * SMALL_LEAST)
@@ -1081,23 +1088,23 @@ class FieldRound(TransferBase):
         rt, link = self.link(FakeService(seconds_per_byte=0.05, least_per_byte=0.01), [])
         with redirect_stdout(io.StringIO()) as said:
             link.before_offer(self.offer)
-        self.assertIn("minst %d s" % int(least), said.getvalue())
+        self.assertIn("at least %d s" % int(least), said.getvalue())
         self.assertNotIn(str(round(waited)), said.getvalue())
-        self.assertIn("minst %d s" % int(least), link.describe(self.offer))
+        self.assertIn("at least %d s" % int(least), link.describe(self.offer))
         self.assertEqual(link.phase_seconds(1, size), math.ceil(3 * 0.05 * carried_size(size)))
         # A medium the frames take no time on is not said to take at least 0 s.
         rt, fast = self.link(FakeService(), [])
         with redirect_stdout(io.StringIO()) as said:
             fast.before_offer(self.offer)
-        self.assertIn("under ett sekund", said.getvalue())
-        self.assertNotIn("minst", said.getvalue())
-        self.assertIn("under ett sekund", fast.describe(self.offer))
+        self.assertIn("less than one second", said.getvalue())
+        self.assertNotIn("at least", said.getvalue())
+        self.assertIn("less than one second", fast.describe(self.offer))
 
     def test_at_least_is_whole_seconds_and_never_more_than_the_frames_take(self):
-        """The number after «minst» is one the frames have used for certain: 49.5 seconds is at least 49, and rounded
+        """The number after "at least" is one the frames have used for certain: 49.5 seconds is at least 49, and rounded
         it was said as at least 50, which a transfer on a medium that loses nothing would have beaten."""
-        for seconds, said in ((0, "under ett sekund"), (0.99, "under ett sekund"), (1, "minst 1 s"), (1.99, "minst 1 s"),
-                              (49.5, "minst 49 s"), (403.9, "minst 403 s")):
+        for seconds, said in ((0, "less than one second"), (0.99, "less than one second"), (1, "at least 1 s"), (1.99, "at least 1 s"),
+                              (49.5, "at least 49 s"), (403.9, "at least 403 s")):
             self.assertEqual(spoken(seconds), said)
 
     def test_the_receiver_waits_until_the_sender_has_the_word_that_the_file_is_saved(self):
@@ -1110,8 +1117,8 @@ class FieldRound(TransferBase):
         with timed, redirect_stdout(io.StringIO()) as said:
             self.assertIs(receive_file(link, addon, self.dest, 5, rules=accept_rules.parse_rules(["name=måling.csv"])), True)
         self.assertEqual([call.args[1] for call in rt.send.call_args_list], ["aamio-files accept", "aamio-files saved"])
-        self.assertIn("Lagret og kontrollert", said.getvalue())
-        self.assertIn("Kari har kvittert", said.getvalue())
+        self.assertIn("Saved and checked", said.getvalue())
+        self.assertIn("Kari has acknowledged that the file is saved.", said.getvalue())
         self.assertGreaterEqual(clock.now, 2.0, "it looked at least twice before the receipt was there")
         self.assertEqual(len(service.drained), 1)
 
@@ -1122,14 +1129,14 @@ class FieldRound(TransferBase):
         with timed, redirect_stdout(io.StringIO()), self.assertRaises(Unconfirmed) as left:
             receive_file(link, addon, self.dest, 5, rules=accept_rules.parse_rules(["name=måling.csv"]), log=log)
         said = str(left.exception)
-        for part in ("lagret", "Kari", "aamio read --wait", "utboksen"):
+        for part in ("saved", "Kari", "aamio read --wait", "outbox"):
             self.assertIn(part, said)
         # What goes again is taken only while the sender's command still waits: once it has ended, its aamio turns the
         # word away, the session it went in being over there, and the core here gives it up. Run end to end in the
         # release check of 11 December 2026, the message promised the word and the sender never got it.
-        for part in ("mens kommandoen hos Kari fortsatt venter", "på en annen måte"):
+        for part in ("only while the command at Kari is still waiting", "in another way"):
             self.assertIn(part, said)
-        self.assertNotIn("Til da kan Kari stå og vente", said)
+        self.assertNotIn("until then", said.lower())
         # As long as three sends of a small message wait on this medium, and at least the timeout asked for.
         self.assertEqual(link.answer_seconds(5), math.ceil(3 * 0.05 * SMALL_CONTENT))
         self.assertEqual(link.answer_seconds(1000), 1000)
@@ -1149,9 +1156,9 @@ class FieldRound(TransferBase):
         clock, timed = self.timed()
         with timed, redirect_stdout(io.StringIO()), self.assertRaises(Unconfirmed) as left:
             receive_file(link, addon, self.dest, 5, rules=rules, log=log)
-        for part in ("Fila er lagret og kontrollert her", "Kari", "alle forsøkene er brukt"):
+        for part in ("The file is saved and checked here", "Kari", "all the tries are used"):
             self.assertIn(part, str(left.exception))
-        self.assertNotIn("sendes igjen neste gang", str(left.exception), "its tries are used: nothing sends it again")
+        self.assertNotIn("is sent again the next time", str(left.exception), "its tries are used: nothing sends it again")
         self.assertEqual(log.events[-2:], ["receipt_sent", "receipt_unconfirmed"])
         # The send of the word itself got no session: nothing was sent, and nothing lies in the outbox.
         service, rt, link, addon = self.receiving([])
@@ -1161,19 +1168,19 @@ class FieldRound(TransferBase):
         clock, timed = self.timed()
         with timed, redirect_stdout(io.StringIO()), self.assertRaises(Unconfirmed) as left:
             receive_file(link, addon, self.dest, 5, rules=rules, log=log)
-        for part in ("Fila er lagret og kontrollert her", "Kari", "nothing was sent"):
+        for part in ("The file is saved and checked here", "Kari", "nothing was sent"):
             self.assertIn(part, str(left.exception))
         self.assertEqual(log.events[-2:], ["saved_local", "receipt_unconfirmed"])
         # Over HTTPS nothing is changed: what stops the word there is the error it was.
         https = Mock(partner="Kari", key="peer")
         https.wait.side_effect = [self.offer, self.packet]
-        https.send.side_effect = [None, TransferError("Tjenesten svarte ikke.")]
+        https.send.side_effect = [None, TransferError("The service did not answer.")]
         addon = Mock()
         addon.call.side_effect = [self.offer, {"path": str(self.dest / self.offer["name"]), "receipt": files.control("saved", self.offer)}]
         with redirect_stdout(io.StringIO()), self.assertRaises(TransferError) as stopped:
             receive_file(https, addon, self.dest, 5, rules=rules)
         self.assertNotIsInstance(stopped.exception, Unconfirmed)
-        self.assertEqual(str(stopped.exception), "Tjenesten svarte ikke.")
+        self.assertEqual(str(stopped.exception), "The service did not answer.")
 
     def test_what_stops_the_last_wait_ends_nothing_that_was_decided_before_it(self):
         """The last wait is for the core's own receipts, after the transfer is decided. A transport that went down then,
@@ -1199,7 +1206,7 @@ class FieldRound(TransferBase):
         clock, timed = self.timed()
         with timed, redirect_stdout(io.StringIO()) as said, redirect_stderr(io.StringIO()) as trouble:
             self.assertIs(send_file(link, addon, self.source, 5), True)
-        self.assertIn("Mottatt av Kari", said.getvalue())
+        self.assertIn("Received by Kari", said.getvalue())
         self.assertIn("did not come up", trouble.getvalue())
         # A save that failed here stays the error it was, though the word about it ran out of tries.
         service = ArrivingService(seconds_per_byte=0.05)
@@ -1207,12 +1214,12 @@ class FieldRound(TransferBase):
         service.outcomes["m-failed"] = [{"status": "unknown", "ended": None}]
         rt, link = self.link(service, [{"status": "confirmed", "mark": "m-accept"}, {"status": "handed_over", "mark": "m-failed"}])
         addon = Mock()
-        addon.call.side_effect = [self.offer, OSError("disken er full")]
+        addon.call.side_effect = [self.offer, OSError("the disk is full")]
         clock, timed = self.timed()
-        with timed, redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as trouble, self.assertRaisesRegex(OSError, "disken er full"):
+        with timed, redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as trouble, self.assertRaisesRegex(OSError, "the disk is full"):
             receive_file(link, addon, self.dest, 5, rules=accept_rules.parse_rules(["name=måling.csv"]))
-        self.assertIn("alle forsøkene er brukt", trouble.getvalue())
-        self.assertNotIn("utboksen", trouble.getvalue(), "nothing sends it again, so nothing says that it waits there")
+        self.assertIn("all the tries are used", trouble.getvalue())
+        self.assertNotIn("outbox", trouble.getvalue(), "nothing sends it again, so nothing says that it waits there")
         # And a decline whose tries ran out is a decline all the same, with what became of it said.
         service = ArrivingService(seconds_per_byte=0.05)
         service.pending = [carried(self.offer, "offer-in")]
@@ -1223,8 +1230,8 @@ class FieldRound(TransferBase):
         clock, timed = self.timed()
         with timed, redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as trouble:
             self.assertIs(receive_file(link, addon, self.dest, 5, rules=accept_rules.parse_rules(["name=noe-annet.txt"])), False)
-        self.assertIn("alle forsøkene er brukt", trouble.getvalue())
-        self.assertNotIn("utboksen", trouble.getvalue())
+        self.assertIn("all the tries are used", trouble.getvalue())
+        self.assertNotIn("outbox", trouble.getvalue())
 
     def test_a_decline_that_gets_no_receipt_is_said_too(self):
         service = ArrivingService(seconds_per_byte=0.05)
@@ -1236,9 +1243,9 @@ class FieldRound(TransferBase):
         clock, timed = self.timed()
         with timed, redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as said:
             self.assertIs(receive_file(link, addon, self.dest, 5, rules=accept_rules.parse_rules(["name=noe-annet.txt"])), False)
-        self.assertIn("Avslaget", said.getvalue())
+        self.assertIn("has not acknowledged the decline", said.getvalue())
         self.assertIn("Kari", said.getvalue())
-        self.assertIn("mens kommandoen hos Kari fortsatt venter", said.getvalue())
+        self.assertIn("only while the command at Kari is still waiting", said.getvalue())
 
     def test_the_sender_lets_the_receipt_for_the_last_message_go_out_and_waits_for_none_of_its_own(self):
         """The sender leaves when the word that the file is saved has come. The receipt the core owes for that word is
@@ -1256,7 +1263,7 @@ class FieldRound(TransferBase):
         clock, timed = self.timed()
         with timed, redirect_stdout(io.StringIO()) as said:
             self.assertIs(send_file(link, addon, self.source, 5), True)
-        self.assertIn("Mottatt av Kari", said.getvalue())
+        self.assertIn("Received by Kari", said.getvalue())
         self.assertLess(clock.now, 10, "no wait for the receipts of the offer and the data")
         self.assertEqual(len(service.drained), 1)
         self.assertGreaterEqual(service.drained[0], 1.0)
@@ -1271,10 +1278,10 @@ class FieldRound(TransferBase):
             link.send(self.offer)
         self.assertEqual(rt.send.call_count, 2)
         self.assertEqual(rt.send.call_args_list[0], rt.send.call_args_list[1])
-        self.assertIn("ny samtale", said.getvalue())
+        self.assertIn("in a new session", said.getvalue())
         self.assertIn("Kari", said.getvalue())
-        self.assertIn("utløpt", said.getvalue())
-        self.assertNotIn("kan ha fått", said.getvalue())
+        self.assertIn("had ended there", said.getvalue())
+        self.assertNotIn("may or may not have it", said.getvalue())
         # A session the partner's aamio does not know any more is another matter: the frame may have come there before
         # the session was lost, and the terminal says that rather than that it was not taken.
         for ended in ("session_unknown", "session_unknown_other"):
@@ -1282,13 +1289,13 @@ class FieldRound(TransferBase):
             with redirect_stderr(io.StringIO()) as said:
                 link.send(self.offer)
             self.assertEqual(rt.send.call_count, 2, ended)
-            self.assertIn("kjenner ikke", said.getvalue())
-            self.assertIn("kan ha fått", said.getvalue())
-            self.assertIn("ny samtale", said.getvalue())
-            self.assertNotIn("utløpt", said.getvalue())
+            self.assertIn("does not know the session", said.getvalue())
+            self.assertIn("may or may not have it", said.getvalue())
+            self.assertIn("in a new session", said.getvalue())
+            self.assertNotIn("had ended", said.getvalue())
         rt, link = self.link(FakeService(), [{"status": "unknown", "ended": "session_unknown", "mark": "m-1"},
                                              {"status": "unknown", "ended": "not_stored", "mark": "m-2"}])
-        with redirect_stderr(io.StringIO()), self.assertRaisesRegex(TransferError, "heller"):
+        with redirect_stderr(io.StringIO()), self.assertRaisesRegex(TransferError, "in a new session either"):
             link.send(self.offer)
         self.assertEqual(rt.send.call_count, 2)
         # Another frame of the same transfer has its own one time.
@@ -1300,7 +1307,7 @@ class FieldRound(TransferBase):
         self.assertEqual(rt.send.call_count, 4)
         # An unknown outcome that no receipt of kind 3 or 4 explains is no reason to send again: it may have arrived.
         rt, link = self.link(FakeService(), [{"status": "unknown", "ended": None, "mark": "m-1"}])
-        with self.assertRaisesRegex(TransferError, "ingen kvittering"):
+        with self.assertRaisesRegex(TransferError, "got no receipt for offer"):
             link.send(self.offer)
         self.assertEqual(rt.send.call_count, 1)
 
@@ -1310,15 +1317,15 @@ class FieldRound(TransferBase):
         service.outcomes["m-2"] = [{"status": "confirmed", "ended": None}]
         rt, link = self.link(service, [{"status": "handed_over", "mark": "m-1"}, {"status": "handed_over", "mark": "m-2"}])
         link.send(self.offer)
-        with self.clocked(), redirect_stderr(io.StringIO()) as said, self.assertRaisesRegex(TransferError, "Tidsavbrudd"):
+        with self.clocked(), redirect_stderr(io.StringIO()) as said, self.assertRaisesRegex(TransferError, "Timed out"):
             link.wait(("accept", "decline"), 10, self.offer)
         self.assertEqual(rt.send.call_count, 2, "the offer went again while the accept was waited for")
-        self.assertIn("ny samtale", said.getvalue())
+        self.assertIn("in a new session", said.getvalue())
         service = FakeService()
         service.outcomes["m-1"] = [{"status": "unknown", "ended": None}]
         rt, link = self.link(service, [{"status": "queued", "mark": "m-1"}])
         link.send(self.offer)
-        with self.clocked(), self.assertRaisesRegex(TransferError, "kvittering"):
+        with self.clocked(), self.assertRaisesRegex(TransferError, "No receipt for offer"):
             link.wait(("accept", "decline"), 10, self.offer)
         self.assertEqual(rt.send.call_count, 1)
 
@@ -1326,26 +1333,26 @@ class FieldRound(TransferBase):
         service = FakeService()
         service.turned = [{"session": "ab" * 8, "code": "carry_session_expired"}, {"session": "cd" * 8, "code": "carry_nonce_used"}]
         rt, link = self.link(service, [])
-        with self.clocked(), redirect_stderr(io.StringIO()) as said, self.assertRaisesRegex(TransferError, "Tidsavbrudd"):
+        with self.clocked(), redirect_stderr(io.StringIO()) as said, self.assertRaisesRegex(TransferError, "Timed out"):
             link.wait(("offer",), 10)
-        self.assertEqual(said.getvalue().count("avvist"), 1)
+        self.assertEqual(said.getvalue().count("turned away"), 1)
         self.assertIn("Kari", said.getvalue())
-        self.assertIn("utløpt", said.getvalue())
+        self.assertIn("had ended here", said.getvalue())
         self.assertNotIn("carry_nonce_used", said.getvalue())
         # No receipt went back for it, as the core says, so the partner's aamio sends it again to no end: said as it is.
-        self.assertIn("får ikke beskjed", said.getvalue())
+        self.assertIn("Kari's aamio is not told", said.getvalue())
         service = FakeService()
         service.turned = [{"session": "ab" * 8, "code": "carry_session_expired", "answered": True},
                           {"session": "ef" * 8, "code": "carry_too_large", "answered": False}]
         rt, link = self.link(service, [])
-        with self.clocked(), redirect_stderr(io.StringIO()) as said, self.assertRaisesRegex(TransferError, "Tidsavbrudd"):
+        with self.clocked(), redirect_stderr(io.StringIO()) as said, self.assertRaisesRegex(TransferError, "Timed out"):
             link.wait(("offer",), 10)
         lines = said.getvalue().splitlines()
         self.assertEqual(len(lines), 2, lines)
-        self.assertIn("utløpt", lines[0])
-        self.assertIn("Karis aamio får beskjed om det.", lines[0])
-        self.assertIn("større enn profilen", lines[1])
-        self.assertIn("får ikke beskjed", lines[1])
+        self.assertIn("had ended here", lines[0])
+        self.assertIn("Kari's aamio is told.", lines[0])
+        self.assertIn("larger than the partner's profile", lines[1])
+        self.assertIn("Kari's aamio is not told", lines[1])
 
     def test_over_https_there_is_no_receipt_to_wait_for(self):
         channel = a_channel("a" * 20)
@@ -1413,7 +1420,7 @@ class Log(TransferBase):
         self.assertEqual([json.loads(line)["event"] for line in path.read_text(encoding="utf-8").splitlines()],
                          ["start", "receipt_sent"])
         self.assertEqual(len(said.getvalue().splitlines()), 1)
-        for word in ("saved_local", str(path), "Permission denied", "Overføringen fortsetter"):
+        for word in ("saved_local", str(path), "Permission denied", "The transfer continues"):
             self.assertIn(word, said.getvalue())
 
     def test_a_log_that_stops_taking_lines_hides_neither_a_stored_file_nor_a_delivered_one(self):
@@ -1430,7 +1437,7 @@ class Log(TransferBase):
         # In receive the lines are offer_received, approved, saved_local and receipt_sent: the third is refused.
         with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as said, self.refusing({3}):
             self.assertIs(receive_file(link, addon, self.dest, 5, rules=accept_rules.parse_rules(["name=måling.csv"]), log=log), True)
-        self.assertIn("Lagret og kontrollert", out.getvalue())
+        self.assertIn("Saved and checked", out.getvalue())
         self.assertEqual([c.args[0]["kind"] for c in link.send.call_args_list], ["accept", "saved"])
         self.assertIn("saved_local", said.getvalue())
         log = TransferLog(self.root / "sending.jsonl", "send", "Kari", "K" * 43)
@@ -1442,7 +1449,7 @@ class Log(TransferBase):
         # In send they are offer_sent, accepted, data_sent and saved_receipt: the fourth is refused.
         with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as said, self.refusing({4}):
             self.assertIs(send_file(link, addon, self.source, 5, log=log), True)
-        self.assertIn("Mottatt av Kari", out.getvalue())
+        self.assertIn("Received by Kari", out.getvalue())
         self.assertIn("saved_receipt", said.getvalue())
 
 
@@ -1461,13 +1468,20 @@ class VectorTests(unittest.TestCase):
                                  "%s is not what this edition writes: run vectors/make_format1_vectors.py" % kept.name)
 
     def test_the_program_writes_utf_8_on_a_pipe_as_on_a_console(self):
+        """A partner and a file may have a name in any script, and the program prints both. Where Python would write the
+        code page of the system, as on Windows, or plain ASCII, the bytes are UTF-8 all the same."""
         import subprocess
-        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")}
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONUTF8", "LANG", "LC_ALL", "LC_CTYPE")}
         # The same imports as this test, the core of this tree among them: the program reads the core before its options.
         env["PYTHONPATH"] = os.pathsep.join([str(ROOT / "python" / "src")] + [entry for entry in sys.path if entry])
-        ran = subprocess.run([sys.executable, "-c", "import sys; from aamio_files.transfer import main; sys.argv = ['aamio-files', '--help']; main()"],
-                             capture_output=True, env=env, timeout=60)
-        self.assertIn("Velg --v2 på".encode("utf-8"), ran.stdout, ran.stdout[:400])
+        env["PYTHONIOENCODING"] = "ascii:backslashreplace"  # what the program starts with, whatever system this is
+        name = "måling-日本.csv"
+        code = ("import sys; from aamio_files import transfer; name = %a; "
+                "transfer.run = lambda: (print('Received by ' + name), print('Skipped ' + name, file=sys.stderr)) and 0; "
+                "transfer.main()" % name)
+        ran = subprocess.run([sys.executable, "-c", code], capture_output=True, env=env, timeout=60)
+        self.assertEqual(ran.stdout.strip(), ("Received by " + name).encode("utf-8"), ran.stderr[:400])
+        self.assertEqual(ran.stderr.strip(), ("Skipped " + name).encode("utf-8"))
 
 
 if __name__ == "__main__":

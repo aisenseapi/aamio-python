@@ -32,7 +32,7 @@ class Mixed(unittest.TestCase):
                                    env=self.env[home], capture_output=True, text=True, timeout=20, check=True)
             self.assertEqual(probe.stdout.strip(), expected)
 
-    current = "0.7.25 0.5.0"
+    current = "0.7.25 0.5.1"
 
     def format_two(self, old_sends):
         self.old_sends, self.old_version, self.legacy = old_sends, "0.7.12rc1 0.5.0a2", self.old_pair
@@ -50,7 +50,8 @@ class Mixed(unittest.TestCase):
                                 env=self.env[self.b], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, encoding="utf8")
         try:
-            self.assertIn("Venter", recv.stdout.readline())
+            # The editions before 0.5.1 said it in Norwegian.
+            self.assertRegex(recv.stdout.readline(), "^(Waiting|Venter) ")
             sent = subprocess.run([*cmd, "--home", self.a, "send", "peer", source],
                                   env=self.env[self.a], capture_output=True, timeout=90, encoding="utf8")
             self.assertEqual(sent.returncode, 0, sent.stdout + sent.stderr)

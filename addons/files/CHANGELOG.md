@@ -3,6 +3,22 @@
 aamio-files, the add-on. Dates are the day the version was committed. Every
 entry says what changed for somebody using it.
 
+## 0.5.1 - 2026-12-23
+
+- The program speaks English. Its questions, messages and help were Norwegian up to 0.5.0. The exit codes, the events in
+  `--log` and what goes on the wire are the same, so a script that reads those needs no change. One that waits for words
+  on the terminal does, and so does one that reads the words in the log's `rule` and `detail`.
+- The questions end with `[y/N]`. Type `y`, `yes` or `ja` and press Enter to agree. Case and surrounding spaces or tabs
+  do not matter. Enter alone, any other answer and EOF decline. Separate prompts explain saving, downloading, allowing
+  an upload after acceptance and sending a receipt for an identical file. Storage permissions and automatic rules are
+  unchanged.
+- An answer needs its Enter. 0.5.0 also took a `ja` from input that ended right after the word, as `printf ja` gives
+  through a pipe. That is a no now, and `echo ja` is still a yes to an ordinary offer.
+- The format-1 vectors give the reasons of the accept rules in English. Check another edition, or a copy of the browser
+  core, against the vectors of its own version.
+- The guide in the package's README is in English.
+- Files go to and come from 0.5.0 and 0.4.6 as before.
+
 ## 0.5.0 - 2026-12-21
 
 The first stable release since 0.4.6. What it changes for somebody who has 0.4.6:

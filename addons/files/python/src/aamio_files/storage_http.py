@@ -31,7 +31,7 @@ class StorageError(ValueError):
 def object_id(provider, value):
     pattern = UUID if provider in ("aisense", "custom") else HEX_ID
     if not isinstance(value, str) or not pattern.fullmatch(value):
-        raise StorageError("Ugyldig objekt-ID for valgt lagring.")
+        raise StorageError("The object ID is not valid for the chosen storage.")
     return value
 
 
@@ -39,7 +39,7 @@ def endpoint(provider):
     if provider == "aisense":
         return AISENSE
     if provider not in PROVIDERS:
-        raise StorageError("Ekstern lagring er slått av eller ukjent.")
+        raise StorageError("External storage is off or unknown.")
     base = os.environ.get("AAMIO_STORAGE_URL", "").removesuffix("/")
     # Restrict paths to those that do not need quoting or normalisation. Only the local
     # test fixture can use plain HTTP. No URL from a message or response is used.
@@ -51,7 +51,7 @@ def endpoint(provider):
                 return base
         except ValueError:
             pass
-    raise StorageError("Velg en fast HTTPS-adresse i AAMIO_STORAGE_URL uten brukernavn, parametre eller fragment.")
+    raise StorageError("Set AAMIO_STORAGE_URL to an HTTPS address without credentials, a query or a fragment.")
 
 
 def pieces(parts, step):
@@ -73,7 +73,7 @@ class Store:
         if provider in ("custom", "webdav"):
             self.authorization = os.environ.get("AAMIO_STORAGE_AUTHORIZATION")
             if self.authorization and not re.fullmatch(r"[ -~]+", self.authorization):
-                raise StorageError("Ugyldig AAMIO_STORAGE_AUTHORIZATION.")
+                raise StorageError("AAMIO_STORAGE_AUTHORIZATION is not valid.")
 
     def request(self, method, suffix, limit, body=None):
         url = urlsplit(self.base + "/" + suffix)
@@ -118,29 +118,29 @@ class Store:
             within(sock, IDLE if body is None else self.seconds)
             with client.getresponse() as response:
                 if response.status not in ((200,) if method == "GET" else (200, 201, 204)):
-                    raise StorageError(f"Lagringstjenesten svarte med HTTP {response.status}.")
+                    raise StorageError(f"The storage service answered with HTTP {response.status}.")
                 length = response.length
                 if length is not None and length > limit:
-                    raise StorageError("For stort svar fra lagringstjenesten.")
+                    raise StorageError("The answer from the storage service is too large.")
                 payload = bytearray()
                 while len(payload) != length:
                     within(sock)
                     part = response.read1(PART)
                     if not part:
                         if length is not None:
-                            raise StorageError("Ufullstendig svar fra lagringstjenesten.")
+                            raise StorageError("The answer from the storage service is incomplete.")
                         break
                     payload += part
                     if len(payload) > limit:
-                        raise StorageError("For stort svar fra lagringstjenesten.")
+                        raise StorageError("The answer from the storage service is too large.")
                 return bytes(payload)
         except TimeoutError:
             if not whole:
-                raise StorageError(f"Det har ikke kommet noe fra lagringstjenesten på {IDLE} s.") from None
-            raise StorageError(f"Overføringen til eller fra lagringstjenesten ble ikke ferdig på {self.seconds} s."
-                               + (" Hev --timeout i begge ender." if self.seconds < SECONDS else "")) from None
+                raise StorageError(f"Nothing has come from the storage service for {IDLE} s.") from None
+            raise StorageError(f"The transfer to or from the storage service did not finish in {self.seconds} s."
+                               + (" Raise --timeout at both ends." if self.seconds < SECONDS else "")) from None
         except (http.client.HTTPException, OSError, UnicodeError):
-            raise StorageError("Kunne ikke fullføre forespørselen til lagringstjenesten.") from None
+            raise StorageError("Could not complete the request to the storage service.") from None
         finally:
             client.close()
 
@@ -150,10 +150,10 @@ class Store:
             try:
                 meta = json.loads(reply)
             except (ValueError, RecursionError):
-                raise StorageError("Ugyldig lagringssvar.") from None
+                raise StorageError("The answer from the storage service is not valid.") from None
             if (not isinstance(meta, dict) or meta.get("sha256_hash") != sha256
                     or type(meta.get("bytes")) is not int or meta["bytes"] != len(blob)):
-                raise StorageError("Lagringstjenesten bekreftet ikke riktig innhold.")
+                raise StorageError("The storage service did not confirm the upload.")
             return object_id(self.provider, meta.get("storage_id"))
         name = secrets.token_hex(16)
         self.request("PUT", name, 65536, blob)
@@ -162,7 +162,7 @@ class Store:
     def download(self, name, sha256, length):
         suffix = object_id(self.provider, name)
         if not isinstance(sha256, str) or not HASH.fullmatch(sha256):
-            raise StorageError("Ugyldig kontrollsum.")
+            raise StorageError("The checksum of the encrypted file is not valid.")
         if self.provider in ("aisense", "custom"):
             suffix += "/sha256/" + sha256
         return self.request("GET", suffix, length)

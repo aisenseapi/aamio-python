@@ -1,4 +1,4 @@
-# aamio-files 0.5.0
+# aamio-files 0.5.1
 
 Send a file to one verified aamio partner, and get a signed word back once it is saved and checked at the other end. Files up to 16 KiB go directly, sealed in a message. Larger files, up to 16 MiB, go through encrypted storage that both partners approve. The editions for Python, Node and PHP send each other both. This Python edition can also resume an interrupted transfer of up to 1 MiB over a sealed local transport, when both ends choose `--v2`.
 
@@ -13,40 +13,144 @@ aamio-files receive Ola . --allow-storage --accept-if "name=report.pdf,max-bytes
 aamio-files send Kari report.pdf --allow-storage
 ```
 
-Both partners register each other's confirmed public key with `aamio partner add NAME FULL_KEY` first. The next section has the settings and limits in Norwegian. [The Node edition's README](https://github.com/aisenseapi/aamio-js/tree/main/addons/files#larger-files-and-consent) has the same ones in English.
+Both partners register each other's confirmed public key with `aamio partner add NAME FULL_KEY` first. The settings and limits are in the section Larger files below.
 
-## Store filer
+**Terminal consent.** Both `aamio-files` and `aamio files` ask `Accept and save this file? [y/N]` for an ordinary offer without an automatic rule. Check the partner's key, file and destination. Type `y`, `yes` or `ja` and press Enter. Case and surrounding spaces or tabs do not matter. An empty line, any other answer or EOF declines. Versions before 0.5.1 ask in Norwegian and say `Skriv ja`: answer `ja` there.
 
-Begge ender trenger 0.5.0a5 eller nyere i Python og PHP, eller 0.5.0-alpha.5 eller nyere i Node. En partner med 0.4.x svarer ikke på et slikt tilbud, og avsenderen får vite det når ventetiden er ute. Vanlige filer på opptil 16 KiB går fortsatt direkte. En partner på lokal transport bruker aldri ekstern lagring. Med `--v2` kan Python fortsatt gjenoppta en overføring på opptil 1 MiB over en forseglet lokal transport.
+With external storage, the sender permits upload **after** the recipient accepts. The recipient is asked to download via the named provider and save. If an identical file has already been verified, the question is only about sending a receipt. A piped reply cannot grant storage permission.
 
-For filer fra 16 385 byte til og med 16 MiB via innboksen foreslår klienten kryptert lagring. Begge parter må ha valgt samme leverandør og kunne nå samme lager. Kontroller partner, vert og fil på terminalen. Lagringstjenesten kan se IP-adresser, størrelse og tidspunkt. Filen lastes først opp etter at mottakeren har godtatt.
+## Send a small file directly (format 1)
 
-| `--big-files-storage` | Lokalt oppsett |
-| --- | --- |
-| `aisense` | Standard. [AiSense Storage](https://aisense.no/free-public-api-storage-api-endpoint) har kvoter og et utløp på 24 timer. Klienten ber om høyst tre nedlastinger. |
-| `custom` | Sett `AAMIO_STORAGE_URL` til HTTPS-basen for et AiSense-kompatibelt API. Klienten bruker `POST /max_downloads/3` med ett `multipart/form-data`-felt kalt `file` med filnavn `blob.bin`, og `GET /{uuid}/sha256/{hash}`. |
-| `webdav` | Sett `AAMIO_STORAGE_URL` til en eksisterende HTTPS-mappe som støtter betinget PUT og GET. |
-| `folder` | Sett `AAMIO_STORAGE_DIR` til lokal absolutt sti til samme delte mappe på begge maskiner. Dropbox eller Google Drive kan stå for synkroniseringen. Mottakeren venter på at objektet blir helt, så lenge som én nedlasting kan ta. |
-| `off` | Slå av ekstern lagring. En for stor fil blir avvist. |
-
-Velg med `AAMIO_BIG_FILES_STORAGE` eller overstyr for én kommando med `--big-files-storage`. For `webdav` og `custom` kan du oppgi verdien til Authorization-feltet lokalt i `AAMIO_STORAGE_AUTHORIZATION`. Hold den hemmelig. Bruk en fast adresse uten påloggingsdata, spørring eller fragment. Klienten følger ingen omdirigeringer eller adresser fra partneren. HTTP er bare tillatt på 127.0.0.1 for testing.
-
-Én opplasting eller nedlasting kan ta fem seksdeler av `--timeout`, og høyst 150 sekunder: 150 med standardverdien på 180. En fil på 16 MiB trenger da en linje på rundt 1 Mbit/s. Bruk samme `--timeout` i begge ender.
-
-Ubetjent bruk krever tillatelse for den valgte partneren. `--allow-storage` gjelder én kommando. Mottakeren trenger i tillegg en passende `--accept-if`-regel. Start mottakeren først.
+Kari waits for an offer from Ola in a folder that exists, for example the current one:
 
 ```sh
-# Kari mottar fra Ola
-aamio-files receive Ola . --allow-storage --accept-if "name=rapport.pdf,max-bytes=2097152"
-# Ola sender til Kari
-aamio-files send Kari rapport.pdf --allow-storage
+python -m aamio_files receive Ola .
 ```
 
-Du kan sette `AAMIO_STORAGE_PARTNER_KEY` til én partners bekreftede, fulle offentlige nøkkel for å forhåndsgodkjenne den konfigurerte leverandøren. Fjern variabelen for å trekke tilbake samtykket før neste kommando og før du bytter vert eller leverandør. Et bytte på kommandolinjen krever ny godkjenning. Et tidligere opplastet objekt blir liggende.
+Ola chooses Kari and a local file:
 
-Bare krypterte byte med tilfeldig engangsnøkkel legges i lageret. Referanse og nøkkel går i en signert, forseglet melding. Beskytt AAMIO-hjemmet. Vanlig lesing av innboksen kan arkivere dekrypterte meldinger lokalt. Bruk en egen privat mottaksmappe utenfor synkronisering. Rydd selv opp i WebDAV og delt mappe etter bruk.
+```sh
+python -m aamio_files send Kari measurements.csv
+```
 
-Kun `saved` fra partneren bekrefter at filen ble lagret og kontrollert. Ved tidsavbrudd er utfallet ukjent. Kjør da de samme to kommandoene en gang til. Ligger filen hos mottakeren fra før, med samme navn, størrelse og SHA-256, svarer den `saved` med en gang, og ingenting lastes opp. Ellers sendes filen på nytt fra begynnelsen.
+Kari sees the key, the file and the destination, and types `y`, `yes` or `ja` to accept. Enter alone and any other answer decline the offer. The file goes as one message after the approval. When the same file is there from before, it is acknowledged again. When another file has the name, the offer is declined before anything is sent, and the file there is never overwritten. On Linux and macOS the receiving folder must support hard links. On Windows an atomic rename is used. The sender prints the transfer's ID with the offer, so the two sides can be compared. An offer that came before `receive` started, for example from a round the sender gave up, is skipped and mentioned in the output. The sender can send it again.
+
+### Without a terminal: the owner's rules
+
+A receiver that runs with nobody at the keyboard, for example an agent or a service, can get the owner's rules on the command line in place of the question:
+
+```sh
+python -m aamio_files receive Ola . --accept-if "name=report-*.txt,max-bytes=4096"
+python -m aamio_files receive Ola . --accept-if "sha256=<64 hexadecimal characters>"
+```
+
+A rule has `name`, `sha256` or both, and may have `max-bytes` (0 to 16384 for a direct transfer, or up to 16777216 with external storage approved). `name` is a file name, or a pattern with `*` and `?`, and case matters. Everything in one rule must hold. `--accept-if` may be given more than once, and one rule that fits is enough. An offer no rule fits is declined and never saved. The output says which rule fits, or why none does. The offer comes only from the partner you chose, and the add-on has checked it before the rules are read. Keep the rules narrow: `sha256=` for one certain file, and a low `max-bytes` together with a pattern.
+
+### A channel of its own for the receiver
+
+`--open-channel` opens a new channel that only the partner can write to, and waits for the offer there:
+
+```sh
+python -m aamio_files receive Ola . --open-channel --ttl 900 --handover-to WRITE_ADDRESS
+```
+
+`--ttl` is the channel's lifetime, 30 to 3600 seconds, and 1800 when it is not given. With `--handover-to` the channel's address is sent sealed and signed to that write address, which must be confirmed for the partner, as `aamio board channel KEY --reply-to` does. Without `--handover-to` nothing is sent, and the address is only printed. AAMIO uses an address only when it comes in a signed message, so it must then be given in another way the partner can use. `--open-channel` cannot be used together with `--channel`.
+
+### Continue on a channel from a poke
+
+Ola can first run `aamio poke send --to Kari --text "May I send a file?"`. Kari uses `aamio poke list` and `aamio poke answer POST_ID --text "Yes"`. Ola runs `aamio read` and finds `reply_to` in Kari's verified answer. Kari finds the channel's local name in `aamio channel list`, as the one whose write address is the `reply_to` of that answer.
+
+```sh
+# Kari
+python -m aamio_files --channel CHANNEL_NAME receive Ola .
+# Ola
+python -m aamio_files send Kari measurements.csv --reply-to WRITE_ADDRESS
+```
+
+Without `--reply-to` the sender looks for the partner's inbox through AAMIO presence. This uses AAMIO's HTTP(S) channels. The reply address from an answer to a poke must already be bound to the partner's key. Messages from others, or about other transfers, are left for an ordinary `aamio read`. The file program keeps a reading position of its own.
+
+### Send a file back
+
+`receive` prints the address the offer asked for answers at, on the line `Reply address:` right below the sender. The address is then bound to the partner's key in the home, so Kari can send a file back there at once, with no `aamio read` in between:
+
+```sh
+# Ola waits where the offer asked for answers: in the inbox, or with --channel CHANNEL_NAME before receive
+python -m aamio_files receive Kari .
+# Kari
+python -m aamio_files send Ola answer.txt --reply-to REPLY_ADDRESS
+```
+
+If the home cannot be written to, the binding holds only for the command that took the offer. `receive` says so, and `aamio read` binds the address. Over a local transport there is no reply address, and the line is not printed.
+
+### Over LoRa, Bluetooth and other local transports
+
+When the partner is bound to a transport, with `aamio transport bind NAME TRANSPORT`, the file goes over it, as `aamio send` to that partner does, and never over HTTPS instead. No option is needed. Both must have bound each other, and the receiver must be running `receive` when the file is sent. While `receive` waits, it holds the home and the transport.
+
+Before the offer goes, the sender checks three limits and stops with code 2 if one of them does not hold:
+
+- **What the medium carries in one message.** A message goes in at most 255 frames, so the frame size sets the limit. With frames of 255 bytes, as for LoRa, a file of 16 KiB fits. With frames of 64 bytes, as for Zigbee and the default in aamio-serial, about 10100 bytes fit.
+- **The profile's limit.** The one the owner has set with `aamio transport profile add NAME --max-content N` for the binding. A readable profile takes no files, because anyone who hears the medium could read them.
+- **How long the frames may take.** The number is the time the frames of the file and of the three small messages take on the medium at the rate the transport states, and nothing more: no waiting for a turn, no answers from the core and no frames sent again. A transfer cannot go faster than that, and usually takes longer. The limit is 600 seconds, and the owner can raise it with `--max-seconds S` on `send`.
+
+What is not a regular file, is larger than 16384 bytes or has a file name the add-on does not carry is stopped in the same way: before the offer, and with code 2.
+
+The sender prints the medium and that number before the offer ("the frames take at least 49 s on the medium"), and the receiver sees the same at the question. Over LoRa at 60 bytes a second the number is about 50 s for 1 KiB, 120 s for 4 KiB and 403 s for 16 KiB, and in the field round of 10 December 2026 those files took 69 to 71, 138 to 141 and 425 to 431 s. Frames lost on a slow medium are sent again, and then it takes longer. The wait for the file and the receipt is not set by this number. It is at least three times what the core waits for a send of the same size over the medium, and `--timeout` when that is more.
+
+**The receiver does not leave before the sender has the word that the file is saved.** Over a transport the core sends a message again until its receipt comes, but only while the program runs. `receive` therefore waits until the partner's aamio has acknowledged the word, and prints "Ola has acknowledged that the file is saved." If no receipt comes within the wait, `receive` ends with code 4: the file is saved and checked, and the sender may still be waiting. The message is then in the outbox and is sent again the next time aamio runs in the home, for example with `aamio read --wait 25`. It arrives only while the sender's command is still waiting. If that has ended, the sender's aamio does not take the message, because the session it went in is over there, and the sender must be told in another way that the file is saved. When the word is stopped for another reason after the file is saved, such as the tries being used up or the transport being down, the code is also 4, and the message says why. A decline waits for its receipt in the same way, and says so if it does not come. `send` lets the receipt for the receiver's last message go out before the transport stops.
+
+**A message the partner's aamio did not take is sent once more.** A session over a transport lives for 600 seconds when the profile says nothing else, and an aamio that has started again takes nothing in sessions from before. A message that comes in such a session is not stored, and the sender's aamio is told. The add-on then sends it once more, in a new session, and says so. If it happens again with the same message, the transfer stops with code 1. When aamio on this side turns away a message from the partner, the terminal says why, once, and whether the partner's aamio is told.
+
+`--channel`, `--open-channel` and `--reply-to` are for HTTPS only, and stop the command for a partner on a transport. What comes over the transport and is not a frame of this transfer is left for `aamio read`.
+
+## Larger files
+
+Both ends need 0.5.0a5 or later in Python and PHP, or 0.5.0-alpha.5 or later in Node. A partner with 0.4.x does not answer such an offer, and the sender is told when the wait is over. Ordinary files of up to 16 KiB still go directly. A partner on a local transport never uses external storage. With `--v2` Python can still resume a transfer of up to 1 MiB over a sealed local transport.
+
+For files from 16385 bytes up to 16 MiB over the inbox the program proposes encrypted storage. Both partners must have chosen the same provider and be able to reach the same store. Check the partner, the host and the file on the terminal. The storage service can see IP addresses, sizes and times. The file is not uploaded until the receiver has accepted.
+
+| `--big-files-storage` | Local setup |
+| --- | --- |
+| `aisense` | The default. [AiSense Storage](https://aisense.no/free-public-api-storage-api-endpoint) has quotas and a lifetime of 24 hours. The program asks for three downloads at most. |
+| `custom` | Set `AAMIO_STORAGE_URL` to the HTTPS base of an AiSense-compatible API. The program uses `POST /max_downloads/3` with one `multipart/form-data` field called `file`, with the file name `blob.bin`, and `GET /{uuid}/sha256/{hash}`. |
+| `webdav` | Set `AAMIO_STORAGE_URL` to an existing HTTPS folder that supports conditional PUT and GET. |
+| `folder` | Set `AAMIO_STORAGE_DIR` on each machine to its own absolute path to the same shared folder. Dropbox or Google Drive can do the syncing. The receiver waits for the object to be complete, for as long as one download may take. |
+| `off` | Turns external storage off. A file that is too large is refused. |
+
+Choose with `AAMIO_BIG_FILES_STORAGE`, or override it for one command with `--big-files-storage`. For `webdav` and `custom` the value of the Authorization header can be given locally in `AAMIO_STORAGE_AUTHORIZATION`. Keep it secret. Use a fixed address without credentials, a query or a fragment. The program follows no redirects and no addresses from the partner. HTTP is allowed on 127.0.0.1 only, for testing.
+
+One upload or download may take five sixths of `--timeout`, and 150 seconds at most: 150 with the default 180. A file of 16 MiB then needs a line of about 1 Mbit/s. Use the same `--timeout` at both ends.
+
+Unattended use needs permission for the chosen partner. `--allow-storage` covers one command. The receiver also needs an `--accept-if` rule that fits. Start the receiver first, as in the example at the top.
+
+Set `AAMIO_STORAGE_PARTNER_KEY` to one partner's confirmed, full public key to approve the configured provider in advance. Unset it to revoke the approval before the next command, and before you change the host or the provider. Choosing another provider on the command line needs a new approval. An object already uploaded stays where it is.
+
+Only encrypted bytes are put in the store, with a random key used once. The reference and the key travel in a signed, sealed message. Protect the AAMIO home: ordinary reading of the inbox can archive decrypted messages locally. Use a private receiving folder of its own, outside anything that is synced. Clean up WebDAV and a shared folder yourself after use.
+
+Only `saved` from the partner confirms that the file was saved and checked. After a timeout the outcome is unknown. Run the same two commands again then. When the receiver has the file from before, with the same name, size and SHA-256, the consent is only about sending the receipt `saved`, and nothing is uploaded again. Otherwise the file is sent from the start when the receiver accepts the offer.
+
+## Waits, exit codes and the log
+
+While the receiver waits for an offer in the inbox, it renews the public presence record, so the partner can still find it after two minutes. A channel from a poke, chosen with `--channel`, uses the reply address the two agreed on.
+
+The inbox lives for an hour, and the runtime gives it a new address when less than three minutes are left. When that happens while a transfer waits, the add-on reads both the new and the old inbox until the old one expires, and puts the new one in presence. What is sent after that asks for answers at the new one. A channel of its own, from a poke or from `--open-channel`, is not renewed, because a new channel has a new address the partner does not know.
+
+`--timeout 180` before `send` or `receive` sets the wait of each phase in seconds. The exit code is
+
+- 0 when the transfer is done,
+- 2 for a decline or a wrong command line,
+- 3 when the channel or the inbox has ended at the service: expired, swept or replaced,
+- 4 when the file is saved at the receiver and the sender has not acknowledged the word about it, over a transport only,
+- 1 for any other error, or an unclear delivery.
+
+With 3 and 4 the message says what to do next. If the receipt does not come after a send, check the received file before a new transfer. A script should read the exit code and the log rather than the words on the terminal, which may change between versions.
+
+`--log FILE` before `send` or `receive` writes one JSON line for each event of the transfer to that file: the time, the event, the partner's local name and the first eight characters of the key, the transfer's ID, the file name, size and SHA-256, and where a received file was saved. Never a key or what the file holds. Each line is written to disk before the transfer goes on, and on Linux and macOS only the owner can read a new log. The first line has to be written, or the transfer does not start. When a later line cannot be written, the terminal says so and the transfer goes on, since the file may already be saved or delivered. Without `--log` no log is written.
+
+## The add-on and the protocol
+
+The add-on follows AAMIO's template and contract 2. `aamio addon files --help` shows `offer`, `inspect`, `pack` and `save`. These short, local operations run in processes of their own. The terminal program `aamio-files` comes in the same wheel, uses the enabled add-on and lets the ordinary runtime sign and seal. An agent can check an offer with the MCP tool `aamio_addon_files_inspect`.
+
+On the wire it is `body.data.files` version 1: `offer → accept → data → saved`, with `decline`, `cancel` and `failed` for a decline or an interruption. An answer must have the right full sender key, transfer ID and SHA-256. The content and the name of the file are in the sealed message. The local runtime's ordinary archive settings apply. The receiver remembers how far it has handled offers, for each contact and channel, in the AAMIO home.
 
 ## Resume a transfer: format 2, Python only
 
@@ -58,7 +162,22 @@ python -m pip check
 python -m aamio_files --help
 ```
 
-Choose a separate home on each side. Verify both public keys, add the other party under a name and bind a single sealed route. Use dedicated test directories. A receiver's allow rule grants permission to store matching files. Choose a narrow rule and maximum size. Start one receiver per network operation.
+To install from a local store of verified wheels, add `--no-index --find-links ./bundle`.
+
+Choose a separate home on each side, in a new, private `AAMIO_HOME`, and use the same home in every command on one machine. Only one process at a time uses a home. Verify both public keys, add the other party under a name and bind a single sealed route:
+
+```sh
+python -m aamio whoami
+python -m aamio partner add PARTNER FULL_KEY
+python -m aamio addon enable files
+python -m aamio addon enable lan
+python -m aamio transport bind PARTNER lan
+python -m aamio addon list
+```
+
+For an offline trial, set `AAMIO_HOST` and `AAMIO_BOARD` to `http://127.0.0.1:9` and keep LAN to loopback. The tests in `tests/test_v2_live.py` in the repository create and remove all of this by themselves.
+
+Choose an existing private receiving folder outside the home. `--allow` is consent in advance to store files with the name or pattern you choose. Choose a narrow rule and a maximum size. Start a new receiver for each network command.
 
 ```sh
 # On Bob's machine, with Alice saved as alice
@@ -66,145 +185,22 @@ aamio-files receive alice incoming --v2 --allow report.txt --max-bytes 1048576
 # On Alice's machine, with Bob saved as bob
 aamio-files send bob report.txt --v2 --single-attempt
 aamio-files list bob
+aamio-files status bob ID
+aamio-files resume bob report.txt ID --single-attempt
+aamio-files sync bob source --select "report.txt" --dry-run
+aamio-files sync bob source --select "report.txt" --apply --plan-sha256 HASH --single-attempt
 ```
 
-After an interruption, use `aamio-files status bob ID` with the original transfer ID. An unknown outcome can mean the file was already stored. If the journal shows missing blocks, use `aamio-files resume bob report.txt ID --single-attempt` with the unchanged source. Only `saved` confirms a matching file at the time of the check. A transport receipt confirms less. Single attempt limits each outgoing message locally and cannot retract frames already handed off.
+After an interruption, use `aamio-files status bob ID` with the original transfer ID. An unknown outcome can mean the file was already stored. If the journal shows missing parts, use `aamio-files resume bob report.txt ID --single-attempt` with the unchanged source. Only `saved` confirms a matching file at the time of the check. A transport receipt confirms less.
+
+- `aamio --home DIR files` can take the place of `aamio-files`. A transfer is one agreement with a deadline of 24 hours, at most 1 MiB and 256 parts of 512 to 8192 bytes each, where the last part may be shorter. The default is 8192. Use at least 4096 for 1 MiB. The medium's own limits still apply.
+- `--timeout` goes before the subcommand, in seconds for each wait. The default is 180. Use at least 65 for large files, to leave room for the local rate limit. It sets no end for the whole transfer. `--max-seconds` is about the estimated sending time of each file.
+- After a pause with `--pause-after`, and after a `status` that says the transfer can go on, the receiver waits for `status` and `resume` until its own `--timeout`, as it does when the sender stops without a word.
+- By default the core may send outstanding messages later, when other commands use the same home. `--single-attempt` on `send --v2`, `resume` and `sync` limits each new outgoing message to one local attempt. It cannot retract frames already handed off, and a part that has reached the partner can still be stored. It does not apply to earlier transfers.
+- `list` shows local history. `status` asks the receiver without creating the final file. An unclear result (code 4 in format 2) can mean that the file is saved: check the status with the original ID before a new attempt. With `quota`, four open transfers or 2 MiB reserved for the same partner can be the cause: finish those transfers first. Nothing deletes a destination by itself.
+- `saved` means that the file matched when it was checked. A later status checks the file again. Agreed but unfinished data and local metadata are in private journals. The receiver normally keeps receipts for up to seven days.
+- `sync` shares names, sizes and SHA-256 already in the dry run. Only new files are copied, after a check of the plan's hash, the partner and the selection. There are no subfolders, no deletion, no overwriting and no automatic return to the inbox. Check each file after an interruption.
 
 ## Evidence and field limits
 
 Before 0.5.0 the three editions were sent to each other in every direction, locally and over the internet with aamio.at and AiSense Storage: with a lost receipt, a download cut off or slowed down, the time limit, a name in use and partners with older releases. Two physical machines, a Windows PC and a Surface on ARM64, passed seven steps between them, two of them through a synced Dropbox folder. The format 2 pilot passed 126 tests in 0.5.0a3 over loopback LAN and a simulated radio, with process termination, a missing final acknowledgement and recovery with the same ID. Physical power loss, a full disk on target hardware and interrupted transfers over real BLE or acoustic links are not tested. Keep backups of both endpoints.
-
-## Norsk bruksveiledning
-
-Eksemplet bruker LAN. Bruk en ny mappe og samme hjem i hver kommando på én maskin. Installasjon fra et lokalt lager med verifiserte hjul kan gjøres med `--no-index --find-links ./bundle` i tillegg til versjonsvalgene over.
-
-Bruk separate testhjem. Velg et nytt, privat `AAMIO_HOME` før oppstart og bruk det konsekvent. På frakoblet prøve settes `AAMIO_HOST` og `AAMIO_BOARD` til `http://127.0.0.1:9` og LAN begrenses til loopback. Prøvene i `tests/test_v2_live.py` oppretter og fjerner alt dette automatisk. Ved manuell bruk velger du den kontrollerte offentlige nøkkelen til motparten og konfigurerer transporten for ditt oppsett.
-
-```sh
-python -m aamio whoami
-python -m aamio partner add PARTNER FULL_NØKKEL
-python -m aamio addon enable files
-python -m aamio addon enable lan
-python -m aamio transport bind PARTNER lan
-python -m aamio addon list
-```
-
-Bruk bare én prosess per hjem om gangen. Bruk aamio 0.7.16 eller nyere for `local_send_until`.
-
-## Overfør en liten fil direkte (format 1)
-
-Kari starter mottak fra Ola i en eksisterende mappe, for eksempel den gjeldende:
-
-```sh
-python -m aamio_files receive Ola .
-```
-
-Ola velger Kari og sin lokale fil:
-
-```sh
-python -m aamio_files send Kari maaling.csv
-```
-
-Kari ser nøkkelen, filen og lagringsstedet og skriver `ja` for å godkjenne. Andre svar avslår tilbudet. Filen overføres som én melding etter godkjenning. Ligger samme fil der fra før, kvitteres den igjen. Har en annen fil navnet, avslås tilbudet før noe sendes, og fila som ligger der, blir aldri overskrevet. På Linux og macOS må mottaksmappen støtte hardlenker. På Windows brukes en atomisk navneendring. Senderen skriver overføringens ID sammen med tilbudet, så de to sidene kan sammenlignes. Et tilbud som kom før `receive` startet, for eksempel fra en runde avsenderen ga opp, hoppes over og nevnes i utskriften. Avsenderen kan sende det på nytt.
-
-### Uten terminal: godta etter egne regler
-
-En mottaker som kjører uten noen ved tastaturet, for eksempel en agent eller en tjeneste, kan få eierens regler på kommandolinjen i stedet for spørsmålet:
-
-```sh
-python -m aamio_files receive Ola . --accept-if "name=rapport-*.txt,max-bytes=4096"
-python -m aamio_files receive Ola . --accept-if "sha256=<64 heksadesimale tegn>"
-```
-
-En regel har `name`, `sha256` eller begge, og kan ha `max-bytes` (0 til 16 384 for direkte overføring eller opptil 16 777 216 med godkjent ekstern lagring). `name` er et filnavn, eller et mønster med `*` og `?`. Store og små bokstaver skilles. Alt i én regel må stemme. `--accept-if` kan gis flere ganger, og én regel som passer, er nok. Et tilbud ingen regel passer, avslås og lagres aldri. Utskriften sier hvilken regel som passet, eller hvorfor ingen gjorde det. Tilbudet kommer bare fra partneren du valgte, og er kontrollert av tillegget før reglene leses. Hold reglene smale: `sha256=` for én bestemt fil, og lav `max-bytes` sammen med et mønster.
-
-### Egen kanal for mottaket
-
-`--open-channel` åpner en ny kanal som bare partneren kan skrive til, og venter på tilbudet der:
-
-```sh
-python -m aamio_files receive Ola . --open-channel --ttl 900 --handover-to SKRIVEADRESSE
-```
-
-`--ttl` er kanalens levetid, 30 til 3600 sekunder, og 1800 når den ikke er gitt. Med `--handover-to` sendes kanalens adresse forseglet og signert til den skriveadressen, som må være bekreftet for partneren, slik `aamio board channel KEY --reply-to` gjør. Uten `--handover-to` sendes ingenting, og adressen skrives bare ut. AAMIO bruker en adresse bare når den kommer i en signert melding, så den må da gis videre på en annen måte partneren kan bruke. `--open-channel` kan ikke brukes sammen med `--channel`.
-
-### Fortsett på en kanal fra poke
-
-Ola kan først kjøre `aamio poke send --to Kari --text "Kan jeg sende en fil?"`. Kari bruker `aamio poke list` og `aamio poke answer POST_ID --text "Ja"`. Ola kjører `aamio read` og finner `reply_to` i Karis verifiserte svar. Kari finner kanalens lokale navn i `aamio channel list` ved å sammenligne skriveadressen med `reply_to` fra sitt svar.
-
-```sh
-# Kari
-python -m aamio_files --channel KANALNAVN receive Ola .
-# Ola
-python -m aamio_files send Kari maaling.csv --reply-to SKRIVEADRESSE
-```
-
-Uten `--reply-to` søker senderen etter partnerens innboks via AAMIO presence. Dette bruker AAMIOs HTTP(S)-kanaler. Svaradressen fra et poke-svar må allerede være knyttet til partnerens nøkkel. Meldinger som gjelder andre personer eller overføringer får ligge til vanlig `aamio read`. Filverten holder sin egen leseposisjon.
-
-### Send en fil tilbake
-
-`receive` skriver adressen tilbudet ba om svar på, på linjen `Svaradresse:` rett under avsenderen. Adressen er da knyttet til partnerens nøkkel i hjemmet, så Kari kan sende en fil tilbake dit med en gang, uten `aamio read` imellom:
-
-```sh
-# Ola venter der tilbudet ba om svar: i innboksen, eller med --channel KANALNAVN foran receive
-python -m aamio_files receive Kari .
-# Kari
-python -m aamio_files send Ola svar.txt --reply-to SVARADRESSE
-```
-
-Kan hjemmet ikke skrives til, gjelder knytningen bare kommandoen som tok imot tilbudet. Da sier `receive` det, og `aamio read` knytter adressen. Over en lokal transport finnes ingen svaradresse, og linjen skrives ikke.
-
-### Over LoRa, Bluetooth og andre lokale transporter
-
-Er partneren bundet til en transport, med `aamio transport bind NAVN TRANSPORT`, går fila over den, slik `aamio send` til partneren gjør, og aldri over HTTPS i stedet. Det trengs ikke noe eget valg. Begge må ha bundet hverandre, og mottakeren må kjøre `receive` når fila sendes. Mens `receive` venter, holder den hjemmet og transporten.
-
-Før tilbudet går, sjekker avsenderen tre grenser og stopper med kode 2 hvis en av dem ikke holder:
-
-- **Hva mediet bærer i én melding.** En melding går i høyst 255 rammer, så rammestørrelsen setter grensen. Med rammer på 255 byte, som for LoRa, går en fil på 16 KiB. Med rammer på 64 byte, som for Zigbee og standarden i aamio-serial, går omtrent 10 100 byte.
-- **Profilens grense.** Den eieren har satt med `aamio transport profile add NAVN --max-content N` for bindingen. En lesbar profil tar ingen filer, fordi alle som hører mediet, kunne lese dem.
-- **Hvor lang tid rammene får bruke.** Tallet er tiden rammene til fila og de tre små meldingene bruker på mediet med farten transporten oppgir, og ikke noe mer: ingen venting på tur, ingen svar fra kjernen og ingen rammer som sendes på nytt. En overføring kan ikke gå raskere enn det, og tar som regel lengre. Grensen er 600 sekunder, og eieren kan heve den med `--max-seconds S` på `send`.
-
-En fil som ikke er en vanlig fil, som er større enn 16 384 byte, eller som har et filnavn tillegget ikke bærer, stoppes på samme måte: før tilbudet, og med kode 2.
-
-Avsenderen skriver medium og det tallet før tilbudet («rammene bruker minst 49 s på mediet»), og mottakeren ser det samme ved spørsmålet. Over LoRa med 60 byte i sekundet er tallet rundt 50 s for 1 KiB, 120 s for 4 KiB og 403 s for 16 KiB, og i feltrunden 10. desember tok de filene 69 til 71, 138 til 141 og 425 til 431 s. Går rammer tapt på et tregt medium, sendes de på nytt, og da tar det lengre tid. Ventetiden på fila og kvitteringen settes ikke av dette tallet. Den er minst tre ganger det kjernen venter på en sending av samme størrelse over mediet, og `--timeout` når det er mer.
-
-**Mottakeren går ikke før avsenderen har fått beskjeden om at fila er lagret.** Over en transport sender kjernen en melding på nytt til kvitteringen for den kommer, men bare mens programmet kjører. `receive` venter derfor til partnerens aamio har kvittert for beskjeden, og skriver «Ola har kvittert for beskjeden om at fila er lagret.» Kommer ingen kvittering i ventetiden, slutter `receive` med kode 4: fila er lagret og kontrollert, og avsenderen kan stå og vente. Beskjeden ligger da i utboksen og sendes igjen neste gang aamio kjører i hjemmet, for eksempel med `aamio read --wait 25`. Den når bare fram mens avsenderens kommando fortsatt venter. Har den sluttet, tar ikke avsenderens aamio imot beskjeden, fordi samtalen den gikk i, er over der, og avsenderen må få vite på en annen måte at fila er lagret. Stopper beskjeden av en annen grunn etter at fila er lagret, som at forsøkene er brukt opp eller at transporten er nede, er koden også 4, og meldingen sier hvorfor. Et avslag venter på kvitteringen på samme måte og sier fra hvis den ikke kommer. `send` lar kvitteringen for mottakerens siste melding gå ut før transporten stoppes.
-
-**En melding partnerens aamio ikke tok imot, sendes én gang til.** En samtale over en transport lever i 600 sekunder når profilen ikke sier noe annet, og et aamio som har startet på nytt, tar ikke imot noe i samtaler fra før. En melding som kommer i en slik samtale, lagres ikke, og avsenderens aamio får svar om det. Tillegget sender den da én gang til, i en ny samtale, og skriver det. Skjer det igjen med samme melding, stopper overføringen med kode 1. Når aamio på denne siden avviser en melding fra partneren, skriver terminalen hvorfor, én gang, og om partnerens aamio får beskjed.
-
-`--channel`, `--open-channel` og `--reply-to` gjelder bare HTTPS og stopper kommandoen for en partner på en transport. Det som kommer over transporten og ikke er en ramme i denne overføringen, blir liggende til `aamio read`.
-
-## Drift og protokoll
-
-Når du venter på et filtilbud i innboksen, fornyer mottakeren den offentlige registreringen slik at partneren fortsatt kan finne deg etter to minutter. En eksplisitt valgt poke-kanal bruker den avtalte svaradressen.
-
-Innboksen lever i en time, og runtimen gir den en ny adresse når under tre minutter er igjen. Skjer det mens en overføring venter, leser tillegget både den nye og den gamle innboksen til den gamle går ut, og legger den nye ut i presence. Det som kommer etterpå, ber om svar til den nye. En egen kanal, fra en poke eller fra `--open-channel`, fornyes ikke, fordi en ny kanal har en ny adresse partneren ikke kjenner.
-
-`--timeout 180` foran `send` eller `receive` angir ventetid i sekunder per fase. Exit 0 betyr fullført, 2 betyr avslag eller feil i kommandobruken, 3 betyr at kanalen eller innboksen er slutt hos tjenesten (utløpt, feid eller erstattet), 4 betyr at fila er lagret hos mottakeren, men at avsenderen ikke har kvittert for beskjeden om det (bare over en transport), og 1 betyr annen feil eller uavklart levering. Ved 3 og 4 sier meldingen hva du gjør videre. Uteblir kvitteringen etter sending, sjekk mottaksfilen før ny overføring.
-
-`--log FIL` foran `send` eller `receive` skriver én JSON-linje per hendelse i overføringen til den fila: tid, hendelse, partnerens lokale navn og de åtte første tegnene av nøkkelen, overføringens ID, filnavn, størrelse og SHA-256, og hvor en mottatt fil ble lagret. Aldri en nøkkel eller filens innhold. Hver linje skrives helt til disk før overføringen fortsetter, og på Linux og macOS kan bare eieren lese en ny logg. Den første linjen må kunne skrives, ellers starter ikke overføringen. Kan en senere linje ikke skrives, sies det i terminalen, og overføringen fortsetter: da kan fila alt være lagret eller levert. Uten `--log` skrives ingen logg.
-
-Tillegget bruker AAMIOs mal og kontrakt 2. `aamio addon files --help` viser `offer`, `inspect`, `pack` og `save`. Disse korte, lokale operasjonene kjører i egne prosesser. Terminalverten `aamio-files` følger med samme wheel, bruker den aktiverte tilleggspakken og lar den vanlige runtimen signere og forsegle. En agent kan validere et tilbud med MCP-verktøyet `aamio_addon_files_inspect`.
-
-På ledningen brukes `body.data.files` versjon 1: `offer → accept → data → saved`, med `decline`, `cancel` og `failed` ved avslag eller avbrudd. Svar må ha riktig full avsendernøkkel, overførings-ID og SHA-256. Filinnhold og filnavn ligger i den forseglede meldingen. Den lokale runtimens vanlige arkivinnstillinger gjelder. Mottaket husker behandlet tilbudsposisjon per kontakt og kanal i AAMIO-hjemmet.
-
-## Filformat 2, bare i Python
-
-Velg en eksisterende privat mottaksmappe utenfor hjemmet. `--allow` er forhåndssamtykke til å lagre filer med navnet eller mønsteret du velger. Bruk en konkret regel, gjerne også `--max-bytes`. Start en ny mottaker for hver nettverkskommando. Etter en pause med `--pause-after`, og etter `status` for en overføring som kan gå videre, venter mottakeren i stedet på `status` og `resume` til sin egen `--timeout` er ute, slik den gjør når avsenderen stopper uten å si fra. Begge skal ha valgt hverandres nøkkel og samme transport.
-
-```text
-aamio-files receive anna mottatt --v2 --allow "rapport.txt" --max-bytes 1048576
-aamio-files send bjorn rapport.txt --v2 --single-attempt
-aamio-files list bjorn
-aamio-files status bjorn ID
-aamio-files resume bjorn rapport.txt ID --single-attempt
-aamio-files sync bjorn kilde --select "rapport.txt" --dry-run
-aamio-files sync bjorn kilde --select "rapport.txt" --apply --plan-sha256 HASH --single-attempt
-```
-
-- `aamio --home DIR files` kan erstatte `aamio-files`. Overføringen gjelder én avtale med 24 timers frist, høyst 1 MiB og 256 deler på 512–8192 byte hver, med mulig kortere siste del. Standard er 8192. Bruk minst 4096 for 1 MiB. Mediets egne grenser gjelder fortsatt.
-- `--timeout` angis før underkommandoen, i sekunder per ventefase. Standard er 180. Bruk minst 65 for store filer for å gi rom for lokal hastighetsregulering. Dette setter ingen samlet sluttid. `--max-seconds` gjelder beregnet sendetid per fil.
-- Standard kan la kjernen sende utestående meldinger senere når andre kommandoer bruker samme hjem. `--single-attempt` på `send --v2`, `resume` og `sync` begrenser hver ny utgående melding til ett lokalt forsøk. En del som er kommet til motparten kan fortsatt lagres. Valget trekker ingen melding tilbake og gjelder ikke tidligere overføringer.
-- `list` viser lokal historikk. `status` spør mottakeren uten å opprette sluttfilen. Et uavklart resultat (kode 4 i format 2) kan bety at fila er lagret. Kontroller status med opprinnelig ID før nytt forsøk. Bruk `resume` med samme ID og uendret fil når journalen viser uferdige deler. Ved `quota` kan fire åpne overføringer eller 2 MiB reservert for samme partner være årsaken. Fullfør eksisterende overføringer først. Ingen automatisk sletting av mål.
-- `saved` betyr at filen stemte ved kontrollen. En senere status sjekker filen på nytt. Avtalte men uferdige data og lokale metadata ligger i private journaler. Kvitteringer hos mottaker beholdes normalt i opptil sju døgn.
-- `sync` deler navn, størrelser og SHA-256 allerede ved forhåndsvisning. Bare nye filer kopieres etter kontroll av planens hash, partner og utvalg. Ingen undermapper, sletting, overskriving eller automatisk retur til innboksen. Kontroller hver fil etter et avbrudd.

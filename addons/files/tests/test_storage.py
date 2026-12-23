@@ -122,18 +122,55 @@ class External(unittest.TestCase):
             storage.offer(self.source, "aisense")
 
     def test_off_no_permission_no_acceptance_no_upload(self):
-        with patch("sys.stdin.isatty", return_value=False):
+        self.link.wait.return_value = transfer.response("decline", self.offer)
+        with patch("sys.stdin", io.StringIO("yes\n")) as pipe:
             for provider, grant in (("off", True), ("folder", False)):
                 with self.assertRaises(transfer.Refused):
                     transfer.send_file(self.link, None, self.source, 2, provider=provider, allow_storage=grant)
             self.link.send.assert_not_called()
-        self.link.wait.return_value = transfer.response("decline", self.offer)
+            self.assertEqual(pipe.tell(), 0)
         self.assertFalse(transfer.send_file(self.link, None, self.source, 2, provider="folder", allow_storage=True))
         self.assertEqual(list(self.objects.iterdir()), [])
+
+    def test_only_explicit_permission_allows_a_storage_offer(self):
+        self.link.wait.return_value = transfer.response("decline", self.offer)
+        yes = ("y\n", " YES\t\r\n", "Ja\n")
+        for answer in yes + ("", "\n", "yes", "n\n", "yes please\n", "j\n", "yes\0\n"):
+            with self.subTest(answer=answer), patch("sys.stdin", io.StringIO(answer)), \
+                    patch("sys.stdin.isatty", return_value=True), contextlib.redirect_stdout(io.StringIO()) as out:
+                self.link.send.reset_mock()
+                if answer in yes:
+                    self.assertFalse(transfer.send_file(self.link, None, self.source, 2, provider="folder"))
+                    self.link.send.assert_called_once()
+                else:
+                    with self.assertRaises(transfer.Refused):
+                        transfer.send_file(self.link, None, self.source, 2, provider="folder")
+                    self.link.send.assert_not_called()
+                self.assertIn(f"Allow upload of rapport.bin via folder after Kari ({self.link.key}) accepts? [y/N] ",
+                              out.getvalue())
+                self.assertEqual(list(self.objects.iterdir()), [])
+
+    def test_download_needs_a_complete_answer_and_names_the_provider(self):
+        packet = storage.pack(self.source, self.offer, self.store)
+        for answer in ("", "\n", "yes", "yes please\n", " YEs \r\n"):
+            with self.subTest(answer=answer), patch("sys.stdin", io.StringIO(answer)), \
+                    patch("sys.stdin.isatty", return_value=True), contextlib.redirect_stdout(io.StringIO()) as out:
+                self.link.send.reset_mock()
+                self.link.wait.side_effect = [self.offer, packet]
+                ok = transfer.receive_file(self.link, None, self.dest, 5, provider="folder")
+                self.assertIn("Download via folder and save this file? [y/N] ", out.getvalue())
+                self.assertIn(f"Kari ({self.link.key})", out.getvalue())
+                self.assertEqual(ok, answer == " YEs \r\n")
+                if ok:
+                    self.assertEqual((self.dest / self.source.name).read_bytes(), self.data)
+                else:
+                    self.link.send.assert_called_once_with(transfer.response("decline", self.offer))
+                    self.assertEqual(list(self.dest.iterdir()), [])
 
     def test_decline_before_get(self):
         self.link.wait.return_value = self.offer
         with patch("sys.stdin.isatty", return_value=False), patch.object(storage, "destination") as choose:
+            choose.side_effect = AssertionError("Storage cannot be opened before permission is established")
             for provider, grant, rules in (("off", True, self.rules), ("aisense", True, self.rules),
                                            ("folder", False, self.rules), ("folder", True, [])):
                 self.assertFalse(transfer.receive_file(self.link, None, self.dest, 5, rules=rules,
@@ -275,10 +312,10 @@ class External(unittest.TestCase):
             self.loopback(slow_down)
             self.assertEqual(storage.destination("webdav", 10).download("0" * 32, "0" * 64, len(blob)), blob)
             self.loopback(stops)
-            with self.assertRaisesRegex(storage.StorageError, "ikke kommet noe"):
+            with self.assertRaisesRegex(storage.StorageError, "Nothing has come from the storage service for 0.25 s"):
                 storage.destination("webdav", 10).download("0" * 32, "0" * 64, len(blob))
             self.loopback(drips)
-            with self.assertRaisesRegex(storage.StorageError, "ikke ferdig på 1 s. Hev --timeout"):
+            with self.assertRaisesRegex(storage.StorageError, "did not finish in 1 s. Raise --timeout at both ends"):
                 storage.destination("webdav", 1).download("0" * 32, "0" * 64, len(blob))
 
     def test_the_whole_time_holds_to_the_last_step_and_a_cut_answer_is_no_answer(self):
@@ -290,7 +327,7 @@ class External(unittest.TestCase):
 
         self.loopback(slows_down)
         began = time.monotonic()
-        with self.assertRaisesRegex(storage.StorageError, "ikke ferdig på 1 s"):
+        with self.assertRaisesRegex(storage.StorageError, "did not finish in 1 s"):
             storage.destination("webdav", 1).download("0" * 32, "0" * 64, 9)
         self.assertLess(time.monotonic() - began, 1.4)
 
@@ -299,7 +336,7 @@ class External(unittest.TestCase):
 
         self.loopback(takes_nothing)
         began = time.monotonic()
-        with self.assertRaisesRegex(storage.StorageError, "ikke ferdig på 1 s"):
+        with self.assertRaisesRegex(storage.StorageError, "did not finish in 1 s"):
             storage.destination("webdav", 1).upload(bytes(1 << 24), "")
         self.assertLess(time.monotonic() - began, 1.6)
         taken = []
@@ -312,7 +349,7 @@ class External(unittest.TestCase):
         address, os.environ["AAMIO_STORAGE_URL"] = os.environ["AAMIO_STORAGE_URL"], "https://store.example"
         with patch.object(storage_http.http.client, "HTTPSConnection") as connect:
             connect.return_value.request.side_effect = takes_slowly
-            with self.assertRaisesRegex(storage.StorageError, "ikke ferdig på 1 s"):
+            with self.assertRaisesRegex(storage.StorageError, "did not finish in 1 s"):
                 storage.destination("webdav", 1).upload(bytes(1 << 20), "")
         self.assertEqual(taken, [65536] * 3)
         os.environ["AAMIO_STORAGE_URL"] = address
@@ -329,7 +366,7 @@ class External(unittest.TestCase):
         extra = 0
         self.assertEqual(storage.destination("custom", 5).upload(blob, files.digest(blob)), "19fd1234-fcba-42e1-bc41-e37fece4679a")
         extra = 1
-        with self.assertRaisesRegex(storage.StorageError, "Ufullstendig svar"):
+        with self.assertRaisesRegex(storage.StorageError, "The answer from the storage service is incomplete"):
             storage.destination("custom", 5).upload(blob, files.digest(blob))
 
     def test_a_store_that_refuses_is_quoted(self):
@@ -347,7 +384,7 @@ class External(unittest.TestCase):
         for url in (os.environ["AAMIO_STORAGE_URL"], "http://127.0.0.1:9/store"):
             os.environ["AAMIO_STORAGE_URL"] = url
             for step in (lambda store: store.upload(os.urandom(1 << 18), ""), lambda store: store.download("0" * 32, "0" * 64, 9)):
-                with self.assertRaisesRegex(storage.StorageError, "Kunne ikke fullføre"):
+                with self.assertRaisesRegex(storage.StorageError, "Could not complete the request"):
                     step(storage.destination("webdav"))
 
     def test_a_synced_object_may_come_late_have_its_size_first_or_be_held(self):
@@ -377,7 +414,7 @@ class External(unittest.TestCase):
             storage.save(self.offer, packet, self.store, self.dest)
         self.assertEqual((saved.read_bytes(), held), (self.data, []))
         path.unlink()
-        with self.assertRaisesRegex(storage.StorageError, "ikke ferdig synkronisert etter 1 s"):
+        with self.assertRaisesRegex(storage.StorageError, "was not fully synced after 1 s"):
             storage.save(self.offer, packet, self.store, self.dest)
 
     def test_a_folder_that_filled_up_keeps_no_part_of_the_object(self):
@@ -418,17 +455,23 @@ class External(unittest.TestCase):
             self.assertTrue(transfer.receive_file(self.link, None, self.dest, 5, rules=self.rules, **receive))
         save.assert_not_called()
         self.assertEqual(sent, [transfer.response("saved", self.offer)])
-        self.assertIn("Fila lå der fra før, og er kontrollert", told.getvalue())
-        self.assertNotIn("Ekstern lagring", told.getvalue())
+        self.assertIn("The file was already here, and is checked", told.getvalue())
+        self.assertNotRegex(told.getvalue(), "External storage|Shared folder")
         # The owner is asked about what it is, and a no, or a rule that does not fit, says nothing of the file being here.
         asked = []
         sent.clear()
         with patch("sys.stdin.isatty", return_value=True):
             self.assertFalse(transfer.receive_file(self.link, None, self.dest, 5, confirm=lambda q: asked.append(q) or "nei", **receive))
-        self.assertEqual(asked, ["Fila ligger der fra før. Bekrefte det til Kari? Skriv ja for å godta: "])
+        self.assertEqual(asked, ["The same file is already here. Send a receipt to Kari? [y/N] "])
         other = accept_rules.parse_rules(["name=other.bin"])
         self.assertFalse(transfer.receive_file(self.link, None, self.dest, 5, rules=other, **receive))
         self.assertEqual(sent, [transfer.response("decline", self.offer)] * 2)
+        sent.clear()
+        with patch("sys.stdin", io.StringIO("Y\n")), patch("sys.stdin.isatty", return_value=True), \
+                patch.object(storage, "save") as save, contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(transfer.receive_file(self.link, None, self.dest, 5, **receive))
+        self.assertEqual(sent, [transfer.response("saved", self.offer)])
+        save.assert_not_called()
         # And the sender takes that answer to a large offer, with nothing uploaded, and not to a small one.
         self.link.wait.return_value = transfer.response("saved", self.offer)
         log = Mock()
@@ -437,15 +480,15 @@ class External(unittest.TestCase):
         pack.assert_not_called()
         self.assertEqual([call.args[0] for call in log.event.call_args_list], ["offer_sent", "saved_receipt"])
         self.assertEqual(self.link.wait.call_args.args[0], ("accept", "decline", "saved"))
-        self.link.wait.side_effect = transfer.TimedOut("Tidsavbrudd.")
+        self.link.wait.side_effect = transfer.TimedOut("Timed out.")
         small = self.root / "small.bin"
         small.write_bytes(b"x")
         with self.assertRaises(transfer.TimedOut):
             transfer.send_file(self.link, Mock(call=Mock(return_value=dict(self.offer, v=1))), small, 2)
         self.assertEqual(self.link.wait.call_args.args[0], ("accept", "decline"))
-        self.link.wait.side_effect = [transfer.response("accept", self.offer), transfer.TimedOut("Tidsavbrudd.")]
+        self.link.wait.side_effect = [transfer.response("accept", self.offer), transfer.TimedOut("Timed out.")]
         with patch.object(storage, "offer", return_value=self.offer), self.assertRaisesRegex(
-                transfer.TransferError, "Lagring er ubekreftet. Tidsavbrudd. Send den samme fila en gang til mens Kari tar imot."):
+                transfer.TransferError, "Saving is not confirmed. Timed out. Send the same file again while Kari is receiving."):
             transfer.send_file(self.link, None, self.source, 2, **receive)
 
     def test_a_large_file_whose_name_is_taken_is_declined_before_the_upload(self):
@@ -461,31 +504,30 @@ class External(unittest.TestCase):
             save.assert_not_called()
         nobody.assert_not_called()
         self.assertEqual(sent, [transfer.response("decline", self.offer)] * 2)
-        self.assertEqual(told.getvalue().count("mottaksmappa har en annen fil med navnet rapport.bin"), 2)
-        self.assertNotIn("Ekstern lagring", told.getvalue())
+        self.assertEqual(told.getvalue().count("the receiving folder has another file named rapport.bin"), 2)
+        self.assertNotRegex(told.getvalue(), "External storage|Shared folder")
         self.assertEqual((saved.read_bytes(), list(self.objects.iterdir())), (other, []))
 
     def test_the_terminal_says_what_stopped_a_large_file(self):
-        self.link.wait.side_effect = transfer.TimedOut("Tidsavbrudd.")
-        with self.assertRaisesRegex(transfer.TransferError, "^Tidsavbrudd. Har Kari en eldre aamio-files, tar den ikke imot"):
+        self.link.wait.side_effect = transfer.TimedOut("Timed out.")
+        with self.assertRaisesRegex(transfer.TransferError, "^Timed out. If Kari has an older aamio-files, it does not take"):
             transfer.send_file(self.link, None, self.source, 2, provider="folder", allow_storage=True)
-        with self.assertRaisesRegex(transfer.Refused, "større enn 16 KiB, og ekstern lagring er slått av"):
+        with self.assertRaisesRegex(transfer.Refused, "larger than 16 KiB, and external storage is off"):
             transfer.send_file(self.link, None, self.source, 2, provider="off", allow_storage=True)
         small = self.root / "small.bin"
         small.write_bytes(b"x")
-        with self.assertRaisesRegex(transfer.TimedOut, "^Tidsavbrudd.$"):
+        with self.assertRaisesRegex(transfer.TimedOut, "^Timed out.$"):
             transfer.send_file(self.link, Mock(call=Mock(return_value=dict(self.offer, v=1))), small, 2, provider="folder")
         odd = self.root / "a (1).bin"
         odd.write_bytes(self.data)
-        with self.assertRaisesRegex(transfer.Refused, "^Bruk et kort filnavn"):
+        with self.assertRaisesRegex(transfer.Refused, "^Use a short filename"):
             transfer.send_file(self.link, None, odd, 2, provider="folder", allow_storage=True)
         with self.source.open("wb") as out:
             out.truncate(storage.LIMIT + 1)
-        with self.assertRaisesRegex(transfer.Refused, "^Velg en vanlig fil på høyst 16 MiB"):
+        with self.assertRaisesRegex(transfer.Refused, "^Select a regular file of at most 16777216 bytes"):
             transfer.send_file(self.link, None, self.source, 2, provider="folder", allow_storage=True)
-        self.assertEqual(transfer.said(files.Invalid("name_in_use", "Check it.")), transfer.REFUSED["name_in_use"])
         self.link.wait.side_effect = [dict(self.offer, provider="webdav")]
         told = io.StringIO()
         with contextlib.redirect_stderr(told):
             self.assertFalse(transfer.receive_file(self.link, None, self.dest, 5, rules=self.rules, provider="folder", allow_storage=True))
-        self.assertIn("Kari tilbyr fila gjennom webdav, og her er folder valgt.", told.getvalue())
+        self.assertIn("Kari offers the file through webdav, and folder is chosen here.", told.getvalue())

@@ -84,10 +84,11 @@ class Pilot(unittest.TestCase):
             src.write_bytes(bytes(range(256)) * 64)
             folder = root / "out"
             folder.mkdir()
-            # "regel": the owner's rule answers, and the "nei" on the terminal is never read.
-            for consent, via_poke in (("nei", True), ("ja", True), ("ja", False), ("regel", False)):
+            # Decline before the first save. The last case checks that a matching rule ignores stdin.
+            for consent, via_poke in (("nei\n", True), ("\n", False), ("", False), ("yes", False),
+                                      ("ja\n", True), ("y\n", False), (" YES \n", False), ("rule", False)):
                 with self.subTest(consent=consent, via_poke=via_poke):
-                    rule = ["--accept-if", "name=" + src.name + ",max-bytes=16384"] if consent == "regel" else []
+                    rule = ["--accept-if", "name=" + src.name + ",max-bytes=16384"] if consent == "rule" else []
                     receive = subprocess.Popen([peer_python, "-u", "-m", "aamio_files",
                                                 "--channel", label if via_poke else "inbox", "--home", str(pc),
                                                 "--timeout", "25", "receive", "card", str(folder), *rule],
@@ -95,24 +96,30 @@ class Pilot(unittest.TestCase):
                                                env=env, **encoding)
                     try:
                         ready = receive.stdout.readline()
-                        self.assertIn("Venter", ready, ready)
+                        self.assertIn("Waiting for a file offer from", ready, ready)
                         route = ["--reply-to", address] if via_poke else []
                         sent = subprocess.Popen([sys.executable, "-m", "aamio_files", "--home", str(card),
                                                  "--timeout", "25", "send", "pc", str(src), *route],
                                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, **encoding)
                         try:
-                            lines = queue.Queue()
+                            lines, said = queue.Queue(), []
+                            # One reader has the program's words to the end. The question has no line end, so it may lie
+                            # in this reader's buffer when the prompt is read, and communicate() on Linux passes that by.
+                            words, receive.stdout = receive.stdout, None
                             def read_prompt():
-                                for line in receive.stdout:
-                                    lines.put(line)
-                                    if line.startswith("Mål:"):
-                                        break
-                                lines.put(None)
-                            threading.Thread(target=read_prompt, daemon=True).start()
+                                with words:
+                                    for line in words:
+                                        lines.put(line)
+                                        if line.startswith("Destination:"):
+                                            break
+                                    lines.put(None)
+                                    said.append(words.read())
+                            reader = threading.Thread(target=read_prompt, daemon=True)
+                            reader.start()
                             prompt = []
                             while (line := lines.get(timeout=35)) is not None:
                                 prompt.append(line)
-                            ids = [line.split()[1] for line in prompt if line.startswith("Overføring:")]
+                            ids = [line.split()[1] for line in prompt if line.startswith("Transfer:")]
                             if not ids:
                                 self.fail("Offer did not reach the prompt: " + "".join(prompt) + receive.stderr.read())
                             # C is a real, allowed, independently signing and sealing contact.
@@ -121,17 +128,20 @@ class Pilot(unittest.TestCase):
                                 frame = {"v":1, "id":ids[0], "sha256":hashlib.sha256(src.read_bytes()).hexdigest(),
                                          "kind":kind}
                                 cli(third, "send", "card", "aamio-files " + kind, "--data", json.dumps({"files":frame}))
-                            out, err = receive.communicate(("nei" if rule else consent) + "\n", timeout=40)
+                            _, err = receive.communicate("nei\n" if rule else consent, timeout=40)
+                            reader.join(timeout=10)
+                            out = "".join(said)
                             sent_out, sent_err = sent.communicate(timeout=40)
                         finally:
                             self.stop(sent)
                     finally:
                         self.stop(receive)
-                    expected = 2 if consent == "nei" else 0
+                    expected = 0 if consent in ("ja\n", "y\n", " YES \n", "rule") else 2
+                    self.assertEqual("Accept and save this file? [y/N]" in out, not rule, out)
                     self.assertEqual(sent.returncode, expected, sent_out + sent_err + out + err)
                     self.assertEqual(receive.returncode, expected, out + err)
                     if expected == 0:
-                        self.assertIn("Mottatt av", sent_out)
+                        self.assertIn("Received by", sent_out)
                         self.assertEqual((folder / src.name).read_bytes(), src.read_bytes())
                     else:
                         self.assertEqual(list(folder.iterdir()), [])
@@ -143,7 +153,7 @@ class Pilot(unittest.TestCase):
     def test_a_file_goes_back_to_the_reply_address_a_signed_offer_named_with_no_read_between(self):
         """Finding 19 of the field round of 10 December 2026, as the field ran it: grok receives on a channel it opened,
         the offer names a reply address grok has never seen, and grok sends a file back to that address with
-        send --reply-to and no aamio read between. The send was refused, "Svaradressen er ikke bekreftet", since only a
+        send --reply-to and no aamio read between. The send was refused, the reply address not confirmed, since only a
         read bound the address. Run with the wheels from before the fix on 11 December it was refused here too."""
         encoding = {"encoding": "utf-8", "errors": "replace"}
         with tempfile.TemporaryDirectory() as tmp:
@@ -192,9 +202,9 @@ class Pilot(unittest.TestCase):
                 for _ in range(6):
                     said = receive.stdout.readline()
                     opened += said
-                    if "Venter" in said or not said:
+                    if "Waiting for a file offer from" in said or not said:
                         break
-                found = re.search(r"adresse ([a-z2-7]{20})", opened)
+                found = re.search(r"address ([a-z2-7]{20})", opened)
                 self.assertIsNotNone(found, opened)
                 cli(adv, "read")   # the signed handover: the channel grok opened is grok's from here on
                 sent = files(adv, "--channel", "retur", "send", "grok", str(to_grok), "--reply-to", found.group(1))
@@ -212,13 +222,13 @@ class Pilot(unittest.TestCase):
             # And shown by receive: in the short field round of 11 December 2026 the address was bound and never said,
             # and was read out of the home's archive of sent messages. grok takes it from what receive wrote, as its
             # owner has to, and not from adv's own list of channels.
-            shown = re.findall(r"^Svaradresse: ([a-z2-7]{20})$", out, re.M)
+            shown = re.findall(r"^Reply address: ([a-z2-7]{20})$", out, re.M)
             self.assertEqual(shown, [retur], out)
 
             back = files(adv, "--channel", "retur", "receive", "grok", str(at_adv), "--accept-if", "name=fra-grok.txt,max-bytes=16384")
             try:
                 ready = back.stdout.readline()
-                self.assertIn("Venter", ready, ready)
+                self.assertIn("Waiting for a file offer from", ready, ready)
                 again = files(grok, "send", "adv", str(to_adv), "--reply-to", shown[0])
                 try:
                     again_out, again_err = again.communicate(timeout=120)
@@ -228,8 +238,8 @@ class Pilot(unittest.TestCase):
             finally:
                 self.stop(back)
             self.assertEqual(again.returncode, 0, again_out + again_err)
-            self.assertNotIn("Svaradressen er ikke bekreftet", again_err)
-            self.assertIn("Mottatt av adv", again_out)
+            self.assertNotIn("The reply address is not confirmed", again_err)
+            self.assertIn("Received by adv", again_out)
             self.assertEqual(back.returncode, 0, back_out + back_err)
             self.assertEqual((at_adv / "fra-grok.txt").read_bytes(), to_adv.read_bytes())
 
@@ -312,7 +322,7 @@ class Radio(unittest.TestCase):
             receive = transfer(pc, "receive", "card", str(folder), "--accept-if", "name=stor.bin,max-bytes=16384")
             try:
                 ready = receive.stdout.readline()
-                self.assertIn("Venter", ready, ready)
+                self.assertIn("Waiting for a file offer from", ready, ready)
                 # A message of another kind from the same partner, over the same radio, while the receiver holds it.
                 self.assertEqual(cli(card, "send", "pc", "vanlig melding over radio")["status"], "confirmed")
                 sent = transfer(card, "send", "pc", str(src))
@@ -326,12 +336,12 @@ class Radio(unittest.TestCase):
             self.assertEqual(sent.returncode, 0, sent_out + sent_err + out + err)
             self.assertEqual(receive.returncode, 0, out + err)
             self.assertIn("sim-radio", sent_out)
-            self.assertIn("Mottatt av", sent_out)
+            self.assertIn("Received by", sent_out)
             self.assertEqual((folder / "stor.bin").read_bytes(), src.read_bytes())
             # The time said is the frames' own at the radio's rate, 22 kB at 4000 bytes a second, and not the wait for
             # a send, which is some 25 seconds there; and the receiver stayed until the sender had its last word.
-            self.assertRegex(sent_out, r"rammene bruker minst [5-7] s på mediet")
-            self.assertIn("card har kvittert for beskjeden om at fila er lagret.", out)
+            self.assertRegex(sent_out, r"the frames take at least [5-7] s on the medium")
+            self.assertIn("card has acknowledged that the file is saved.", out)
             self.assertEqual(err.strip(), "", "nothing was turned away or sent again on a medium that loses nothing")
             self.assertEqual(sent_err.strip(), "")
             left = cli(pc, "read")["messages"]
@@ -341,13 +351,13 @@ class Radio(unittest.TestCase):
             small = transfer(card, "send", "pc", str(src), frame=64)
             out, err = small.communicate(timeout=120)
             self.assertEqual(small.returncode, 2, out + err)
-            self.assertIn("for stor", err)
+            self.assertIn("The file is too large for sim-radio", err)
             # A slow medium, and the owner allows a minute: stopped before the offer too.
             slow = transfer(card, "send", "pc", str(src), "--max-seconds", "60", rate=100)
             out, err = slow.communicate(timeout=120)
             self.assertEqual(slow.returncode, 2, out + err)
             self.assertIn("--max-seconds", err)
-            self.assertRegex(err, r"Rammene bruker minst 2[0-9][0-9] s over sim-radio")
+            self.assertRegex(err, r"The frames take at least 2[0-9][0-9] s over sim-radio")
             # A file over the add-on's own limit, by one byte: stopped before the offer as the two above, and with their
             # code. It ended with 1, as an unclear delivery does (the field round of 10 December 2026).
             over = root / "over.bin"
@@ -355,8 +365,8 @@ class Radio(unittest.TestCase):
             large = transfer(card, "send", "pc", str(over))
             out, err = large.communicate(timeout=120)
             self.assertEqual(large.returncode, 2, out + err)
-            self.assertIn("Velg en vanlig fil på høyst 16384 byte.", err)
-            self.assertNotIn("Tilbud sendt", out)
+            self.assertIn("Select a regular file of at most 16384 bytes.", err)
+            self.assertNotIn("Offer sent", out)
             self.assertEqual(cli(pc, "read")["messages"], [], "nothing came of the three that stopped")
 
     def test_the_receiver_ends_with_code_4_when_the_sender_is_gone_after_the_file_was_stored(self):
@@ -405,9 +415,9 @@ class Radio(unittest.TestCase):
             sent = None
             try:
                 seen = receive.stdout.readline()
-                self.assertIn("Venter", seen, seen)
+                self.assertIn("Waiting for a file offer from", seen, seen)
                 sent = transfer(card, "send", "pc", str(src))
-                while "Lagret og kontrollert" not in seen:
+                while "Saved and checked" not in seen:
                     line = receive.stdout.readline()
                     if not line:
                         self.fail("the receiver ended before it had stored the file: " + seen + receive.stderr.read())
@@ -420,9 +430,9 @@ class Radio(unittest.TestCase):
                     Pilot.stop(sent)
                 Pilot.stop(receive)
             self.assertEqual(receive.returncode, 4, seen + out + err)
-            self.assertIn("Fila er lagret og kontrollert her", err)
-            self.assertIn("card har ikke kvittert", err)
-            self.assertNotIn("har kvittert for beskjeden", seen + out)
+            self.assertIn("The file is saved and checked here", err)
+            self.assertIn("card has not acknowledged", err)
+            self.assertNotIn("has acknowledged that the file is saved", seen + out)
             self.assertEqual((folder / "liten.bin").read_bytes(), src.read_bytes())
 
 

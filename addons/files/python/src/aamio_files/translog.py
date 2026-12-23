@@ -51,7 +51,7 @@ class TransferLog:
             # The line after a file was stored went out of receive as an error, with the file unsaid and the sender
             # never told; the one after the sender had its word ended send with an error for a delivered file (the
             # release check of 11 December 2026).
-            print(f"Linjen {event} kom ikke i loggen {self.path} ({error}). Overføringen fortsetter.",
+            print(f"The line {event} did not reach the log {self.path} ({error}). The transfer continues.",
                   file=sys.stderr, flush=True)
             return None
         self.written += 1

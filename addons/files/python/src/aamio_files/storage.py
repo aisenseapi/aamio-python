@@ -20,7 +20,7 @@ OVERHEAD = SecretBox.NONCE_SIZE + SecretBox.MACBYTES
 def selected(option=None):
     provider = option if option is not None else os.environ.get("AAMIO_BIG_FILES_STORAGE", "aisense")
     if provider not in (*PROVIDERS, "off"):
-        raise StorageError("Velg aisense, custom, webdav, folder eller off med --big-files-storage.")
+        raise StorageError("Choose aisense, custom, webdav, folder or off with --big-files-storage.")
     return provider
 
 
@@ -38,7 +38,7 @@ class Folder:
         root = Path(os.environ.get("AAMIO_STORAGE_DIR", ""))
         if (not root.is_absolute() or any(ord(c) < 32 or ord(c) == 127 for c in str(root))
                 or root.is_symlink() or not root.is_dir()):
-            raise StorageError("Velg en eksisterende mappe uten symbolsk lenke med absolutt sti i AAMIO_STORAGE_DIR.")
+            raise StorageError("Set AAMIO_STORAGE_DIR to the absolute path of an existing folder that is not a symbolic link.")
         self.root = root.resolve(strict=True)
         self.host = str(self.root)
         self.seconds = seconds
@@ -59,7 +59,7 @@ class Folder:
             if made:
                 with contextlib.suppress(OSError):
                     path.unlink()
-            raise StorageError("Kunne ikke skrive kryptert fil til delt mappe.") from None
+            raise StorageError("Could not write the encrypted file to the shared folder.") from None
         return name
 
     def download(self, name, sha256, length):
@@ -68,11 +68,11 @@ class Folder:
         path = self.root / object_id(self.provider, name)
         until = time.monotonic() + self.seconds
         while True:
-            why = f"Filen i delt mappe er ikke ferdig synkronisert etter {self.seconds} s."
+            why = f"The file in the shared folder was not fully synced after {self.seconds} s."
             try:
                 info = path.lstat()
                 if not stat.S_ISREG(info.st_mode) or info.st_size > length:
-                    raise StorageError("Ugyldig fil i delt mappe.")
+                    raise StorageError("The file in the shared folder is not the one that was uploaded.")
                 if info.st_size == length:
                     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0)
                     with os.fdopen(os.open(path, flags), "rb") as source:
@@ -80,11 +80,11 @@ class Folder:
                         blob = source.read(length + 1) if same else b""
                     if files.digest(blob) == sha256:
                         return blob
-                    why = "Feil kontrollsum på den krypterte filen i delt mappe."
+                    why = "The encrypted file in the shared folder has the wrong checksum."
             except FileNotFoundError:
                 pass
             except OSError:
-                why = "Kunne ikke lese kryptert fil fra delt mappe."
+                why = "Could not read the encrypted file from the shared folder."
             if time.monotonic() >= until:
                 raise StorageError(why)
             time.sleep(0.25)
@@ -101,7 +101,7 @@ def inspect(frame):
             or not isinstance(frame["id"], str) or not HEX_ID.fullmatch(frame["id"])
             or not isinstance(frame["sha256"], str) or not HASH.fullmatch(frame["sha256"])
             or type(frame["size"]) is not int or not files.LIMIT < frame["size"] <= LIMIT):
-        raise StorageError("Ugyldig tilbud om ekstern fillagring.")
+        raise StorageError("Request a new storage offer of 16385 to 16777216 bytes.")
     files.name_on_disk(frame["name"])
     return frame
 
@@ -128,7 +128,7 @@ def already(agreement, directory):
 
 def pack(path, agreement, store):
     if inspect(agreement)["provider"] != store.provider:
-        raise StorageError("Feil lager for avtalen.")
+        raise StorageError("The storage is not the one in the accepted offer.")
     data = files.read_bytes(path, LIMIT)
     files.verify(data, agreement)
     key = secrets.token_bytes(SecretBox.KEY_SIZE)
@@ -145,13 +145,13 @@ def save(agreement, packet, store, directory):
             or type(packet["v"]) is not int or packet["v"] != 3 or packet["kind"] != "data"
             or packet["id"] != agreement["id"] or packet["sha256"] != agreement["sha256"]
             or any(not isinstance(packet[k], str) or not HASH.fullmatch(packet[k]) for k in ("key", "blob_sha256"))):
-        raise StorageError("Ugyldig pakkereferanse for avtalen.")
+        raise StorageError("Request the matching file reference.")
     length = agreement["size"] + OVERHEAD
     blob = store.download(object_id(store.provider, packet["object"]), packet["blob_sha256"], length)
     if len(blob) != length or files.digest(blob) != packet["blob_sha256"]:
-        raise StorageError("Feil lengde eller kontrollsum på den krypterte filen.")
+        raise StorageError("The encrypted file is incomplete or changed.")
     try:
         data = SecretBox(bytes.fromhex(packet["key"])).decrypt(blob)
     except CryptoError:
-        raise StorageError("Kunne ikke bekrefte den krypterte filen.") from None
+        raise StorageError("The encrypted file cannot be authenticated.") from None
     return files.publish(agreement, data, directory)

@@ -31,33 +31,15 @@ MAX_SECONDS = 600
 ENDED = ("not_stored", "session_unknown", "session_unknown_other")
 # What the core here turned away of the partner's, where it cost a message, as the terminal says it.
 TURNED_AWAY = {
-    "carry_session_expired": "samtalen den kom i, var utløpt her: den ble åpnet før dette programmet startet, eller har levd lenger enn profilen gir",
-    "carry_session_unknown": "aamio her kjenner ikke samtalen den kom i",
-    "carry_too_large": "den var større enn profilen for partneren tar",
-    "carry_rate_limited": "partneren har sendt mer på ett minutt enn aamio tar imot",
-}
-# The add-on's refusals, by reason, as the terminal says them.
-REFUSED = {
-    "file_limit": "Velg en vanlig fil på høyst 16384 byte.",
-    "invalid_name": "Bruk et kort filnavn med bokstaver, sifre, mellomrom, punktum, bindestrek eller understrek.",
-    "invalid_offer": "Tilbudet er ikke et gyldig tilbud i versjon 1 på høyst 16384 byte.",
-    "content_changed": "Innholdet stemmer ikke med tilbudet som ble godtatt. Lag et nytt tilbud.",
-    "wrong_transfer": "Datapakken hører ikke til tilbudet som ble godtatt.",
-    "bad_length": "Datapakken er ikke hel. Be om den på nytt.",
-    "bad_encoding": "Datapakken er ikke gyldig base64. Be om den på nytt.",
-    "name_in_use": "Sjekk fila i mottaksmappa, eller velg en annen mappe. Ingen fil ble overskrevet.",
+    "carry_session_expired": "the session it came in had ended here: it was opened before this program started, or has lived longer than the profile allows",
+    "carry_session_unknown": "aamio here does not know the session it came in",
+    "carry_too_large": "it was larger than the partner's profile allows",
+    "carry_rate_limited": "the partner has sent more in one minute than aamio takes",
 }
 # The refusals of an offer that are about the file chosen: larger than the add-on takes or no regular file, or a name
 # it does not carry. The send stops before anything is sent, as it does at the medium's limits, and with their code: a
 # file one byte over ended with 1, the code an unclear delivery has (the field round of 10 December 2026).
 NOT_OFFERED = ("file_limit", "invalid_name")
-# A file over 16 KiB is checked here and not by the add-on's process, so its refusals are said here too.
-REFUSED_LARGE = dict(REFUSED, file_limit="Velg en vanlig fil på høyst 16 MiB (16777216 byte).")
-
-
-def said(error):
-    """What stopped a transfer, as the terminal says it."""
-    return REFUSED_LARGE.get(error.reason, str(error)) if isinstance(error, files.Invalid) else str(error)
 
 
 class TransferError(Exception):
@@ -84,7 +66,7 @@ class Unconfirmed(TransferError):
 def spoken(seconds):
     """The time frames take on a medium, as the terminal says it: whole seconds they have used for certain, so never
     more than they take, and never at least 0 s."""
-    return "under ett sekund" if seconds < 1 else "minst %d s" % int(seconds)
+    return "less than one second" if seconds < 1 else "at least %d s" % int(seconds)
 
 
 def carried_size(size):
@@ -129,8 +111,8 @@ class Reader:
 
 
 def passed_over(frame):
-    print(f"Hoppet over et tilbud som kom før mottaket startet: overføring {frame.get('id')}. "
-          "Avsenderen kan sende det på nytt.", flush=True)
+    print(f"Skipped an offer that came before this receive started: transfer {frame.get('id')}. "
+          "The sender can send it again.", flush=True)
 
 
 def compact(value):
@@ -150,13 +132,12 @@ class Addon:
         try:
             response = json.loads(child.stdout)
         except ValueError:
-            raise TransferError(child.stderr.strip() or "Fikk ikke JSON fra tillegget. Er files aktivert?") from None
+            raise TransferError(child.stderr.strip() or "The add-on gave no JSON. Is files enabled?") from None
         if child.returncode:
-            # The add-on answers agents in English, over MCP too; on the terminal its refusals are said in Norwegian.
-            said = REFUSED.get(response.get("reason"))
+            # In the add-on's own words, as an agent gets them over MCP.
             # Only for the offer: the same answer to a later call comes after the partner has heard of the file.
             kind = Refused if command == "offer" and response.get("reason") in NOT_OFFERED else TransferError
-            raise kind(said or response.get("fix") or response.get("error") or "Tillegget avslo kallet.")
+            raise kind(response.get("fix") or response.get("error") or "The add-on refused the call.")
         return response
 
 
@@ -164,14 +145,14 @@ class Link:
     def __init__(self, runtime, partner, channel, timeout, address=None):
         peer = runtime.partner_by_key(partner) or runtime.partner_by_name(partner)
         if not peer:
-            raise TransferError("Ukjent partner. Registrer den bekreftede offentlige nøkkelen med aamio partner add.")
+            raise TransferError("Unknown partner. Register the confirmed public key with aamio partner add.")
         self.runtime = runtime
         self.partner = peer["name"]
         self.key = peer["key"]
         if runtime._bound_partner(self.key):
-            raise TransferError("Partneren bruker en lokal transport. Denne versjonen støtter AAMIO-innbokser over HTTP(S).")
+            raise TransferError("The partner uses a local transport. This version supports AAMIO inboxes over HTTP(S).")
         if address and runtime.peers.get(address) != self.key:
-            raise TransferError("Svaradressen er ikke bekreftet for denne partneren. Les først det signerte svaret fra poken.")
+            raise TransferError("The reply address is not confirmed for this partner. Read the signed answer to the poke first.")
         self.address = address
         self.timeout = timeout
         self.pending = deque()
@@ -205,7 +186,7 @@ class Link:
             return
         self.readers.append(Reader(current, current.after, current.instance))
         self.runtime.publish_presence(force=True)
-        print(f"Innboksen er fornyet, med ny adresse {current.w}. Den gamle leses til den går ut.",
+        print(f"The inbox is renewed, with the new address {current.w}. The old one is read until it expires.",
               file=sys.stderr, flush=True)
 
     @staticmethod
@@ -213,18 +194,18 @@ class Link:
         """What to tell the owner when the service says the channel has ended, or None while it holds."""
         channel = reader.channel
         if status == 410:
-            why = "er utløpt"
+            why = "has expired"
         elif status == 200 and isinstance(page, dict) and (
                 page.get("exists") is False or page.get("reset")
                 or reader.instance and page.get("instance") != reader.instance
                 or channel.created_at and page.get("created_at") != channel.created_at):
-            why = "finnes ikke lenger hos tjenesten, eller er erstattet av en annen tråd"
+            why = "is no longer at the service, or has been replaced by another thread"
         else:
             return None
         if channel.label == "inbox":
-            return f"Innboksen ({channel.w}) {why}. Start på nytt, så får du en ny innboks."
-        return (f"Kanalen {channel.label} ({channel.w}) {why}. Åpne en ny med receive --open-channel, "
-                "og gi partneren den nye adressen.")
+            return f"The inbox ({channel.w}) {why}. Start again to get a new inbox."
+        return (f"The channel {channel.label} ({channel.w}) {why}. Open a new one with receive --open-channel, "
+                "and give the partner the new address.")
 
     def send(self, frame):
         if self.address is None:
@@ -245,7 +226,7 @@ class Link:
                 if status not in {"working", "sending"}:
                     break
                 time.sleep(0.25)
-            raise TransferError(f"AAMIO har ikke bekreftet {frame['kind']}. Kontroller aamio outbox før nytt forsøk.")
+            raise TransferError(f"AAMIO has not confirmed {frame['kind']}. Check aamio outbox before you try again.")
 
     def read_batch(self, end):
         outcome = "empty"
@@ -265,7 +246,7 @@ class Link:
                     continue
                 raise ChannelGone(why)
             if status != 200 or not isinstance(page, dict) or not isinstance(page.get("messages"), list):
-                raise TransferError(f"Kunne ikke lese filkanalen (HTTP {status}).")
+                raise TransferError(f"Could not read the file channel (HTTP {status}).")
             reader.instance = page.get("instance")
             for raw in page["messages"]:
                 if not isinstance(raw, dict):
@@ -312,9 +293,9 @@ class Link:
                 # otherwise waits on without a word.
                 if reply not in self.held_by_others:
                     self.held_by_others.add(reply)
-                    print(f"Hoppet over en melding fra {self.partner}: den oppgir svaradressen {reply}, som dette "
-                          "hjemmet har bundet til en annen nøkkel. Ingenting er sendt dit. Partneren kan sende fra en "
-                          "annen kanal.", file=sys.stderr, flush=True)
+                    print(f"Skipped a message from {self.partner}: it names the reply address {reply}, which this home "
+                          "has bound to another key. Nothing was sent there. The partner can send from another channel.",
+                          file=sys.stderr, flush=True)
                 continue
             self.address = reply
             if self.runtime.peers.get(reply) is None:
@@ -328,13 +309,13 @@ class Link:
                     # Writing it down serves the next command, not this transfer: a home that cannot be written to
                     # took the file before the binding was kept, and takes it still (the release check of
                     # 11 December 2026). Said once, since the address is bound in this process from here on.
-                    print(f"Svaradressen fra {self.partner} er ikke skrevet ned i dette hjemmet ({error}). Overføringen "
-                          "fortsetter. Før en send --reply-to til den adressen binder aamio read den.",
+                    print(f"The reply address from {self.partner} is not saved in this home ({error}). The transfer "
+                          "continues. Run aamio read to bind the address before a send --reply-to to it.",
                           file=sys.stderr, flush=True)
             if frame["kind"] == "offer":
                 self.runtime.save_json(self.checkpoint, {"w": reader.channel.w, "instance": reader.instance, "seq": entry["seq"]})
             return frame
-        raise TimedOut("Tidsavbrudd i påvente av " + "/".join(kinds) + ". Kontroller begge terminalene.")
+        raise TimedOut("Timed out waiting for " + "/".join(kinds) + ". Check both terminals.")
 
     def start_fresh(self):
         """What the channels hold now came before this receive started: an offer among it is passed over, as one a
@@ -378,8 +359,9 @@ def core_too_old():
     the folder it was loaded from. In the field test of 9 December 2026 a checkout and aamio 0.7.9 from pip both called
     themselves 0.7.9, and a send over a transport stopped with AttributeError before the offer."""
     import aamio
-    return ("Denne versjonen krever aamio 0.7.16 eller nyere. Her er aamio %s lastet fra %s. "
-            "Oppgrader aamio i det aktive miljøet. For frakoblet bruk, installer kontrollerte hjul med --no-index. Sjekk også PYTHONPATH. Ingenting er sendt eller tatt imot."
+    return ("This version needs aamio 0.7.16 or later. The aamio loaded here is %s, from %s. "
+            "Upgrade aamio in the active environment. For offline use, install verified wheels with --no-index. "
+            "Check PYTHONPATH too. Nothing was sent or received."
             % (getattr(aamio, "__version__", "?"), os.path.dirname(os.path.abspath(aamio.__file__))))
 
 
@@ -425,8 +407,8 @@ class CarriedLink:
         if sent.get("status") == "unknown":
             if sent.get("ended") in ENDED:
                 return self.send_again(frame, sent["ended"])
-            raise TransferError(f"{sent.get('via')} fikk ingen kvittering for {frame['kind']}, og partneren kan ha fått det eller ikke. "
-                                "Se aamio transport list før nytt forsøk.")
+            raise TransferError(f"{sent.get('via')} got no receipt for {frame['kind']}, and the partner may or may not have it. "
+                                "Check aamio transport list before you try again.")
         if sent.get("status") != "confirmed" and sent.get("mark"):
             # The core goes on sending it while this program runs: what becomes of it is looked at in watch.
             self.sent[sent["mark"]] = frame
@@ -440,14 +422,14 @@ class CarriedLink:
             raise TransferError("Single attempt ended without confirmation. Query status before resuming.")
         what = (frame["kind"], frame.get("id", frame.get("token")))
         if what in self.again:
-            raise TransferError(f"{self.partner}s aamio tok ikke imot {frame['kind']} i en ny samtale heller. "
-                                "Start begge sider på nytt, og prøv igjen.")
+            raise TransferError(f"{self.partner}'s aamio did not take {frame['kind']} in a new session either. "
+                                "Restart both sides and try again.")
         self.again.add(what)
         if ended == "not_stored":
-            why = f"{self.partner}s aamio tok ikke imot {frame['kind']}, fordi samtalen den gikk i, var utløpt der."
+            why = f"{self.partner}'s aamio did not take {frame['kind']}, because the session it went in had ended there."
         else:
-            why = f"{self.partner}s aamio kjenner ikke samtalen {frame['kind']} gikk i, og kan ha fått den eller ikke."
-        print(why + " Sender på nytt i en ny samtale.", file=sys.stderr, flush=True)
+            why = f"{self.partner}'s aamio does not know the session {frame['kind']} went in, and may or may not have it."
+        print(why + " Sending it again in a new session.", file=sys.stderr, flush=True)
         self.send(frame)
 
     def watch(self):
@@ -463,16 +445,16 @@ class CarriedLink:
                 if now.get("ended") in ENDED:
                     self.send_again(frame, now["ended"])
                 else:
-                    raise TransferError(f"Det kom ingen kvittering for {frame['kind']} fra {self.partner}, og alle forsøkene er brukt. "
-                                        "Partneren kan ha fått det eller ikke. Se aamio transport list før nytt forsøk.")
+                    raise TransferError(f"No receipt for {frame['kind']} came from {self.partner}, and all the tries are used. "
+                                        "The partner may or may not have it. Check aamio transport list before you try again.")
         for refusal in self.service.refused(self.pk):
             what = (refusal.get("session"), refusal.get("code"))
             if what in self.turned or refusal.get("code") not in TURNED_AWAY:
                 continue
             self.turned.add(what)
-            told = (f"{self.partner}s aamio får beskjed om det." if refusal.get("answered")
-                    else f"{self.partner}s aamio får ikke beskjed om det over transporten.")
-            print(f"En melding fra {self.partner} ble avvist her: {TURNED_AWAY[refusal['code']]}. {told}",
+            told = (f"{self.partner}'s aamio is told." if refusal.get("answered")
+                    else f"{self.partner}'s aamio is not told over the transport.")
+            print(f"A message from {self.partner} was turned away here: {TURNED_AWAY[refusal['code']]}. {told}",
                   file=sys.stderr, flush=True)
 
     def wait(self, kinds, seconds, agreement=None):
@@ -493,7 +475,7 @@ class CarriedLink:
                 self.sent.clear()
                 return frame
             time.sleep(min(0.5, max(0, end - time.monotonic())))
-        raise TransferError("Tidsavbrudd i påvente av " + "/".join(kinds) + ". Kontroller begge terminalene.")
+        raise TransferError("Timed out waiting for " + "/".join(kinds) + ". Check both terminals.")
 
     def least(self, size):
         """Seconds the frames of the transfer of a file of size bytes take on the medium at the rate the transport gave:
@@ -507,23 +489,23 @@ class CarriedLink:
         alone would take longer than the owner allows; else says how long they take."""
         need = carried_size(offer["size"])
         said = self.limits(need)
-        route = f"{said['via']} (profilen {said['profile']})"
+        route = f"{said['via']} (profile {said['profile']})"
         if not said["sealed"]:
-            raise Refused(f"Ruten til {self.partner} over {route} er lesbar, og filer sendes bare forseglet. "
-                          "Bind partneren med en forseglet profil.")
+            raise Refused(f"The route to {self.partner} over {route} is readable, and files are only sent sealed. "
+                          "Bind the partner with a sealed profile.")
         if need > said["max_content"]:
             most = max(0, 3 * ((said["max_content"] - carried_size(0)) // 4))
-            raise Refused(f"Fila er for stor for {route}: {offer['size']} byte, og høyst {most} byte går i én melding der "
-                          f"med rammer på {said['frame']} byte. Ingenting er sendt.")
+            raise Refused(f"The file is too large for {route}: {offer['size']} bytes, and at most {most} bytes fit in one "
+                          f"message there with frames of {said['frame']} bytes. Nothing was sent.")
         # The time the frames take is the least a transfer takes, and what the owner's limit is held against: a file
         # whose frames alone take longer cannot arrive within it. Frames lost on a slow medium are sent again, and
         # every message waits for its turn, so a transfer takes longer (9 December 2026: Zigbee took three times it).
         seconds = self.least(offer["size"])
         if seconds > self.max_seconds:
-            raise Refused(f"Rammene bruker {spoken(seconds)} over {route}, og grensen er {self.max_seconds} s. "
-                          "Hev den med --max-seconds, eller send en mindre fil. Ingenting er sendt.")
-        print(f"Over {said['via']}: rammene bruker {spoken(seconds)} på mediet. "
-              "Venting og rammer som sendes på nytt, kommer i tillegg.", flush=True)
+            raise Refused(f"The frames take {spoken(seconds)} over {route}, and the limit is {self.max_seconds} s. "
+                          "Raise it with --max-seconds, or send a smaller file. Nothing was sent.")
+        print(f"Over {said['via']}: the frames take {spoken(seconds)} on the medium. "
+              "Waiting and frames sent again come on top.", flush=True)
 
     def phase_seconds(self, timeout, size):
         """The wait for the file and its receipt: as long as asked, and at least three times what a send of it waits."""
@@ -535,7 +517,7 @@ class CarriedLink:
         return max(timeout, math.ceil(3 * self.limits(SMALL_CONTENT)["seconds"]))
 
     def describe(self, offer):
-        return f"Via: {self.service.limits(self.pk)['via']}, {spoken(self.least(offer['size']))} på mediet"
+        return f"Via: {self.service.limits(self.pk)['via']}, {spoken(self.least(offer['size']))} on the medium"
 
     def reply_address(self):
         """None: there is no reply address on a transport, where the binding is the route both ways."""
@@ -581,8 +563,25 @@ def unconfirmed(link, kinds, timeout):
 
 
 def storage_notice(store):
-    print(f"Ekstern lagring: {store.provider} ({store.host}). "
-          "Lagringstjenesten kan se IP-adressen din, størrelsen og tidspunktet.", flush=True)
+    where, service = ((f"Shared folder: {store.host}", "The sync service") if store.provider == "folder"
+                      else (f"External storage: {store.provider} ({store.host})", "The service"))
+    print(f"{where}. {service} can see your IP address, the time and the size of the encrypted file.", flush=True)
+
+
+def _ask_line(question):
+    print(question, end="", flush=True)
+    # input() also returns a partial line at EOF. Require a submitted answer.
+    line = sys.stdin.readline()
+    return line if line.endswith("\n") else ""
+
+
+def _accepts(question, confirm=_ask_line):
+    try:
+        line = confirm(question + " [y/N] ")
+    except EOFError:
+        return False
+    return (isinstance(line, str) and line.isascii()
+            and line.strip(" \t\r\n").lower() in {"y", "yes", "ja"})
 
 
 def send_file(link, addon, path, timeout, log=NO_LOG, *, provider=None, allow_storage=False):
@@ -591,31 +590,29 @@ def send_file(link, addon, path, timeout, log=NO_LOG, *, provider=None, allow_st
     if path.stat().st_size > files.LIMIT and not isinstance(link, CarriedLink):
         provider = storage.selected(provider)
         if provider == "off":
-            raise Refused("Fila er større enn 16 KiB, og ekstern lagring er slått av.")
+            raise Refused("The file is larger than 16 KiB, and external storage is off.")
         try:
             store = storage.destination(provider, storage.seconds_for(timeout))
             offer = storage.offer(path, provider)
         except ValueError as exc:
-            raise Refused(said(exc)) from exc
+            raise Refused(str(exc)) from exc
         storage_notice(store)
         if not storage.allowed(provider, link.key, allow_storage):
-            try:
-                approved = sys.stdin.isatty() and input(
-                    f"Tilby {offer['name']} til {link.partner} ({link.key}) via {provider}? Skriv ja: "
-                ).strip().casefold() == "ja"
-            except EOFError:
-                approved = False
+            approved = sys.stdin.isatty() and _accepts(
+                f"Allow upload of {offer['name']} via {provider} after "
+                f"{link.partner} ({link.key}) accepts?"
+            )
             if not approved:
-                raise Refused("Ekstern lagring er ikke godkjent for denne partneren. Ingenting er sendt.")
+                raise Refused("External storage is not approved for this partner. Nothing was sent.")
     else:
         offer = addon.call("offer", path)
     link.before_offer(offer)
     try:
         link.send(offer)
     except LookupError as error:
-        raise TransferError(f"Fant ingen bekreftet rute til {link.partner}. Tilbudet ble ikke sendt. {error}") from error
+        raise TransferError(f"No confirmed route to {link.partner} was found. The offer was not sent. {error}") from error
     log.event("offer_sent", offer)
-    print(f"Tilbud sendt til {link.partner}: {offer['name']} ({offer['size']} byte), overføring {offer['id']}.", flush=True)
+    print(f"Offer sent to {link.partner}: {offer['name']} ({offer['size']} bytes), transfer {offer['id']}.", flush=True)
     try:
         # saved at once: the partner has the file from an offer before this one, whose receipt was lost on the way.
         decision = link.wait(("accept", "decline", "saved") if store else ("accept", "decline"), timeout, offer)
@@ -623,16 +620,16 @@ def send_file(link, addon, path, timeout, log=NO_LOG, *, provider=None, allow_st
         if store is None:
             raise
         # An aamio-files from before format 3 passes the offer over without a word on either side.
-        raise TransferError(f"{error} Har {link.partner} en eldre aamio-files, tar den ikke imot filer over 16 KiB.") from error
+        raise TransferError(f"{error} If {link.partner} has an older aamio-files, it does not take files over 16 KiB.") from error
     if decision["kind"] == "decline":
         log.event("declined_by_peer")
-        print("Mottakeren avslo. Ingen filinnhold sendt.")
+        print("The receiver declined. No file content was sent.")
         # The receipt the core owes for the answer goes out before the transport stops.
         unconfirmed(link, (), timeout)
         return False
     if decision["kind"] == "saved":
         unconfirmed(link, (), timeout)
-        print(f"{link.partner} har fila fra før, så den ble ikke lastet opp på nytt.")
+        print(f"{link.partner} already has the file, so it was not uploaded again.")
         return confirmed(link, offer, log)
     log.event("accepted")
     try:
@@ -640,7 +637,8 @@ def send_file(link, addon, path, timeout, log=NO_LOG, *, provider=None, allow_st
     except (TransferError, OSError, ValueError):
         link.send(response("cancel", offer))
         if unconfirmed(link, ("cancel",), timeout):
-            print(f"Avbruddet er ikke kvittert av {link.partner}, som kan stå og vente på filinnholdet.", file=sys.stderr, flush=True)
+            print(f"{link.partner} has not acknowledged the cancellation, and may still be waiting for the file content.",
+                  file=sys.stderr, flush=True)
         raise
     if store:
         # The upload took its time, and the partner answers at the address this message names.
@@ -650,31 +648,31 @@ def send_file(link, addon, path, timeout, log=NO_LOG, *, provider=None, allow_st
     try:
         result = link.wait(("saved", "failed"), link.phase_seconds(timeout, offer["size"]), offer)
     except (TransferError, OSError, RuntimeError) as e:
-        again = (f" Send den samme fila en gang til mens {link.partner} tar imot. Har {link.partner} den alt, kommer "
-                 "bekreftelsen uten ny opplasting.") if store else ""
-        raise TransferError(f"Filinnholdet ble sendt. Lagring er ubekreftet. {e}{again}") from e
+        again = (f" Send the same file again while {link.partner} is receiving. If {link.partner} already has it, the "
+                 "confirmation comes without a new upload.") if store else ""
+        raise TransferError(f"The file content was sent. Saving is not confirmed. {e}{again}") from e
     # The partner's last word has come. The receipt the core owes for it is queued now, and goes out before the
     # transport stops: the partner waits for it before it leaves.
     unconfirmed(link, (), timeout)
     if result["kind"] == "failed":
         log.event("failed_by_peer")
-        raise TransferError("Mottakeren klarte ikke å lagre og kontrollere filen.")
+        raise TransferError("The receiver could not save and check the file.")
     return confirmed(link, offer, log)
 
 
 def confirmed(link, offer, log):
     log.event("saved_receipt")
-    print(f"Mottatt av {link.partner}: {offer['name']}  SHA-256 {offer['sha256']}")
+    print(f"Received by {link.partner}: {offer['name']}  SHA-256 {offer['sha256']}")
     return True
 
 
-def receive_file(link, addon, directory, timeout, confirm=input, rules=(), log=NO_LOG, *,
+def receive_file(link, addon, directory, timeout, confirm=_ask_line, rules=(), log=NO_LOG, *,
                  provider=None, allow_storage=False):
     directory = directory.resolve(strict=True)
     if not directory.is_dir():
-        raise TransferError("Velg en eksisterende mottaksmappe.")
+        raise TransferError("Choose an existing receiving folder.")
     link.start_fresh()
-    print(f"Venter på filtilbud fra {link.partner} ...", flush=True)
+    print(f"Waiting for a file offer from {link.partner} ...", flush=True)
     proposed = link.wait(("offer",), timeout)
     external = proposed.get("v") == 3
     offer = storage.inspect(proposed) if external else addon.call("inspect", compact(proposed))
@@ -684,15 +682,15 @@ def receive_file(link, addon, directory, timeout, confirm=input, rules=(), log=N
         provider = storage.selected(provider)
         try:
             if isinstance(link, CarriedLink):
-                raise Refused("Ekstern lagring brukes ikke for en partner på lokal transport.")
+                raise Refused("External storage is not used for a partner on a local transport.")
             if provider != offer["provider"]:
-                raise Refused(f"{link.partner} tilbyr fila gjennom {offer['provider']}, og her er {provider} valgt. "
-                              "Velg det samme i begge ender med --big-files-storage.")
+                raise Refused(f"{link.partner} offers the file through {offer['provider']}, and {provider} is chosen here. "
+                              "Choose the same one at both ends with --big-files-storage.")
             if not (storage.allowed(provider, link.key, allow_storage) if rules else sys.stdin.isatty()):
-                raise Refused("Ekstern lagring er ikke godkjent for denne partneren.")
+                raise Refused("External storage is not approved for this partner.")
             store = storage.destination(provider, storage.seconds_for(timeout))
             if provider == "folder" and directory.is_relative_to(store.root):
-                raise Refused("Velg en privat mottaksmappe utenfor den delte mappen.")
+                raise Refused("Choose a private receiving folder outside the shared folder.")
         except (Refused, ValueError, OSError) as exc:
             link.send(response("decline", offer))
             log.event("declined")
@@ -708,42 +706,40 @@ def receive_file(link, addon, directory, timeout, confirm=input, rules=(), log=N
     via = link.describe(offer)
     # The address the offer asked for answers at is the one a send --reply-to back to this partner takes.
     reply = link.reply_address()
-    print(f"Avsender: {link.partner} ({link.key})\n" + (f"Svaradresse: {reply}\n" if isinstance(reply, str) else "") +
-          f"Overføring: {offer['id']}\n"
-          f"Fil: {offer['name']} ({offer['size']} byte)\n" + (via + "\n" if isinstance(via, str) else "") +
-          f"SHA-256: {offer['sha256']}\nMål: {directory / offer['name']}", flush=True)
+    print(f"Sender: {link.partner} ({link.key})\n" + (f"Reply address: {reply}\n" if isinstance(reply, str) else "") +
+          f"Transfer: {offer['id']}\n"
+          f"File: {offer['name']} ({offer['size']} bytes)\n" + (via + "\n" if isinstance(via, str) else "") +
+          f"SHA-256: {offer['sha256']}\nDestination: {directory / offer['name']}", flush=True)
     if rules:
         # The owner's own rules answer in place of the question; an offer none of them fits is declined.
         approved, why = accept_rules.decide(rules, offer)
         if not (approved and taken):
-            print(("Godtatt: " if approved else "Avslått: ") + why, flush=True)
+            print(("Accepted: " if approved else "Declined: ") + why, flush=True)
     if taken and (not rules or approved):
-        approved, why = False, "navnet er i bruk i mottaksmappa"
-        print(f"Avslått: mottaksmappa har en annen fil med navnet {offer['name']}, og den blir ikke overskrevet. "
-              f"Flytt den eller velg en annen mappe, og be {link.partner} sende på nytt.", flush=True)
+        approved, why = False, "the name is in use in the receiving folder"
+        print(f"Declined: the receiving folder has another file named {offer['name']}, and it is not overwritten. "
+              f"Move it or choose another folder, and ask {link.partner} to send again.", flush=True)
     elif not rules:
-        why = "spørsmålet på terminalen"
-        try:
-            question = (f"Fila ligger der fra før. Bekrefte det til {link.partner}?" if stored
-                        else f"Hente via {provider} og lagre filen?" if external else "Lagre filen?")
-            approved = confirm(question + " Skriv ja for å godta: ").strip().casefold() == "ja"
-        except EOFError:
-            approved = False
+        why = "the question on the terminal"
+        question = (f"The same file is already here. Send a receipt to {link.partner}?" if stored
+                    else f"Download via {provider} and save this file?" if external
+                    else "Accept and save this file?")
+        approved = _accepts(question, confirm)
     log.event("approved" if approved else "declined", rule=why)
     if not approved:
         link.send(response("decline", offer))
-        print("Avslått.")
+        print("Declined.")
         if unconfirmed(link, ("decline",), timeout):
-            print(f"Avslaget er ikke kvittert av {link.partner}. Det ligger i utboksen og sendes igjen neste gang aamio kjører "
-                  f"i dette hjemmet, og når bare fram mens kommandoen hos {link.partner} fortsatt venter.", file=sys.stderr, flush=True)
+            print(f"{link.partner} has not acknowledged the decline. It is in the outbox and is sent again the next time aamio "
+                  f"runs in this home, and arrives only while the command at {link.partner} is still waiting.", file=sys.stderr, flush=True)
         return False
     if stored:
         log.event("saved_local", path=stored["path"], already=True)
-        print("Fila lå der fra før, og er kontrollert:", stored["path"], flush=True)
+        print("The file was already here, and is checked:", stored["path"], flush=True)
     else:
         stored = fetch(link, addon, offer, store, directory, timeout, log)
         log.event("saved_local", path=stored["path"])
-        print("Lagret og kontrollert:", stored["path"], flush=True)
+        print("Saved and checked:", stored["path"], flush=True)
     # The sender waits for this word, and the core sends it again only while this program runs: it stays until the
     # receipt for it has come. In the field round of 10 December 2026 the receiver left after one send's wait, with 0.
     # The file is saved from here on, so over a transport whatever stops the word leaves one state, said as such: saved
@@ -757,17 +753,17 @@ def receive_file(link, addon, directory, timeout, confirm=input, rules=(), log=N
         if getattr(link, "confirms", False) is not True:
             raise
         log.event("receipt_unconfirmed")
-        raise Unconfirmed(f"Fila er lagret og kontrollert her, men det er ikke bekreftet at {link.partner} har fått beskjeden om det. "
+        raise Unconfirmed(f"The file is saved and checked here, but it is not confirmed that {link.partner} has been told. "
                           f"{error}") from error
     if left:
         log.event("receipt_unconfirmed")
-        raise Unconfirmed(f"Fila er lagret og kontrollert her, men {link.partner} har ikke kvittert for beskjeden om det etter {waited} s. "
-                          "Beskjeden ligger i utboksen og sendes igjen neste gang aamio kjører i dette hjemmet, for eksempel med "
-                          f"aamio read --wait 25. Den når bare fram mens kommandoen hos {link.partner} fortsatt venter. Har den "
-                          f"sluttet, tar ikke aamio hos {link.partner} imot beskjeden, og {link.partner} må få vite på en annen "
-                          "måte at fila er lagret.")
+        raise Unconfirmed(f"The file is saved and checked here, but {link.partner} has not acknowledged the message about it "
+                          f"after {waited} s. The message is in the outbox and is sent again the next time aamio runs in this "
+                          f"home, for example with aamio read --wait 25. It arrives only while the command at {link.partner} is "
+                          f"still waiting. If that has ended, aamio at {link.partner} does not take the message, and "
+                          f"{link.partner} must be told in another way that the file is saved.")
     if getattr(link, "confirms", False) is True:
-        print(f"{link.partner} har kvittert for beskjeden om at fila er lagret.", flush=True)
+        print(f"{link.partner} has acknowledged that the file is saved.", flush=True)
     return True
 
 
@@ -782,7 +778,7 @@ def fetch(link, addon, offer, store, directory, timeout, log):
     if packet["kind"] == "cancel":
         log.event("cancelled_by_peer")
         unconfirmed(link, (), timeout)
-        raise TransferError("Avsenderen avbrøt før filinnholdet ble sendt.")
+        raise TransferError("The sender cancelled before the file content was sent.")
     try:
         if external:
             stored = storage.save(offer, packet, store, directory)
@@ -794,7 +790,7 @@ def fetch(link, addon, offer, store, directory, timeout, log):
     except (TransferError, OSError, ValueError):
         link.send(response("failed", offer))
         if unconfirmed(link, ("failed",), timeout):
-            print(f"Beskjeden om at lagringen feilet, er ikke kvittert av {link.partner}, som kan stå og vente.",
+            print(f"{link.partner} has not acknowledged the message that saving failed, and may still be waiting.",
                   file=sys.stderr, flush=True)
         raise
     return stored
@@ -804,16 +800,16 @@ def open_channel(runtime, partner, ttl, handover_to=None):
     """A channel only the partner may write to, its address handed over sealed and signed when handover_to names where."""
     peer = runtime.partner_by_key(partner) or runtime.partner_by_name(partner)
     if not peer:
-        raise TransferError("Ukjent partner. Registrer den bekreftede offentlige nøkkelen med aamio partner add.")
+        raise TransferError("Unknown partner. Register the confirmed public key with aamio partner add.")
     opened = runtime.open_channel_with(peer["key"], ttl, "files-%d" % int(time.time()), handover_to)
     channel = runtime.channels[opened["label"]]
     until = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(channel.expire_at))
-    print(f"Kanal åpnet for {peer['name']}: {channel.label}, adresse {channel.w}, utløper {until}.", flush=True)
+    print(f"Channel opened for {peer['name']}: {channel.label}, address {channel.w}, expires {until}.", flush=True)
     if handover_to:
-        print(f"Adressen er sendt forseglet og signert til {handover_to}.", flush=True)
+        print(f"The address was sent sealed and signed to {handover_to}.", flush=True)
     else:
-        print("Adressen er ikke sendt til noen. aamio bruker en adresse bare når den kommer i en signert melding, "
-              "så gi den med --handover-to, eller på en annen måte partneren kan bruke.", flush=True)
+        print("The address was not sent to anyone. aamio uses an address only when it comes in a signed message, "
+              "so give it with --handover-to, or in another way the partner can use.", flush=True)
     return channel
 
 
@@ -823,38 +819,42 @@ def run():
     from aamio.runtime import Runtime, home_dir
     from .v2 import cli as v2
     parser = argparse.ArgumentParser(prog="aamio-files", description=(
-        "Send eller motta en fil. Standard er v1 (16 KiB). Velg --v2 på begge sider for gjenopptak "
-        "på en forseglet transport (opptil 1 MiB). Over innboksen kan større filer på opptil 16 MiB "
-        "bruke kryptert ekstern lagring med samtykke fra begge parter."))
+        "Send one file to a confirmed AAMIO partner, or receive one: up to 16 KiB directly, and up to 16 MiB over the "
+        "inbox through encrypted external storage both partners approve. Choose --v2 at both ends to be able to resume a "
+        "file of up to 1 MiB over a sealed transport."))
+    consent_help = ("At [y/N], type y, yes or ja and press Enter to accept. Case does not matter. Enter alone, any other "
+                    "answer and end of input decline. External storage cannot be approved with piped input.")
+    parser.epilog = consent_help
     parser.add_argument("--home", type=Path, default=Path(home_dir()))
-    parser.add_argument("--channel", default="inbox", help="egen mottakskanal, for eksempel kanalen fra en poke")
-    parser.add_argument("--timeout", type=int, default=180, help="sekunder per ventefase (standard 180)")
-    parser.add_argument("--log", type=Path, metavar="FIL",
-                        help="skriv én JSON-linje per hendelse i overføringen til denne fila; uten valget skrives ingen logg")
+    parser.add_argument("--channel", default="inbox", help="a receiving channel of its own, for example the one from a poke")
+    parser.add_argument("--timeout", type=int, default=180, help="seconds for each wait (default 180)")
+    parser.add_argument("--log", type=Path, metavar="FILE",
+                        help="write one JSON line for each event of the transfer to this file; without it no log is written")
     modes = parser.add_subparsers(dest="mode", required=True)
-    send = modes.add_parser("send", allow_abbrev=False, help="tilby en fil til en partner")
+    send = modes.add_parser("send", allow_abbrev=False, help="offer a file to a partner", epilog=consent_help)
     send.add_argument("partner")
     send.add_argument("file", type=Path)
-    send.add_argument("--reply-to", help="partnerens kjente skriveadresse: fra et bekreftet poke-svar, eller den receive "
-                                         "viser som Svaradresse når partneren har sendt et tilbud")
+    send.add_argument("--reply-to", help="the partner's known write address: from a confirmed answer to a poke, or the one "
+                                         "receive shows as Reply address when the partner has sent an offer")
     send.add_argument("--max-seconds", type=int, default=MAX_SECONDS,
-                      help="over en lokal transport: stopp før tilbudet når rammene alene ville brukt lenger på mediet (standard 600)")
-    receive = modes.add_parser("receive", allow_abbrev=False, help="vent på tilbud og bekreft på terminalen med v1, eller bruk --v2 og --allow")
+                      help="over a local transport: stop before the offer when the frames alone would take longer on the medium (default 600)")
+    receive = modes.add_parser("receive", allow_abbrev=False, epilog=consent_help,
+                               help="wait for an offer and confirm on the terminal, or use --v2 and --allow")
     receive.add_argument("partner")
     receive.add_argument("directory", type=Path)
-    receive.add_argument("--accept-if", action="append", default=[], metavar="REGEL",
-                         help="godta uten spørsmål når tilbudet passer, for eksempel name=rapport-*.txt,max-bytes=4096 "
-                              "eller sha256=…; kan gis flere ganger, og et tilbud ingen regel passer, avslås")
+    receive.add_argument("--accept-if", action="append", default=[], metavar="RULE",
+                         help="accept without a question when the offer fits, for example name=report-*.txt,max-bytes=4096 "
+                              "or sha256=...; may be given more than once, and an offer no rule fits is declined")
     receive.add_argument("--open-channel", action="store_true",
-                         help="åpne en ny kanal bare partneren kan skrive til, og vent på tilbudet der")
-    receive.add_argument("--ttl", type=int, help="levetiden til kanalen fra --open-channel, 30 til 3600 sekunder (standard 1800)")
-    receive.add_argument("--handover-to", metavar="ADRESSE",
-                         help="med --open-channel: send kanalens adresse forseglet og signert til denne skriveadressen")
+                         help="open a new channel only the partner may write to, and wait for the offer there")
+    receive.add_argument("--ttl", type=int, help="the lifetime of the channel from --open-channel, 30 to 3600 seconds (default 1800)")
+    receive.add_argument("--handover-to", metavar="ADDRESS",
+                         help="with --open-channel: send the channel's address sealed and signed to this write address")
     for command in (send, receive):
         command.add_argument("--big-files-storage", choices=(*storage.PROVIDERS, "off"),
-                             help="lager for filer over 16 KiB (AAMIO_BIG_FILES_STORAGE, standard aisense)")
+                             help="storage for files over 16 KiB, up to 16 MiB (AAMIO_BIG_FILES_STORAGE, default aisense)")
         command.add_argument("--allow-storage", action="store_true",
-                             help="godkjenn valgt lager for denne partneren én gang. Tjenesten ser IP-adressen din")
+                             help="approve the chosen storage for this partner once. The service can see your IP address")
     v2.arguments(modes, send, receive)
     # A 43-character public key may start with '-'. Use the pinned core's escape
     # for argparse, then restore every field (including a key-shaped filename).
@@ -864,10 +864,10 @@ def run():
             value = Path(_given_back(str(value)))
         setattr(args, field, _given_back(value))
     if args.timeout < 1 or args.timeout > 3600:
-        parser.error("--timeout må være mellom 1 og 3600 sekunder")
+        parser.error("--timeout must be from 1 to 3600 seconds")
     if v2.selected(args, parser):
         if getattr(args, "big_files_storage", None) or getattr(args, "allow_storage", False):
-            parser.error("--v2 bruker ikke ekstern lagring. Fjern lagringsvalgene.")
+            parser.error("--v2 does not use external storage. Remove the storage options.")
         return v2.execute(args)
     try:
         provider = storage.selected(args.big_files_storage)
@@ -881,32 +881,32 @@ def run():
         except ValueError as error:
             parser.error(str(error))
         if args.open_channel and args.channel != "inbox":
-            parser.error("--open-channel åpner en kanal selv, så den kan ikke brukes sammen med --channel")
+            parser.error("--open-channel opens a channel itself, so it cannot be used with --channel")
         if not args.open_channel and (args.ttl is not None or args.handover_to is not None):
-            parser.error("--ttl og --handover-to brukes bare sammen med --open-channel")
+            parser.error("--ttl and --handover-to are used only with --open-channel")
         if args.ttl is not None and not 30 <= args.ttl <= 3600:
-            parser.error("--ttl må være mellom 30 og 3600 sekunder")
+            parser.error("--ttl must be from 30 to 3600 seconds")
         if args.handover_to is not None and not ADDRESS.fullmatch(args.handover_to):
-            parser.error("--handover-to er en skriveadresse: 20 tegn fra a-z og 2-7")
+            parser.error("--handover-to is a write address: 20 characters from a-z and 2-7")
     if args.mode == "send" and args.max_seconds < 1:
-        parser.error("--max-seconds er et helt antall sekunder, minst 1")
+        parser.error("--max-seconds is a whole number of seconds, at least 1")
     home = args.home.expanduser().resolve()
     if not (home / "key").is_file():
-        parser.error("Velg et eksisterende AAMIO-hjem. Kjør aamio init før første bruk.")
+        parser.error("Choose an existing AAMIO home. Run aamio init before the first use.")
     # Where the core runs it: enabled in the home, or named in AAMIO_ADDONS as a checkout is (the field test of 9 December).
     if not any(getattr(module, "NAME", None) == "files" for module in addons.loaded(str(home))):
-        parser.error("Aktiver først tillegget i dette hjemmet med aamio addon enable files.")
+        parser.error("Enable the add-on in this home first, with aamio addon enable files.")
     runtime = Runtime(home=str(home))
     try:
         addon = Addon(home)
         peer = runtime.partner_by_key(args.partner) or runtime.partner_by_name(args.partner)
         if not peer:
-            raise TransferError("Ukjent partner. Registrer den bekreftede offentlige nøkkelen med aamio partner add.")
+            raise TransferError("Unknown partner. Register the confirmed public key with aamio partner add.")
         if runtime._bound_partner(peer["key"]) is not None:
             # A partner bound to a transport is reached over it, as aamio send reaches it, and never over HTTPS.
             if args.channel != "inbox" or getattr(args, "open_channel", False) or getattr(args, "reply_to", None):
-                raise Refused(f"{peer['name']} er bundet til en lokal transport, og --channel, --open-channel og --reply-to "
-                              "gjelder bare innbokser over HTTPS. Ingenting er sendt.")
+                raise Refused(f"{peer['name']} is bound to a local transport, and --channel, --open-channel and --reply-to "
+                              "are only for inboxes over HTTPS. Nothing was sent.")
             link = CarriedLink(runtime, peer, args.timeout, getattr(args, "max_seconds", MAX_SECONDS))
             where = "transport"
         else:
@@ -918,7 +918,7 @@ def run():
             else:
                 channel = runtime.channels.get(args.channel)
                 if channel is None or channel.gone or channel.muted or channel.expire_at <= time.time():
-                    raise TransferError("Den valgte kanalen er ukjent, utløpt eller inaktiv.")
+                    raise TransferError("The chosen channel is unknown, expired or inactive.")
             link = Link(runtime, args.partner, channel, args.timeout, getattr(args, "reply_to", None))
             where = channel.label
         log = TransferLog(args.log, args.mode, link.partner, link.key)
@@ -931,7 +931,7 @@ def run():
                 ok = receive_file(link, addon, args.directory, args.timeout, rules=rules, log=log,
                                   provider=provider, allow_storage=args.allow_storage)
         except BaseException as error:
-            log.event("error", error=error.__class__.__name__, detail=said(error)[:300])
+            log.event("error", error=error.__class__.__name__, detail=str(error)[:300])
             raise
         log.event("end", ok=bool(ok))
         return 0 if ok else 2
@@ -940,8 +940,9 @@ def run():
 
 
 def main():
-    # The words are Norwegian. Written in the locale's code page they come out garbled on a pipe on Windows, where the
-    # console and the Node and PHP editions give UTF-8, so this program writes UTF-8 wherever its output goes.
+    # A file or a partner may have a name in any script. In the locale's code page it comes out garbled on a pipe on
+    # Windows, where the console and the Node and PHP editions give UTF-8, so this program writes UTF-8 wherever its
+    # output goes.
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             try:
@@ -960,10 +961,10 @@ def main():
         print(str(exc), file=sys.stderr)
         return 4
     except (TransferError, ValueError, LookupError, OSError, RuntimeError, subprocess.TimeoutExpired, ImportError) as exc:
-        print(said(exc), file=sys.stderr)
+        print(str(exc), file=sys.stderr)
         return 1
     except KeyboardInterrupt:
-        print("Avbrutt.", file=sys.stderr)
+        print("Interrupted.", file=sys.stderr)
         return 130
 
 

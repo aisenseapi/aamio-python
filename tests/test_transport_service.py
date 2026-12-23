@@ -1038,7 +1038,7 @@ def test_aamio_files_sends_a_frame_again_when_the_partner_s_aamio_started_again_
         said = capsys.readouterr().err
         assert a.transport_service().outcome(mark) == {"status": "unknown", "ended": "not_stored"}
         assert sender.again == {("decline", "1f" * 16)} and sender.sent == {}, (sender.again, sender.sent)
-        assert "bs aamio tok ikke imot decline" in said and "utløpt der" in said and "Sender på nytt i en ny samtale." in said, said
+        assert "b's aamio did not take decline" in said and "had ended there" in said and "Sending it again in a new session." in said, said
         assert frames_at(b) == ["accept", "decline"], "once, in the new session: the try in the old one was never stored"
 
         # The answer comes within the send: b has started again and is there, and the frame goes in the session the
@@ -1048,14 +1048,14 @@ def test_aamio_files_sends_a_frame_again_when_the_partner_s_aamio_started_again_
         receiver = transfer.CarriedLink(b, {"key": a.keys.public, "name": "a"}, 10)
         sender.send(frame("saved"))
         said = capsys.readouterr().err
-        assert "bs aamio tok ikke imot saved" in said and "Sender på nytt i en ny samtale." in said, said
+        assert "b's aamio did not take saved" in said and "Sending it again in a new session." in said, said
         assert frames_at(b) == ["accept", "decline", "saved"]
         assert sender.sent == {} and sender.again == {("decline", "1f" * 16), ("saved", "1f" * 16)}
         # The receiver's side of the same: what its core turned away in this process, said once however often it looks.
         receiver.watch()
         receiver.watch()
         told = capsys.readouterr().err
-        assert told.count("En melding fra a ble avvist her") == 1 and "utløpt her" in told and "as aamio får beskjed om det." in told, told
+        assert told.count("A message from a was turned away here") == 1 and "had ended here" in told and "a's aamio is told." in told, told
         # And the frame is there for the wait, as any other.
         assert receiver.wait(("saved",), 5, frame("offer"))["kind"] == "saved"
     finally:

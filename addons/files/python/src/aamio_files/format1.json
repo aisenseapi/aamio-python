@@ -1,6 +1,6 @@
 {
  "format": 1,
- "edition": "aamio-files 0.5.0 (Python)",
+ "edition": "aamio-files 0.5.1 (Python)",
  "limit": 16384,
  "names": [
   {
@@ -1441,39 +1441,39 @@
     "decisions": [
      [
       true,
-      "regel 1 passet"
+      "rule 1 fits"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med rapport-*.txt)"
+      "no rule fits (rule 1: the name Rapport-3.txt does not fit rapport-*.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med rapport-*.txt)"
+      "no rule fits (rule 1: the name Rapport-3.txt does not fit rapport-*.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet data.bin passer ikke med rapport-*.txt)"
+      "no rule fits (rule 1: the name data.bin does not fit rapport-*.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet a b.txt passer ikke med rapport-*.txt)"
+      "no rule fits (rule 1: the name a b.txt does not fit rapport-*.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet ø-liste.txt passer ikke med rapport-*.txt)"
+      "no rule fits (rule 1: the name ø-liste.txt does not fit rapport-*.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet a.b.c passer ikke med rapport-*.txt)"
+      "no rule fits (rule 1: the name a.b.c does not fit rapport-*.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet abc passer ikke med rapport-*.txt)"
+      "no rule fits (rule 1: the name abc does not fit rapport-*.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet 日本語.txt passer ikke med rapport-*.txt)"
+      "no rule fits (rule 1: the name 日本語.txt does not fit rapport-*.txt)"
      ]
     ]
    },
@@ -1486,39 +1486,39 @@
     "decisions": [
      [
       false,
-      "ingen regel passet (regel 1: navnet rapport-2026.txt passer ikke med Rapport-?.txt)"
+      "no rule fits (rule 1: the name rapport-2026.txt does not fit Rapport-?.txt)"
      ],
      [
       true,
-      "regel 1 passet"
+      "rule 1 fits"
      ],
      [
       false,
-      "ingen regel passet (regel 1: 101 byte er mer enn 100)"
+      "no rule fits (rule 1: 101 bytes is more than 100)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet data.bin passer ikke med Rapport-?.txt)"
+      "no rule fits (rule 1: the name data.bin does not fit Rapport-?.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet a b.txt passer ikke med Rapport-?.txt)"
+      "no rule fits (rule 1: the name a b.txt does not fit Rapport-?.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet ø-liste.txt passer ikke med Rapport-?.txt)"
+      "no rule fits (rule 1: the name ø-liste.txt does not fit Rapport-?.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet a.b.c passer ikke med Rapport-?.txt)"
+      "no rule fits (rule 1: the name a.b.c does not fit Rapport-?.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet abc passer ikke med Rapport-?.txt)"
+      "no rule fits (rule 1: the name abc does not fit Rapport-?.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet 日本語.txt passer ikke med Rapport-?.txt)"
+      "no rule fits (rule 1: the name 日本語.txt does not fit Rapport-?.txt)"
      ]
     ]
    },
@@ -1530,39 +1530,39 @@
     "decisions": [
      [
       false,
-      "ingen regel passet (regel 1: navnet rapport-2026.txt passer ikke med *.bin)"
+      "no rule fits (rule 1: the name rapport-2026.txt does not fit *.bin)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med *.bin)"
+      "no rule fits (rule 1: the name Rapport-3.txt does not fit *.bin)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med *.bin)"
+      "no rule fits (rule 1: the name Rapport-3.txt does not fit *.bin)"
      ],
      [
       true,
-      "regel 1 passet"
+      "rule 1 fits"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet a b.txt passer ikke med *.bin)"
+      "no rule fits (rule 1: the name a b.txt does not fit *.bin)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet ø-liste.txt passer ikke med *.bin)"
+      "no rule fits (rule 1: the name ø-liste.txt does not fit *.bin)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet a.b.c passer ikke med *.bin)"
+      "no rule fits (rule 1: the name a.b.c does not fit *.bin)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet abc passer ikke med *.bin)"
+      "no rule fits (rule 1: the name abc does not fit *.bin)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet 日本語.txt passer ikke med *.bin)"
+      "no rule fits (rule 1: the name 日本語.txt does not fit *.bin)"
      ]
     ]
    },
@@ -1574,49 +1574,49 @@
     "decisions": [
      [
       false,
-      "ingen regel passet (regel 1: navnet rapport-2026.txt passer ikke med a b.txt)"
+      "no rule fits (rule 1: the name rapport-2026.txt does not fit a b.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med a b.txt)"
+      "no rule fits (rule 1: the name Rapport-3.txt does not fit a b.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med a b.txt)"
+      "no rule fits (rule 1: the name Rapport-3.txt does not fit a b.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet data.bin passer ikke med a b.txt)"
+      "no rule fits (rule 1: the name data.bin does not fit a b.txt)"
      ],
      [
       true,
-      "regel 1 passet"
+      "rule 1 fits"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet ø-liste.txt passer ikke med a b.txt)"
+      "no rule fits (rule 1: the name ø-liste.txt does not fit a b.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet a.b.c passer ikke med a b.txt)"
+      "no rule fits (rule 1: the name a.b.c does not fit a b.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet abc passer ikke med a b.txt)"
+      "no rule fits (rule 1: the name abc does not fit a b.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet 日本語.txt passer ikke med a b.txt)"
+      "no rule fits (rule 1: the name 日本語.txt does not fit a b.txt)"
      ]
     ]
    },
    {
     "text": "name=*",
-    "error": "name er et filnavn, eller et mønster med * og ?, med minst ett vanlig tegn og uten skråstrek."
+    "error": "name is a filename, or a pattern with * and ?, with at least one ordinary character and no slashes."
    },
    {
     "text": "name=?*",
-    "error": "name er et filnavn, eller et mønster med * og ?, med minst ett vanlig tegn og uten skråstrek."
+    "error": "name is a filename, or a pattern with * and ?, with at least one ordinary character and no slashes."
    },
    {
     "text": "name=ø*.txt",
@@ -1626,39 +1626,39 @@
     "decisions": [
      [
       false,
-      "ingen regel passet (regel 1: navnet rapport-2026.txt passer ikke med ø*.txt)"
+      "no rule fits (rule 1: the name rapport-2026.txt does not fit ø*.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med ø*.txt)"
+      "no rule fits (rule 1: the name Rapport-3.txt does not fit ø*.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med ø*.txt)"
+      "no rule fits (rule 1: the name Rapport-3.txt does not fit ø*.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet data.bin passer ikke med ø*.txt)"
+      "no rule fits (rule 1: the name data.bin does not fit ø*.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet a b.txt passer ikke med ø*.txt)"
+      "no rule fits (rule 1: the name a b.txt does not fit ø*.txt)"
      ],
      [
       true,
-      "regel 1 passet"
+      "rule 1 fits"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet a.b.c passer ikke med ø*.txt)"
+      "no rule fits (rule 1: the name a.b.c does not fit ø*.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet abc passer ikke med ø*.txt)"
+      "no rule fits (rule 1: the name abc does not fit ø*.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet 日本語.txt passer ikke med ø*.txt)"
+      "no rule fits (rule 1: the name 日本語.txt does not fit ø*.txt)"
      ]
     ]
    },
@@ -1670,39 +1670,39 @@
     "decisions": [
      [
       false,
-      "ingen regel passet (regel 1: navnet rapport-2026.txt passer ikke med a.b.c)"
+      "no rule fits (rule 1: the name rapport-2026.txt does not fit a.b.c)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med a.b.c)"
+      "no rule fits (rule 1: the name Rapport-3.txt does not fit a.b.c)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med a.b.c)"
+      "no rule fits (rule 1: the name Rapport-3.txt does not fit a.b.c)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet data.bin passer ikke med a.b.c)"
+      "no rule fits (rule 1: the name data.bin does not fit a.b.c)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet a b.txt passer ikke med a.b.c)"
+      "no rule fits (rule 1: the name a b.txt does not fit a.b.c)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet ø-liste.txt passer ikke med a.b.c)"
+      "no rule fits (rule 1: the name ø-liste.txt does not fit a.b.c)"
      ],
      [
       true,
-      "regel 1 passet"
+      "rule 1 fits"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet abc passer ikke med a.b.c)"
+      "no rule fits (rule 1: the name abc does not fit a.b.c)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet 日本語.txt passer ikke med a.b.c)"
+      "no rule fits (rule 1: the name 日本語.txt does not fit a.b.c)"
      ]
     ]
    },
@@ -1714,69 +1714,69 @@
     "decisions": [
      [
       false,
-      "ingen regel passet (regel 1: SHA-256 er en annen enn regelen sier)"
+      "no rule fits (rule 1: the SHA-256 is not the one in the rule)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: SHA-256 er en annen enn regelen sier)"
+      "no rule fits (rule 1: the SHA-256 is not the one in the rule)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: SHA-256 er en annen enn regelen sier)"
+      "no rule fits (rule 1: the SHA-256 is not the one in the rule)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: SHA-256 er en annen enn regelen sier)"
+      "no rule fits (rule 1: the SHA-256 is not the one in the rule)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: SHA-256 er en annen enn regelen sier)"
+      "no rule fits (rule 1: the SHA-256 is not the one in the rule)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: SHA-256 er en annen enn regelen sier)"
+      "no rule fits (rule 1: the SHA-256 is not the one in the rule)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: SHA-256 er en annen enn regelen sier)"
+      "no rule fits (rule 1: the SHA-256 is not the one in the rule)"
      ],
      [
       true,
-      "regel 1 passet"
+      "rule 1 fits"
      ],
      [
       false,
-      "ingen regel passet (regel 1: SHA-256 er en annen enn regelen sier)"
+      "no rule fits (rule 1: the SHA-256 is not the one in the rule)"
      ]
     ]
    },
    {
     "text": "max-bytes=10",
-    "error": "«max-bytes=10» må ha name eller sha256, så en regel aldri godtar hva som helst."
+    "error": "\"max-bytes=10\" needs name or sha256, so that a rule never accepts just anything."
    },
    {
     "text": "name=a,name=b",
-    "error": "«name=a,name=b» er ikke en regel. Skriv name=…, max-bytes=… og sha256=…, skilt med komma, hver høyst én gang."
+    "error": "\"name=a,name=b\" is not a rule. Write name=..., max-bytes=... and sha256=..., separated by commas, each at most once."
    },
    {
     "text": "name=a/b",
-    "error": "name er et filnavn, eller et mønster med * og ?, med minst ett vanlig tegn og uten skråstrek."
+    "error": "name is a filename, or a pattern with * and ?, with at least one ordinary character and no slashes."
    },
    {
     "text": "name=[a]",
-    "error": "name er et filnavn, eller et mønster med * og ?, med minst ett vanlig tegn og uten skråstrek."
+    "error": "name is a filename, or a pattern with * and ?, with at least one ordinary character and no slashes."
    },
    {
     "text": "navn=a",
-    "error": "«navn=a» er ikke en regel. Skriv name=…, max-bytes=… og sha256=…, skilt med komma, hver høyst én gang."
+    "error": "\"navn=a\" is not a rule. Write name=..., max-bytes=... and sha256=..., separated by commas, each at most once."
    },
    {
     "text": "name=",
-    "error": "«name=» er ikke en regel. Skriv name=…, max-bytes=… og sha256=…, skilt med komma, hver høyst én gang."
+    "error": "\"name=\" is not a rule. Write name=..., max-bytes=... and sha256=..., separated by commas, each at most once."
    },
    {
     "text": "name",
-    "error": "«name» er ikke en regel. Skriv name=…, max-bytes=… og sha256=…, skilt med komma, hver høyst én gang."
+    "error": "\"name\" is not a rule. Write name=..., max-bytes=... and sha256=..., separated by commas, each at most once."
    },
    {
     "text": "name=a,max-bytes=16384",
@@ -1787,45 +1787,45 @@
     "decisions": [
      [
       false,
-      "ingen regel passet (regel 1: navnet rapport-2026.txt passer ikke med a)"
+      "no rule fits (rule 1: the name rapport-2026.txt does not fit a)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med a)"
+      "no rule fits (rule 1: the name Rapport-3.txt does not fit a)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med a)"
+      "no rule fits (rule 1: the name Rapport-3.txt does not fit a)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet data.bin passer ikke med a)"
+      "no rule fits (rule 1: the name data.bin does not fit a)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet a b.txt passer ikke med a)"
+      "no rule fits (rule 1: the name a b.txt does not fit a)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet ø-liste.txt passer ikke med a)"
+      "no rule fits (rule 1: the name ø-liste.txt does not fit a)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet a.b.c passer ikke med a)"
+      "no rule fits (rule 1: the name a.b.c does not fit a)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet abc passer ikke med a)"
+      "no rule fits (rule 1: the name abc does not fit a)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet 日本語.txt passer ikke med a)"
+      "no rule fits (rule 1: the name 日本語.txt does not fit a)"
      ]
     ]
    },
    {
     "text": "name=a,max-bytes=16385",
-    "error": "max-bytes er et heltall fra 0 til 16384."
+    "error": "max-bytes is a whole number from 0 to 16384."
    },
    {
     "text": "name=a,max-bytes=00012",
@@ -1836,53 +1836,53 @@
     "decisions": [
      [
       false,
-      "ingen regel passet (regel 1: navnet rapport-2026.txt passer ikke med a)"
+      "no rule fits (rule 1: the name rapport-2026.txt does not fit a)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med a)"
+      "no rule fits (rule 1: the name Rapport-3.txt does not fit a)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med a)"
+      "no rule fits (rule 1: the name Rapport-3.txt does not fit a)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet data.bin passer ikke med a)"
+      "no rule fits (rule 1: the name data.bin does not fit a)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet a b.txt passer ikke med a)"
+      "no rule fits (rule 1: the name a b.txt does not fit a)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet ø-liste.txt passer ikke med a)"
+      "no rule fits (rule 1: the name ø-liste.txt does not fit a)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet a.b.c passer ikke med a)"
+      "no rule fits (rule 1: the name a.b.c does not fit a)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet abc passer ikke med a)"
+      "no rule fits (rule 1: the name abc does not fit a)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet 日本語.txt passer ikke med a)"
+      "no rule fits (rule 1: the name 日本語.txt does not fit a)"
      ]
     ]
    },
    {
     "text": "name=a,max-bytes=123456",
-    "error": "max-bytes er et heltall fra 0 til 16384."
+    "error": "max-bytes is a whole number from 0 to 16384."
    },
    {
     "text": "name=a,max-bytes=-1",
-    "error": "max-bytes er et heltall fra 0 til 16384."
+    "error": "max-bytes is a whole number from 0 to 16384."
    },
    {
     "text": "sha256=xyz",
-    "error": "sha256 er 64 heksadesimale tegn."
+    "error": "sha256 is 64 hexadecimal characters."
    },
    {
     "text": "name=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -1892,45 +1892,45 @@
     "decisions": [
      [
       false,
-      "ingen regel passet (regel 1: navnet rapport-2026.txt passer ikke med aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
+      "no rule fits (rule 1: the name rapport-2026.txt does not fit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
+      "no rule fits (rule 1: the name Rapport-3.txt does not fit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
+      "no rule fits (rule 1: the name Rapport-3.txt does not fit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet data.bin passer ikke med aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
+      "no rule fits (rule 1: the name data.bin does not fit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet a b.txt passer ikke med aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
+      "no rule fits (rule 1: the name a b.txt does not fit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet ø-liste.txt passer ikke med aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
+      "no rule fits (rule 1: the name ø-liste.txt does not fit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet a.b.c passer ikke med aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
+      "no rule fits (rule 1: the name a.b.c does not fit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet abc passer ikke med aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
+      "no rule fits (rule 1: the name abc does not fit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet 日本語.txt passer ikke med aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
+      "no rule fits (rule 1: the name 日本語.txt does not fit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
      ]
     ]
    },
    {
     "text": "name=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    "error": "name er et filnavn, eller et mønster med * og ?, med minst ett vanlig tegn og uten skråstrek."
+    "error": "name is a filename, or a pattern with * and ?, with at least one ordinary character and no slashes."
    },
    {
     "text": "name=日本*.txt",
@@ -1940,45 +1940,45 @@
     "decisions": [
      [
       false,
-      "ingen regel passet (regel 1: navnet rapport-2026.txt passer ikke med 日本*.txt)"
+      "no rule fits (rule 1: the name rapport-2026.txt does not fit 日本*.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med 日本*.txt)"
+      "no rule fits (rule 1: the name Rapport-3.txt does not fit 日本*.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet Rapport-3.txt passer ikke med 日本*.txt)"
+      "no rule fits (rule 1: the name Rapport-3.txt does not fit 日本*.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet data.bin passer ikke med 日本*.txt)"
+      "no rule fits (rule 1: the name data.bin does not fit 日本*.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet a b.txt passer ikke med 日本*.txt)"
+      "no rule fits (rule 1: the name a b.txt does not fit 日本*.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet ø-liste.txt passer ikke med 日本*.txt)"
+      "no rule fits (rule 1: the name ø-liste.txt does not fit 日本*.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet a.b.c passer ikke med 日本*.txt)"
+      "no rule fits (rule 1: the name a.b.c does not fit 日本*.txt)"
      ],
      [
       false,
-      "ingen regel passet (regel 1: navnet abc passer ikke med 日本*.txt)"
+      "no rule fits (rule 1: the name abc does not fit 日本*.txt)"
      ],
      [
       true,
-      "regel 1 passet"
+      "rule 1 fits"
      ]
     ]
    },
    {
     "text": "name=a😀",
-    "error": "name er et filnavn, eller et mønster med * og ?, med minst ett vanlig tegn og uten skråstrek."
+    "error": "name is a filename, or a pattern with * and ?, with at least one ordinary character and no slashes."
    }
   ]
  }
