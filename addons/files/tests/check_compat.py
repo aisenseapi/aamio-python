@@ -32,7 +32,7 @@ class Mixed(unittest.TestCase):
                                    env=self.env[home], capture_output=True, text=True, timeout=20, check=True)
             self.assertEqual(probe.stdout.strip(), expected)
 
-    current = "0.7.25 0.5.1"
+    current = "0.7.25 0.5.2"
 
     def format_two(self, old_sends):
         self.old_sends, self.old_version, self.legacy = old_sends, "0.7.12rc1 0.5.0a2", self.old_pair

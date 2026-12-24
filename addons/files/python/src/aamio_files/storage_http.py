@@ -16,6 +16,8 @@ HASH = re.compile(r"[0-9a-f]{64}")
 # The inboxes set the first: the core renews one with 180 seconds left, so the partner's answer still finds it.
 SECONDS = 150
 IDLE = 30
+# Deleting is the last the program does, after the outcome is told, so a slow store is not waited for longer than this.
+DELETING = 15
 PART = 64 * 1024
 
 
@@ -69,17 +71,20 @@ class Store:
         self.seconds = seconds
         self.base = endpoint(provider)
         self.host = urlsplit(self.base).netloc
+        # By object, the token that deletes it. For this process alone: never sent to the partner, shown or logged.
+        self.tokens = {}
         self.authorization = None
         if provider in ("custom", "webdav"):
             self.authorization = os.environ.get("AAMIO_STORAGE_AUTHORIZATION")
             if self.authorization and not re.fullmatch(r"[ -~]+", self.authorization):
                 raise StorageError("AAMIO_STORAGE_AUTHORIZATION is not valid.")
 
-    def request(self, method, suffix, limit, body=None):
+    def request(self, method, suffix, limit, body=None, token=None):
         url = urlsplit(self.base + "/" + suffix)
         headers = {"Accept-Encoding": "identity"}
         parts = (body,)
-        if method == "POST":
+        seconds = min(self.seconds, DELETING) if token else self.seconds
+        if method == "POST" and body is not None:
             # Binary input is a multipart field. Send only a fixed, anonymous filename.
             boundary = "aamio-" + secrets.token_hex(16)
             prefix = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="blob.bin"\r\n'
@@ -92,14 +97,14 @@ class Store:
             headers["If-None-Match"] = "*"
         if body is not None:
             headers["Content-Length"] = str(sum(map(len, parts)))
-        if self.authorization:
-            headers["Authorization"] = self.authorization
+        if token or self.authorization:
+            headers["Authorization"] = "Bearer " + token if token else self.authorization
         # Connect directly. Do not forward credentials through redirects or environment proxies.
         conn = http.client.HTTPSConnection if url.scheme == "https" else http.client.HTTPConnection
-        client = conn(url.hostname, url.port, timeout=min(IDLE, self.seconds))
-        end = time.monotonic() + self.seconds
+        client = conn(url.hostname, url.port, timeout=min(IDLE, seconds))
+        end = time.monotonic() + seconds
         # Which of the two limits the step on the line has. A socket may time out a little before the clock says so.
-        whole = self.seconds <= IDLE
+        whole = seconds <= IDLE
 
         def within(sock, idle=IDLE):
             """The next step on the line has what is left of the time, and no more than idle of it."""
@@ -135,6 +140,8 @@ class Store:
                         raise StorageError("The answer from the storage service is too large.")
                 return bytes(payload)
         except TimeoutError:
+            if token:
+                raise StorageError(f"The storage service did not answer in {seconds} s.") from None
             if not whole:
                 raise StorageError(f"Nothing has come from the storage service for {IDLE} s.") from None
             raise StorageError(f"The transfer to or from the storage service did not finish in {self.seconds} s."
@@ -154,7 +161,11 @@ class Store:
             if (not isinstance(meta, dict) or meta.get("sha256_hash") != sha256
                     or type(meta.get("bytes")) is not int or meta["bytes"] != len(blob)):
                 raise StorageError("The storage service did not confirm the upload.")
-            return object_id(self.provider, meta.get("storage_id"))
+            name = object_id(self.provider, meta.get("storage_id"))
+            token = meta.get("delete_token")
+            if isinstance(token, str) and HASH.fullmatch(token):
+                self.tokens[name] = token
+            return name
         name = secrets.token_hex(16)
         self.request("PUT", name, 65536, blob)
         return name
@@ -166,3 +177,19 @@ class Store:
         if self.provider in ("aisense", "custom"):
             suffix += "/sha256/" + sha256
         return self.request("GET", suffix, length)
+
+    def delete(self, name):
+        """Deletes what this process uploaded, before it expires. False for webdav, where the owner cleans up."""
+        if self.provider == "webdav":
+            return False
+        token = self.tokens.pop(name, None)
+        if token is None:
+            raise StorageError("The storage service gave no token to delete it with.")
+        reply = self.request("POST", name + "/delete", 65536, token=token)
+        try:
+            meta = json.loads(reply)
+        except (ValueError, RecursionError):
+            meta = None
+        if not isinstance(meta, dict) or meta.get("id") != name or meta.get("deleted") is not True:
+            raise StorageError("The storage service did not confirm the deletion.")
+        return True

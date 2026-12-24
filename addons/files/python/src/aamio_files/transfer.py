@@ -687,14 +687,35 @@ def send_file(link, addon, path, timeout, log=NO_LOG, *, provider=None, allow_st
     unconfirmed(link, (), timeout)
     if result["kind"] == "failed":
         log.event("failed_by_peer")
+        discard(store, packet, log)
         raise TransferError("The receiver could not save and check the file.")
-    return confirmed(link, offer, log)
+    confirmed(link, offer, log)
+    discard(store, packet, log)
+    return True
 
 
 def confirmed(link, offer, log):
     log.event("saved_receipt")
-    print(f"Received by {link.partner}: {offer['name']}  SHA-256 {offer['sha256']}")
+    print(f"Received by {link.partner}: {offer['name']}  SHA-256 {offer['sha256']}", flush=True)
     return True
+
+
+def discard(store, packet, log):
+    """The partner has answered, and fetches the encrypted file no more: it is deleted where it was uploaded. Without an
+    answer it is left until it expires, since the partner may still be fetching it. How this goes changes nothing that
+    was decided before it."""
+    if store is None:
+        return
+    try:
+        if not store.delete(packet["object"]):
+            return
+    except ValueError as error:
+        log.event("object_left", detail=str(error))
+        print(f"The encrypted file is not deleted from the storage service. {error} It stays there until it expires.",
+              file=sys.stderr, flush=True)
+        return
+    log.event("object_deleted")
+    print("The encrypted file is deleted from the storage service.", flush=True)
 
 
 def receive_file(link, addon, directory, timeout, confirm=_ask_line, rules=(), log=NO_LOG, *,

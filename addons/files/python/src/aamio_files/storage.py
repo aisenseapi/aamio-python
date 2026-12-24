@@ -89,6 +89,10 @@ class Folder:
                 raise StorageError(why)
             time.sleep(0.25)
 
+    def delete(self, name):
+        """False: the owner cleans up the shared folder."""
+        return False
+
 
 def destination(provider, seconds=SECONDS):
     return Folder(seconds) if provider == "folder" else storage_http.Store(provider, seconds)

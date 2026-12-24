@@ -1,4 +1,4 @@
-# aamio-files 0.5.1
+# aamio-files 0.5.2
 
 Send a file to one verified aamio partner, and get a signed word back once it is saved and checked at the other end. Files up to 16 KiB go directly, sealed in a message. Larger files, up to 16 MiB, go through encrypted storage that both partners approve. The editions for Python, Node and PHP send each other both. This Python edition can also resume an interrupted transfer of up to 1 MiB over a sealed local transport, when both ends choose `--v2`.
 
@@ -110,8 +110,8 @@ For files from 16385 bytes up to 16 MiB over the inbox the program proposes encr
 
 | `--big-files-storage` | Local setup |
 | --- | --- |
-| `aisense` | The default. [AiSense Storage](https://aisense.no/free-public-api-storage-api-endpoint) has quotas and a lifetime of 24 hours. The program asks for three downloads at most. |
-| `custom` | Set `AAMIO_STORAGE_URL` to the HTTPS base of an AiSense-compatible API. The program uses `POST /max_downloads/3` with one `multipart/form-data` field called `file`, with the file name `blob.bin`, and `GET /{uuid}/sha256/{hash}`. |
+| `aisense` | The default. [AiSense Storage](https://aisense.no/free-public-api-storage-api-endpoint) has quotas and keeps a file for 24 hours at most. The program asks for three downloads at most, and [deletes the file](#the-encrypted-copy-is-deleted) when the partner has answered. |
+| `custom` | Set `AAMIO_STORAGE_URL` to the HTTPS base of an AiSense-compatible API. The program uses `POST /max_downloads/3` with one `multipart/form-data` field called `file`, with the file name `blob.bin`, `GET /{uuid}/sha256/{hash}`, and `POST /{uuid}/delete` to delete. |
 | `webdav` | Set `AAMIO_STORAGE_URL` to an existing HTTPS folder that supports conditional PUT and GET. |
 | `folder` | Set `AAMIO_STORAGE_DIR` on each machine to its own absolute path to the same shared folder. Dropbox or Google Drive can do the syncing. The receiver waits for the object to be complete, for as long as one download may take. |
 | `off` | Turns external storage off. A file that is too large is refused. |
@@ -124,9 +124,27 @@ Unattended use needs permission for the chosen partner. `--allow-storage` covers
 
 Set `AAMIO_STORAGE_PARTNER_KEY` to one partner's confirmed, full public key to approve the configured provider in advance. Unset it to revoke the approval before the next command, and before you change the host or the provider. Choosing another provider on the command line needs a new approval. An object already uploaded stays where it is.
 
-Only encrypted bytes are put in the store, with a random key used once. The reference and the key travel in a signed, sealed message. Protect the AAMIO home: ordinary reading of the inbox can archive decrypted messages locally. Use a private receiving folder of its own, outside anything that is synced. Clean up WebDAV and a shared folder yourself after use.
+Only encrypted bytes are put in the store, with a random key used once. The reference and the key travel in a signed, sealed message. Protect the AAMIO home: ordinary reading of the inbox can archive decrypted messages locally. Use a private receiving folder of its own, outside anything that is synced.
 
 Only `saved` from the partner confirms that the file was saved and checked. After a timeout the outcome is unknown. Run the same two commands again then. When the receiver has the file from before, with the same name, size and SHA-256, the consent is only about sending the receipt `saved`, and nothing is uploaded again. Otherwise the file is sent from the start when the receiver accepts the offer.
+
+### The encrypted copy is deleted
+
+With `aisense` and `custom` the sender deletes the encrypted copy as soon as the partner has answered that the file is saved, or that it could not be. The receiver has no part in it, so any version can be at that end. The terminal and the log say how it went:
+
+```text
+Received by Kari: measurements.csv  SHA-256 2f05…
+The encrypted file is deleted from the storage service.
+```
+
+The service gives the sender a `delete_token` with the upload. It stays in the program that sent the file and goes back to that service alone: never to the partner, the terminal, the log or the AAMIO home. With `custom` it takes the place of `AAMIO_STORAGE_AUTHORIZATION` in that one request. The program asks once and waits for 15 seconds at most.
+
+The copy stays until it expires, after 24 hours in AiSense Storage, when
+
+- no answer comes, or you stop the command before one has. The partner may still be fetching the file,
+- the service gives no `delete_token`, refuses or does not answer. The terminal says which, on standard error, and the log has the event `object_left` with the reason. The transfer and its exit code are the same as without it.
+
+Clean up WebDAV and a shared folder yourself after use. The program deletes nothing there.
 
 ## Waits, exit codes and the log
 

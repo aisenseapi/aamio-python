@@ -3,6 +3,20 @@
 aamio-files, the add-on. Dates are the day the version was committed. Every
 entry says what changed for somebody using it.
 
+## 0.5.2 - 2026-12-24
+
+- The encrypted copy of a file over 16 KiB no longer stays in AiSense Storage for a day. The sender deletes it when the
+  partner has answered that the file is saved, or that it could not be, and the terminal says so. The same goes for a
+  `custom` service that gives a `delete_token` with the upload.
+- When no answer comes the copy is left until it expires, since the partner may still be fetching it.
+- The token that deletes the copy stays in the program that sent the file. It is never sent to the partner, shown, logged
+  or saved.
+- A deletion that does not go through changes neither the transfer nor its exit code. The terminal says why. The log has
+  two new events, `object_deleted`, and `object_left` with the reason.
+- WebDAV and a shared folder are yours to clean up, as before.
+- Files go to and come from 0.5.1 and older as before. The sender does the deleting, so it is the sending end that needs
+  this version.
+
 ## 0.5.1 - 2026-12-23
 
 - The program speaks English. Its questions, messages and help were Norwegian up to 0.5.0. The exit codes, the events in

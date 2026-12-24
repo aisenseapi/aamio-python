@@ -1,5 +1,7 @@
 """No real account, cloud, network service or AAMIO home is used here."""
 import contextlib
+import email
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import itertools
 import json
@@ -287,7 +289,7 @@ class External(unittest.TestCase):
             while got < length:
                 got += len(connection.recv(1 << 16))
                 time.sleep(0.005)
-            time.sleep(0.6)
+            time.sleep(0.9)
             connection.sendall(b"HTTP/1.1 201 Created\r\nContent-Length: 0\r\n\r\n")
 
         def slow_down(connection, body, length):
@@ -306,13 +308,13 @@ class External(unittest.TestCase):
                 connection.sendall(b"x")
                 time.sleep(0.05)
 
-        with patch.object(storage_http, "IDLE", 0.25):
+        with patch.object(storage_http, "IDLE", 0.5):
             self.loopback(slow_up)
             self.assertRegex(storage.destination("webdav", 20).upload(bytes(1 << 23), ""), "^[0-9a-f]{32}$")
             self.loopback(slow_down)
             self.assertEqual(storage.destination("webdav", 10).download("0" * 32, "0" * 64, len(blob)), blob)
             self.loopback(stops)
-            with self.assertRaisesRegex(storage.StorageError, "Nothing has come from the storage service for 0.25 s"):
+            with self.assertRaisesRegex(storage.StorageError, "Nothing has come from the storage service for 0.5 s"):
                 storage.destination("webdav", 10).download("0" * 32, "0" * 64, len(blob))
             self.loopback(drips)
             with self.assertRaisesRegex(storage.StorageError, "did not finish in 1 s. Raise --timeout at both ends"):
@@ -438,7 +440,7 @@ class External(unittest.TestCase):
 
     def test_the_same_file_offered_again_is_confirmed_without_a_new_upload(self):
         saved = self.dest / self.source.name
-        for content in (b"x" + self.data[1:], self.data + b"x", self.data[:-1], b""):
+        for content in (bytes([self.data[0] ^ 1]) + self.data[1:], self.data + b"x", self.data[:-1], b""):
             saved.write_bytes(content)
             self.assertIsNone(storage.already(self.offer, self.dest))
         saved.unlink()
@@ -531,3 +533,218 @@ class External(unittest.TestCase):
         with contextlib.redirect_stderr(told):
             self.assertFalse(transfer.receive_file(self.link, None, self.dest, 5, rules=self.rules, provider="folder", allow_storage=True))
         self.assertIn("Kari offers the file through webdav, and folder is chosen here.", told.getvalue())
+
+
+class Deletion(unittest.TestCase):
+    """The sender deletes what it uploaded, against an API on loopback that answers as AiSense Storage does."""
+    owner = "Basic b3duZXI6cGFzcw=="
+
+    def setUp(self):
+        env = patch.dict(os.environ, {}, clear=True)
+        env.start()
+        self.addCleanup(env.stop)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.source = self.root / "rapport.bin"
+        self.data = os.urandom(files.LIMIT + 1)
+        self.source.write_bytes(self.data)
+        self.objects, self.seen, self.tokens = {}, [], {}
+        # What the upload adds to its answer, and what a deletion is answered with when it is not deleted as it should.
+        self.given = lambda name: {"delete_token": self.tokens[name], "delete_url": "https://invalid.example/elsewhere"}
+        self.other_answer = None
+        test = self
+
+        class Api(BaseHTTPRequestHandler):
+            def answer(self, status, body=b"", kind="application/json"):
+                self.send_response(status)
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                test.seen.append(("GET", self.path, self.headers))
+                name, _, digest = self.path.removeprefix("/store/").partition("/sha256/")
+                blob = test.objects.get(name)
+                found = blob is not None and files.digest(blob) == digest
+                self.answer(*((200, blob) if found else (404, b'{"error":"Storage id unknown"}')))
+
+            def do_POST(self):
+                test.seen.append(("POST", self.path, self.headers))
+                body = self.rfile.read(int(self.headers["Content-Length"]))
+                if self.path == "/store/max_downloads/3":
+                    form = email.message_from_bytes(b"Content-Type: " + self.headers["Content-Type"].encode() + b"\r\n\r\n" + body)
+                    blob = form.get_payload()[0].get_payload(decode=True)
+                    name = "19fd1234-fcba-42e1-bc41-%012x" % len(test.tokens)
+                    test.objects[name], test.tokens[name] = blob, os.urandom(32).hex()
+                    return self.answer(200, json.dumps(dict(storage_id=name, bytes=len(blob), sha256_hash=files.digest(blob),
+                                                            **test.given(name))).encode())
+                name = self.path.removeprefix("/store/").removesuffix("/delete")
+                if test.other_answer:
+                    return test.other_answer(self, name)
+                if self.path != f"/store/{name}/delete" or body or self.headers["Authorization"] != "Bearer " + test.tokens.get(name, "?"):
+                    return self.answer(403, b'{"error":"The delete_token does not belong to this id"}')
+                test.objects.pop(name, None)
+                self.answer(200, json.dumps(dict(ok=True, id=name, deleted=True)).encode())
+
+            def log_message(self, *_):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Api)
+        threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.url = "http://127.0.0.1:%d/store" % server.server_address[1]
+        os.environ["AAMIO_STORAGE_URL"] = self.url
+        os.environ["AAMIO_STORAGE_AUTHORIZATION"] = self.owner
+        default = patch.object(storage_http, "AISENSE", self.url)
+        default.start()
+        self.addCleanup(default.stop)
+
+    def send(self, last, provider="aisense", fetches=True, decision="accept"):
+        """One send_file, with a partner that answers decision to the offer, fetches the object and answers last."""
+        link = Mock(partner="Kari", key="K" * 43)
+        link.settle.return_value = []
+        self.frames = []
+        link.send.side_effect = self.frames.append
+
+        def wait(kinds, seconds, offer):
+            if "accept" in kinds:
+                return transfer.response(decision, offer)
+            if fetches:
+                got = tempfile.mkdtemp(dir=self.root)
+                storage.save(offer, self.frames[-1], storage.destination(provider), Path(got))
+                self.assertEqual(Path(got, "rapport.bin").read_bytes(), self.data)
+            if isinstance(last, BaseException):
+                raise last
+            return transfer.response(last, offer)
+
+        link.wait.side_effect = wait
+        self.log, self.out, self.err = Mock(), io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(self.out), contextlib.redirect_stderr(self.err):
+            return transfer.send_file(link, None, self.source, 20, log=self.log, provider=provider, allow_storage=True)
+
+    def events(self):
+        return [call.args[0] for call in self.log.event.call_args_list]
+
+    def deletions(self):
+        return [(path, headers) for method, path, headers in self.seen if path.endswith("/delete")]
+
+    def no_token_is_told(self):
+        """The token is for the sender's process and the store, and nothing else gets it."""
+        told = self.out.getvalue() + self.err.getvalue() + json.dumps(self.frames) + repr(self.log.mock_calls)
+        for token in self.tokens.values():
+            self.assertNotIn(token, told)
+
+    def nothing_is_said(self):
+        """The owner cleans up, so the outcome is the last there is, and no word of a deletion."""
+        self.assertEqual((self.events()[-1], self.err.getvalue()), ("saved_receipt", ""))
+        self.assertNotIn("The encrypted file", self.out.getvalue())
+
+    def test_the_encrypted_file_is_deleted_when_the_partner_has_answered(self):
+        for provider in ("aisense", "custom"):
+            for last in ("saved", "failed"):
+                with self.subTest(provider=provider, last=last):
+                    self.seen.clear()
+                    if last == "saved":
+                        self.assertTrue(self.send(last, provider))
+                        self.assertRegex(self.out.getvalue(), "(?s)Received by Kari: .*\nThe encrypted file is deleted from the storage service.\n$")
+                        self.assertEqual(self.events()[-2:], ["saved_receipt", "object_deleted"])
+                    else:
+                        with self.assertRaisesRegex(transfer.TransferError, "could not save and check the file"):
+                            self.send(last, provider)
+                        self.assertIn("The encrypted file is deleted from the storage service.\n", self.out.getvalue())
+                        self.assertEqual(self.events()[-2:], ["failed_by_peer", "object_deleted"])
+                    name = self.frames[-1]["object"]
+                    self.assertEqual([(method, path) for method, path, _ in self.seen], [
+                        ("POST", "/store/max_downloads/3"), ("GET", f"/store/{name}/sha256/{self.frames[-1]['blob_sha256']}"),
+                        ("POST", f"/store/{name}/delete")])
+                    self.assertEqual(self.objects, {})
+                    # The token takes the place of the owner's own authorization for the deletion, and of nothing else.
+                    given = [headers.get_all("Authorization") for _, _, headers in self.seen]
+                    own = [self.owner] if provider == "custom" else None
+                    self.assertEqual(given, [own, own, ["Bearer " + self.tokens[name]]])
+                    asked = self.deletions()[0][1]
+                    self.assertEqual((asked["Content-Length"], asked["Content-Type"], self.err.getvalue()), ("0", None, ""))
+                    self.no_token_is_told()
+
+    def test_without_an_answer_or_in_a_store_of_the_owners_it_is_left(self):
+        # The partner may still be fetching it, and a file that arrives unconfirmed is better than one that does not.
+        for last in (transfer.TimedOut("Timed out."), transfer.ChannelGone("gone"), KeyboardInterrupt()):
+            with self.subTest(last=type(last).__name__), self.assertRaises((transfer.TransferError, KeyboardInterrupt)):
+                self.send(last)
+            self.assertEqual((self.deletions(), len(self.objects)), ([], 1))
+            self.assertEqual(self.events()[-1], "data_sent")
+            self.objects.clear()
+        for decision in ("decline", "saved"):
+            self.seen.clear()
+            self.assertEqual(self.send("saved", decision=decision), decision == "saved")
+            self.assertEqual(self.seen, [])
+        shared = self.root / "shared"
+        shared.mkdir()
+        os.environ["AAMIO_STORAGE_DIR"] = str(shared)
+        self.assertTrue(self.send("saved", "folder"))
+        self.assertEqual([path.name for path in shared.iterdir()], [self.frames[-1]["object"]])
+        self.nothing_is_said()
+        with patch.object(storage_http.Store, "request", return_value=b"") as request:
+            self.assertTrue(self.send("saved", "webdav", fetches=False))
+        self.assertEqual([call.args[0] for call in request.call_args_list], ["PUT"])
+        self.nothing_is_said()
+
+    def test_a_deletion_that_does_not_go_through_changes_nothing(self):
+        done = threading.Event()
+        self.addCleanup(done.set)
+
+        def hangs(api, name):
+            done.wait(30)
+
+        def says(body, status=200):
+            return lambda api, name: api.answer(status, body.replace("NAME", name).encode())
+
+        unconfirmed = "The storage service did not confirm the deletion."
+        for other, why in (
+                (says('{"error":"no"}', 403), "The storage service answered with HTTP 403."),
+                (says("", 500), "The storage service answered with HTTP 500."),
+                (lambda api, name: (api.send_response(302), api.send_header("Location", self.url), api.end_headers()),
+                 "The storage service answered with HTTP 302."),
+                (says("<html>Welcome</html>"), unconfirmed), (says("", 204), unconfirmed), (says("[true]"), unconfirmed),
+                (says('{"ok":true,"id":"NAME","deleted":false}'), unconfirmed), (says('{"ok":true,"deleted":true}'), unconfirmed),
+                (says('{"ok":true,"id":"x","deleted":true}'), unconfirmed), (says('{"ok":true,"id":"NAME","deleted":1}'), unconfirmed),
+                (lambda api, name: api.connection.close(), "Could not complete the request to the storage service."),
+                (hangs, "The storage service did not answer in 0.4 s.")):
+            with self.subTest(why=why), patch.object(storage_http, "DELETING", 0.4 if other is hangs else storage_http.DELETING):
+                self.other_answer = other
+                self.assertTrue(self.send("saved"))
+                self.assertEqual(self.err.getvalue(), f"The encrypted file is not deleted from the storage service. {why} "
+                                                      "It stays there until it expires.\n")
+                self.assertRegex(self.out.getvalue(), "\nReceived by Kari: .*\n$")
+                self.assertEqual(self.log.event.call_args.args, ("object_left",))
+                self.assertEqual(self.log.event.call_args.kwargs, {"detail": why})
+                self.assertEqual((len(self.deletions()), len(self.objects)), (1, 1))
+                self.no_token_is_told()
+                self.seen.clear()
+                self.objects.clear()
+
+    def test_only_a_token_as_the_store_makes_them_is_sent(self):
+        good, given = "ab" * 32, self.given
+        for token in (None, "", good[:-1], good + "0", good.upper(), "g" * 64, good + "\n", good + "\r\nX-Other: 1", 5, [good]):
+            with self.subTest(token=token):
+                self.given = lambda name: {"delete_token": token}
+                self.assertTrue(self.send("saved"))
+                self.assertEqual(self.err.getvalue(), "The encrypted file is not deleted from the storage service. The storage service "
+                                                      "gave no token to delete it with. It stays there until it expires.\n")
+        self.given = lambda name: {}
+        self.assertTrue(self.send("saved"))
+        self.assertIn("gave no token to delete it with", self.err.getvalue())
+        self.assertEqual(self.deletions(), [])
+        # What another process uploaded is not deleted from here, whatever its name is.
+        with self.assertRaisesRegex(storage.StorageError, "gave no token"):
+            storage.destination("aisense").delete(next(iter(self.objects)))
+        # And a token is used once.
+        self.given, store = given, storage.destination("aisense")
+        name = store.upload(self.data, files.digest(self.data))
+        self.assertTrue(store.delete(name))
+        with self.assertRaisesRegex(storage.StorageError, "gave no token"):
+            store.delete(name)
+        self.assertEqual(len(self.deletions()), 1)

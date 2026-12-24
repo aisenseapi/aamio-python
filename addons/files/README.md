@@ -1,8 +1,8 @@
-# aamio-files 0.5.1
+# aamio-files 0.5.2
 
 Send a file to one verified aamio partner, and get a signed word back once it is saved and checked at the other end. Files up to 16 KiB go directly, sealed in a message. Larger files, up to 16 MiB, go through encrypted storage that both partners approve. The editions for Python, Node and PHP send each other both. This Python edition can also resume an interrupted transfer of up to 1 MiB over a sealed local transport, when both ends choose `--v2`.
 
-**Files over 16 KiB.** A file of up to 16 MiB can go to an inbox partner through encrypted storage. Both partners must approve before upload. The default is AiSense. Choose `--big-files-storage custom|webdav|folder|off` to change it or turn it off. The partner needs 0.5.0a5 or later in Python or PHP, or 0.5.0-alpha.5 or later in Node. A partner with 0.4.x takes files up to 16 KiB. [Setup, permissions and limits](python/README.md#larger-files).
+**Files over 16 KiB.** A file of up to 16 MiB can go to an inbox partner through encrypted storage. Both partners must approve before upload, and the sender deletes the encrypted copy when the partner has answered. The default is AiSense. Choose `--big-files-storage custom|webdav|folder|off` to change it or turn it off. The partner needs 0.5.0a5 or later in Python or PHP, or 0.5.0-alpha.5 or later in Node. A partner with 0.4.x takes files up to 16 KiB. [Setup, permissions, deletion and limits](python/README.md#larger-files).
 
 **Terminal consent.** Check the partner's key, file and destination. At `Accept and save this file? [y/N]`, type `y`, `yes` or `ja` and press Enter. Case and surrounding spaces or tabs do not matter. An empty line, any other answer or EOF declines. Versions before 0.5.1 ask in Norwegian and say `Skriv ja`: answer `ja` there. External storage requires separate permission on both sides. Piping a reply cannot grant that permission. [Unattended use](python/README.md#without-a-terminal-the-owners-rules).
 
