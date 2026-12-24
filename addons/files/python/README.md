@@ -139,10 +139,10 @@ The encrypted file is deleted from the storage service.
 
 The service gives the sender a `delete_token` with the upload. It stays in the program that sent the file and goes back to that service alone: never to the partner, the terminal, the log or the AAMIO home. With `custom` it takes the place of `AAMIO_STORAGE_AUTHORIZATION` in that one request. The program asks once and waits for 15 seconds at most.
 
-The copy stays until it expires, after 24 hours in AiSense Storage, when
+The copy may remain until it expires, after 24 hours in AiSense Storage, when
 
-- no answer comes, or you stop the command before one has. The partner may still be fetching the file,
-- the service gives no `delete_token`, refuses or does not answer. The terminal says which, on standard error, and the log has the event `object_left` with the reason. The transfer and its exit code are the same as without it.
+- no answer comes, or you stop the command before one has. The partner may still be fetching the file, so it is left. A later try does not delete it either,
+- the service does not confirm the deletion: it gave no `delete_token`, it refused, or its answer did not come. The terminal says which, on standard error, and the log has the event `deletion_unconfirmed` with the reason. If only the answer was lost, the copy is gone all the same. The transfer and its exit code are as they were.
 
 Clean up WebDAV and a shared folder yourself after use. The program deletes nothing there.
 

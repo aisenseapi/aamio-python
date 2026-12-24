@@ -703,15 +703,15 @@ def confirmed(link, offer, log):
 def discard(store, packet, log):
     """The partner has answered, and fetches the encrypted file no more: it is deleted where it was uploaded. Without an
     answer it is left until it expires, since the partner may still be fetching it. How this goes changes nothing that
-    was decided before it."""
+    was decided before it. One that is not confirmed may have been done all the same, with only the word of it lost."""
     if store is None:
         return
     try:
         if not store.delete(packet["object"]):
             return
     except ValueError as error:
-        log.event("object_left", detail=str(error))
-        print(f"The encrypted file is not deleted from the storage service. {error} It stays there until it expires.",
+        log.event("deletion_unconfirmed", detail=str(error))
+        print(f"Deletion of the encrypted file was not confirmed. {error} The copy may remain until it expires.",
               file=sys.stderr, flush=True)
         return
     log.event("object_deleted")

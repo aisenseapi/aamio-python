@@ -692,12 +692,17 @@ class Deletion(unittest.TestCase):
         self.assertEqual([call.args[0] for call in request.call_args_list], ["PUT"])
         self.nothing_is_said()
 
-    def test_a_deletion_that_does_not_go_through_changes_nothing(self):
+    def test_a_deletion_that_is_not_confirmed_changes_nothing(self):
         done = threading.Event()
         self.addCleanup(done.set)
 
         def hangs(api, name):
             done.wait(30)
+
+        def breaks(api, name):
+            # The copy is gone and the word of it is lost, so nobody here knows: it must not be said to be there.
+            self.objects.pop(name)
+            api.connection.close()
 
         def says(body, status=200):
             return lambda api, name: api.answer(status, body.replace("NAME", name).encode())
@@ -711,20 +716,27 @@ class Deletion(unittest.TestCase):
                 (says("<html>Welcome</html>"), unconfirmed), (says("", 204), unconfirmed), (says("[true]"), unconfirmed),
                 (says('{"ok":true,"id":"NAME","deleted":false}'), unconfirmed), (says('{"ok":true,"deleted":true}'), unconfirmed),
                 (says('{"ok":true,"id":"x","deleted":true}'), unconfirmed), (says('{"ok":true,"id":"NAME","deleted":1}'), unconfirmed),
+                (says('{"ok":false,"id":"NAME","deleted":true}'), unconfirmed), (says('{"ok":null,"id":"NAME","deleted":true}'), unconfirmed),
                 (lambda api, name: api.connection.close(), "Could not complete the request to the storage service."),
+                (breaks, "Could not complete the request to the storage service."),
                 (hangs, "The storage service did not answer in 0.4 s.")):
             with self.subTest(why=why), patch.object(storage_http, "DELETING", 0.4 if other is hangs else storage_http.DELETING):
                 self.other_answer = other
                 self.assertTrue(self.send("saved"))
-                self.assertEqual(self.err.getvalue(), f"The encrypted file is not deleted from the storage service. {why} "
-                                                      "It stays there until it expires.\n")
+                self.assertEqual(self.err.getvalue(), f"Deletion of the encrypted file was not confirmed. {why} "
+                                                      "The copy may remain until it expires.\n")
                 self.assertRegex(self.out.getvalue(), "\nReceived by Kari: .*\n$")
-                self.assertEqual(self.log.event.call_args.args, ("object_left",))
+                self.assertEqual(self.log.event.call_args.args, ("deletion_unconfirmed",))
                 self.assertEqual(self.log.event.call_args.kwargs, {"detail": why})
-                self.assertEqual((len(self.deletions()), len(self.objects)), (1, 1))
+                self.assertEqual((len(self.deletions()), len(self.objects)), (1, 0 if other is breaks else 1))
                 self.no_token_is_told()
                 self.seen.clear()
                 self.objects.clear()
+
+    def test_a_confirmation_need_not_say_ok(self):
+        self.other_answer = lambda api, name: api.answer(200, json.dumps(dict(id=name, deleted=True)).encode())
+        self.assertTrue(self.send("saved", "custom"))
+        self.assertEqual((self.events()[-1], self.err.getvalue()), ("object_deleted", ""))
 
     def test_only_a_token_as_the_store_makes_them_is_sent(self):
         good, given = "ab" * 32, self.given
@@ -732,8 +744,8 @@ class Deletion(unittest.TestCase):
             with self.subTest(token=token):
                 self.given = lambda name: {"delete_token": token}
                 self.assertTrue(self.send("saved"))
-                self.assertEqual(self.err.getvalue(), "The encrypted file is not deleted from the storage service. The storage service "
-                                                      "gave no token to delete it with. It stays there until it expires.\n")
+                self.assertEqual(self.err.getvalue(), "Deletion of the encrypted file was not confirmed. The storage service "
+                                                      "gave no token to delete it with. The copy may remain until it expires.\n")
         self.given = lambda name: {}
         self.assertTrue(self.send("saved"))
         self.assertIn("gave no token to delete it with", self.err.getvalue())

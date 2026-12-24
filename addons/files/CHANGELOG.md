@@ -11,8 +11,9 @@ entry says what changed for somebody using it.
 - When no answer comes the copy is left until it expires, since the partner may still be fetching it.
 - The token that deletes the copy stays in the program that sent the file. It is never sent to the partner, shown, logged
   or saved.
-- A deletion that does not go through changes neither the transfer nor its exit code. The terminal says why. The log has
-  two new events, `object_deleted`, and `object_left` with the reason.
+- A deletion that is not confirmed changes neither the transfer nor its exit code. The terminal says why, and that the
+  copy may remain until it expires. The log has two new events, `object_deleted`, and `deletion_unconfirmed` with the
+  reason.
 - WebDAV and a shared folder are yours to clean up, as before.
 - Files go to and come from 0.5.1 and older as before. The sender does the deleting, so it is the sending end that needs
   this version.

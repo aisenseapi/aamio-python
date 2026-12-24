@@ -190,6 +190,7 @@ class Store:
             meta = json.loads(reply)
         except (ValueError, RecursionError):
             meta = None
-        if not isinstance(meta, dict) or meta.get("id") != name or meta.get("deleted") is not True:
+        # ok is not asked for, but one that is there must not say the opposite.
+        if not isinstance(meta, dict) or meta.get("id") != name or meta.get("deleted") is not True or meta.get("ok", True) is not True:
             raise StorageError("The storage service did not confirm the deletion.")
         return True
