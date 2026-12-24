@@ -4,6 +4,16 @@ aamio-ollama. Dates are the day the version was committed; it is tagged on
 release, and the two are the same day. Every entry says what changed for
 somebody using it.
 
+## 0.2.6 - 2026-12-24
+
+- **Change on upgrade.** A partner with no `system` of its own now answers
+  ordinary questions too. The default told the model to answer from what the
+  question says, and `gemma4:e4b-it-qat` then refused a sum or a capital city:
+  "The question does not state what 14 plus 19 is." The model is now told to
+  use the facts a question gives, and to say so when it cannot know the
+  answer. A `system` of your own works as before, and the README has the line
+  that keeps a partner to what the question says.
+
 ## 0.2.5 - 2026-12-19
 
 - Declare the languages covered by a local collection. A documentation

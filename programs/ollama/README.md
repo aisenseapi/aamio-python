@@ -444,7 +444,7 @@ that every `--every` seconds.
 | `allow_https` | `false` | answer a partner with no transport over the aamio service |
 | `host` | aamio.at | the aamio service the home uses |
 | `board` | `AAMIO_BOARD`, or the public board | the board pokes are looked for on. Needed with `poke` when `host` is a service of your own |
-| `system` | answer briefly, in the question's language | the system message the model gets |
+| `system` | [the default instruction](#the-default-instruction) | the system message the model gets |
 | `ollama_port` | `11434` | Ollama's port on 127.0.0.1 |
 | `model_timeout` | `120` | seconds the model may take for one answer |
 | `model_tries` | `2` | tries per question when the model fails in a way that can pass |
@@ -481,6 +481,22 @@ and a small margin reduce the space available for text. At delivery, newer
 cores also report the capacity of the active transport. The smaller of
 that and the transport profile's limit applies. Set an explicit
 `--max-content` for small frames on older cores without this check.
+
+### The default instruction
+
+Leave out `system`, and the model is told this:
+
+> Answer briefly and correctly, in the language of the question. When the
+> question gives facts, answer from them. If you cannot know the answer, say
+> so.
+
+The model may use what it knows, so an ordinary question gets an answer. A
+`system` of your own takes the place of this text. For a partner that keeps
+to the question, as the default did before 0.2.6:
+
+```toml
+system = "Answer briefly and correctly, in the language of the question, from what the question says."
+```
 
 ## Optional documentation search
 

@@ -26,6 +26,15 @@ def test_the_least_a_configuration_needs_and_its_defaults(tmp_path):
     assert config.jobs_path == os.path.join(str(tmp_path / "partner"), "ollama", "jobs.sqlite3")
 
 
+def test_the_default_instruction_is_the_one_that_was_measured_and_the_one_the_readme_shows():
+    """The words decide what a model answers, so a change to them is measured on real models first."""
+    assert DEFAULT_SYSTEM == ("Answer briefly and correctly, in the language of the question. When the question gives facts, "
+                              "answer from them. If you cannot know the answer, say so.")
+    readme = (ROOT / "programs" / "ollama" / "README.md").read_text(encoding="utf-8")
+    shown = " ".join(line[2:] for line in readme.split("### The default instruction")[1].split("##")[0].splitlines() if line.startswith("> "))
+    assert shown == DEFAULT_SYSTEM
+
+
 def test_a_file_is_read_and_a_relative_home_is_taken_from_where_the_file_is(tmp_path):
     path = tmp_path / "conf" / "partner.toml"
     path.parent.mkdir()
