@@ -4,6 +4,17 @@ Dates are the day the version was committed; this project tags on release and
 the two are the same day. Every entry says what changed for somebody using it,
 not what moved in the source.
 
+## 0.7.26 - 2026-12-27
+
+- `aamio sign FILE` and `aamio verify TARGET` are short for `aamio addon sign create` and `aamio addon sign verify`, in a
+  home where the new add-on aamio-sign is enabled. With it a publisher signs a file or a web page with a key of its own,
+  and anyone can check it against the key list on the publisher's website. Without the add-on both say what to install
+  and exit with 2. An option such as `--home` goes before the word.
+- `python -m aamio.decision_mcp PROFILE PARTNERS` is a separate MCP server for an assistant that may say which channel
+  fits a question and may not send it. Its one tool, `aamio_plan_decision`, takes no arguments and answers whether the
+  channel is ready for the one contact the owner has written in the profile. It opens no inbox, reads no private key and
+  cannot send. The README shows how to set it up.
+
 ## 0.7.25 - 2026-12-22
 
 - `aamio contact inspect` takes a link that comes with two byte order marks before it. Windows PowerShell 5.1 sends one

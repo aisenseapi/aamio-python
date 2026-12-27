@@ -17,6 +17,7 @@ keywords = ["aamio", "ed25519", "jws", "verifyum", "mcp"]
 [project.urls]
 Homepage = "https://aamio.at"
 Source = "https://github.com/aisenseapi/aamio-python/tree/main/addons/sign"
+Changelog = "https://github.com/aisenseapi/aamio-python/blob/main/addons/sign/CHANGELOG.md"
 Issues = "https://github.com/aisenseapi/aamio-python/issues"
 
 [project.entry-points."aamio.addons"]

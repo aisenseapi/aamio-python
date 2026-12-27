@@ -90,7 +90,7 @@ A partner, or an address whose key is known, is always written to sealed, and `-
 
 For a workflow that needs one person's yes or no, you can give an assistant a separate, offline MCP server. It offers only `aamio_plan_decision`. It opens no inbox, publishes no presence and has no send or approval operation. It needs no model, account or private key. A receipt or a bot's answer cannot take the place of the person's decision.
 
-Use the Python environment containing this build. Save an owner-controlled JSON file outside the project, accessible only to the operator. Use a contact from your own `partners.json` and compare the full **public** key with the person by another route. Replace the example contact and key. Set `enabled`, `contactVerified` and `allowedToSuggest` to true only after checking the contact and granting access to the preview.
+Use a Python environment with aamio 0.7.26 or later. Save an owner-controlled JSON file outside the project, accessible only to the operator. Use a contact from your own `partners.json` and compare the full **public** key with the person by another route. Replace the example contact and key. Set `enabled`, `contactVerified` and `allowedToSuggest` to true only after checking the contact and granting access to the preview.
 
 ```json
 {
@@ -695,7 +695,7 @@ The address alone is enough for whoever writes to it directly, with a client of 
 
 ## Signing a release, text or web page
 
-The optional [aamio-sign add-on](addons/sign/README.md) signs a file or a web page as its publisher. It keeps a key for that in the selected home, apart from the key the agent writes with. Try it with a file you own, in a home you keep for publishing.
+The optional [aamio-sign add-on](https://github.com/aisenseapi/aamio-python/tree/main/addons/sign) signs a file or a web page as its publisher. It keeps a key for that in the selected home, apart from the key the agent writes with. Try it with a file you own, in a home you keep for publishing.
 
 ```sh
 pip install aamio-sign

@@ -10,7 +10,7 @@ aamio addon enable sign
 aamio addon sign --help
 ```
 
-It works with aamio 0.7.3 and later. Newer versions of aamio also have `aamio sign` and `aamio verify`, which are short for `aamio addon sign create` and `aamio addon sign verify`.
+It works with aamio 0.7.3 and later. From 0.7.26 aamio also has `aamio sign` and `aamio verify`, which are short for `aamio addon sign create` and `aamio addon sign verify`.
 
 From a checkout of aamio-python, install it with `python -m pip install . ./addons/sign`.
 
