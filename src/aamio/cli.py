@@ -909,6 +909,21 @@ def main(argv=None):
                 pass
         print("aamio: %s" % error, file=sys.stderr)
         return 1
+    # Keep the publisher commands on the same manifest, consent checks and
+    # process boundary as their long forms. No signing code runs in the core.
+    signing = any(addon.NAME == "sign" and getattr(addon, "module", None) == "aamio_sign"
+                  and getattr(addon, "CONTRACT", None) == 2 for addon in installed)
+    if signing:
+        parser.epilog = "aamio sign FILE and aamio verify TARGET are shortcuts for aamio addon sign create and verify."
+    if rest[:1] in (["sign"], ["verify"]):
+        if not signing:
+            print("Install aamio-sign and run 'aamio addon enable sign' in this home.", file=sys.stderr)
+            return 2
+        if argv[-len(rest):] != rest:
+            print("Put global options before '%s'." % rest[0], file=sys.stderr)
+            return 2
+        action = "create" if rest[0] == "sign" else "verify"
+        argv = argv[:-len(rest)] + ["addon", "sign", action] + rest[1:]
     p = sub.add_parser("addon", help="the add-ons installed beside aamio, and their commands")
     asub = p.add_subparsers(dest="addon", required=True)
     asub.add_parser("list", help="which add-ons are installed, and which of them run here")

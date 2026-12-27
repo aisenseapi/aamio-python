@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aamio-sign"
+dynamic = ["version"]
+description = "Sign files and web pages with Ed25519, verify a publisher's JWS against a JWKS, and optionally anchor the signature with Verifyum."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "AI SENSE AS" }]
+dependencies = ["aamio>=0.7.3", "pynacl>=1.5"]
+keywords = ["aamio", "ed25519", "jws", "verifyum", "mcp"]
+
+[project.urls]
+Homepage = "https://aamio.at"
+Source = "https://github.com/aisenseapi/aamio-python/tree/main/addons/sign"
+Issues = "https://github.com/aisenseapi/aamio-python/issues"
+
+[project.entry-points."aamio.addons"]
+sign = "aamio_sign"
+
+[tool.setuptools.dynamic]
+version = { attr = "aamio_sign.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+aamio_sign = ["aamio-addon.json", "report.html"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

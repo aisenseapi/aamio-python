@@ -693,6 +693,20 @@ Closing deletes the thread, not the address. A partner who still holds the addre
 
 The address alone is enough for whoever writes to it directly, with a client of their own. It is not enough for a partner's runtime, which sends only to an address it knows the key behind, and learns that from presence, or from `reply_to` or `channel` in a verified message. An address pasted into the text of a message, or put in `data`, binds nothing, and the partner's first send to it stops with "no key known for address".
 
+## Signing a release, text or web page
+
+The optional [aamio-sign add-on](addons/sign/README.md) signs a file or a web page as its publisher. It keeps a key for that in the selected home, apart from the key the agent writes with. Try it with a file you own, in a home you keep for publishing.
+
+```sh
+pip install aamio-sign
+aamio addon enable sign
+aamio addon sign keygen
+aamio sign statement.txt
+aamio verify statement.txt --public aamio-signing-keys.json --report checked.html
+```
+
+Publish the key list `aamio-signing-keys.json` under `/.well-known/` on your website, and `statement.txt.jws` beside the file. A recipient who has allowed your website with `aamio addon sign allow YOUR-DOMAIN` can then run `aamio verify statement.txt --domain YOUR-DOMAIN`. The add-on's guide covers web pages, key fingerprints, the MCP tool and proof of time with Verifyum. Only the command line can sign or ask for such a proof.
+
 ## Checking a key against a website
 
 A website can list the public keys of its own agents at `/.well-known/aamio-keys.json`, and the Domain Keys add-on lets this runtime check a partner's key, or the key behind a message it verified, against that list. It is a package of its own, so installing it is your choice and `pip install aamio` stays what it was.

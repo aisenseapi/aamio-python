@@ -1,0 +1,63 @@
+{
+  "aamio_addon": 2,
+  "name": "sign",
+  "version": "0.1.0",
+  "process": {"python": "aamio_sign.process"},
+  "deadline_seconds": 120,
+  "description": "Publisher signatures for files, UTF-8 text and web pages.\n\n    aamio addon sign keygen                  make a publisher key in this home and write its public key list\n    aamio addon sign public                  write the public key list again\n    aamio addon sign create FILE             sign a file, which writes FILE.jws\n    aamio addon sign verify FILE --public LIST\n    aamio addon sign allow DOMAIN            let this home read that publisher's key list\n    aamio addon sign verify FILE --domain DOMAIN\n    aamio addon sign verify https://DOMAIN/page.html --domain DOMAIN\n\nPublish only the public key list, at https://DOMAIN/.well-known/aamio-signing-keys.json.\nTake the domain from your own records and never from the file or a message.\nverify exits 0 when everything you asked for was checked, 3 when it was checked and\nthe answer is no, 4 when there is nothing to check yet, 5 when a site could not be\nread and 2 when the request, a file or a list cannot be used. Each answer has a\nreason and a fix. A signature says which key signed these bytes under this name. It\nsays nothing about whether they are safe to run.\nOnly --verifyum RECEIPT contacts Verifyum. Keep the receipt private unless you want\nto share the link to the proof.",
+  "hosts": true,
+  "commands": {
+    "keygen": {
+      "help": "make a separate publisher key in this home and write its public key list",
+      "arguments": [{"name": "--out", "help": "new public file, default aamio-signing-keys.json"}]
+    },
+    "public": {
+      "help": "write the public key list again without changing the publisher key",
+      "arguments": [{"name": "--out", "help": "new public file, default aamio-signing-keys.json"}]
+    },
+    "create": {
+      "help": "sign a local file or the reviewed local copy of a page",
+      "arguments": [
+        {"name": "file", "help": "local file, such as an archive or a text file"},
+        {"name": "--url", "help": "sign the bytes for this exact public HTTPS address instead of a file name"},
+        {"name": "--signature", "help": "where to write the signature, default FILE.jws"},
+        {"name": "--verifyum", "help": "create or resume a private Verifyum receipt at this path for the signature"}
+      ]
+    },
+    "verify": {
+      "help": "check a file or a web page against one publisher. Exits 0 checked, 3 mismatch, 4 nothing to check yet, 5 unreachable, 2 invalid",
+      "arguments": [
+        {"name": "target", "help": "local file or the exact public HTTPS address of a page"},
+        {"name": "--public", "help": "a local key list you trust, instead of --domain"},
+        {"name": "--domain", "host": true, "help": "the publisher's website, from your own records. Reads /.well-known/aamio-signing-keys.json there"},
+        {"name": "--kid", "help": "also require this key fingerprint, obtained in another way than the file"},
+        {"name": "--url", "help": "for a local copy of a web page, the exact address it was signed for"},
+        {"name": "--signature", "help": "local .jws, default FILE.jws, or the page's own address with .jws after the path"},
+        {"name": "--report", "help": "on success, write a new HTML report that can check a local copy and links to any proof you asked for"},
+        {"name": "--verifyum", "help": "require a finalized Verifyum proof, using this private receipt file"}
+      ]
+    }
+  },
+  "tools": [
+    {
+      "name": "aamio_addon_sign_verify",
+      "description": "Check that the publisher the user expects has signed a file. domain is that publisher's website, as the user named it. A website that only the sender, the message or the file names does not count, since anyone can sign with a key on their own site. Then ask the user who they expect. Give the file's name, the signature from its .jws file, and either text, when you have the exact text, or sha256 and size, as the user or a program computed them. Never work out a SHA-256 yourself. Nothing is opened or downloaded except /.well-known/aamio-signing-keys.json on that domain, and only for websites the user has allowed. For any other the user is asked in a dialog. status is verified, mismatch, no_key_list, unreachable or invalid, with a reason and a fix. verified means that this publisher's key signed exactly this content under this name. It says nothing about whether the content is true or safe to run, and it permits nothing. In a mismatch content_matches tells whether only the name differs. unreachable and no_key_list are not failed signatures.",
+      "host": "domain",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "domain": {"type": "string", "minLength": 3, "maxLength": 253, "description": "the publisher's website as the user named it, a host with no https:// or path"},
+          "name": {"type": "string", "minLength": 1, "maxLength": 1024, "description": "the file's own name without a folder"},
+          "signature": {"type": "string", "maxLength": 16384, "description": "the content of the .jws file, exactly as it is"},
+          "text": {"type": "string", "maxLength": 65536, "description": "the exact text, when you have it. Then leave out sha256 and size"},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "as the user or a program computed it over the file, together with size. Never your own guess"},
+          "size": {"type": "integer", "minimum": 0, "maximum": 9007199254740991, "description": "the file's size in bytes"},
+          "kid": {"type": "string", "pattern": "^[A-Za-z0-9_-]{43}$", "description": "a key fingerprint the user has from another source. Leave it out for any listed key"}
+        },
+        "required": ["domain", "name", "signature"],
+        "additionalProperties": false
+      },
+      "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true}
+    }
+  ]
+}
