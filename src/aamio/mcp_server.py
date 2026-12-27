@@ -1204,6 +1204,8 @@ def handle(runtime: Runtime, message, session=None):
         return {"jsonrpc": "2.0", "id": rid, "error": {"code": -32022, "message": "Unsupported protocol version %s. Retry with one of %s, in params._meta." % (named, ", ".join(SUPPORTED)), "data": {"supported": list(SUPPORTED), "requested": named}}}
     version = requested_version(params, session)
     modern = version == MODERN
+    if isinstance(runtime, DecisionOnly):
+        return runtime.request(rid, method, params, session, modern)
     if method == "server/discover":
         # A 2026-07-28 method, so its answer has that revision's shape whoever
         # asks; the hosted service answers a legacy client too.
@@ -1386,6 +1388,10 @@ class Wire:
             self.held.append(line)
 
 
+class DecisionOnly:
+    """Marker for the offline planner. No normal runtime tool may run in this mode."""
+
+
 def serve(runtime: Runtime):
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -1413,6 +1419,11 @@ def serve(runtime: Runtime):
     if hasattr(runtime, "_start_pokes"):
         runtime._start_pokes()
     runtime.log("serving on stdio, inbox %s" % runtime.whoami()["inbox"])
+    serve_wire(runtime)
+    runtime.close()
+
+
+def serve_wire(runtime):
     # One process serves one client, so what initialize settles holds for
     # every line after it.
     session = {}
@@ -1449,4 +1460,3 @@ def serve(runtime: Runtime):
                 continue
             reply = replies if batch else replies[0]
         wire.send(reply)
-    runtime.close()

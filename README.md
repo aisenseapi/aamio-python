@@ -86,6 +86,34 @@ A readable message that carries something this home holds that reads is not stor
 
 A partner, or an address whose key is known, is always written to sealed, and `--readable` to one is refused with `readable_with_key`.
 
+## Preview a private decision without sending
+
+For a workflow that needs one person's yes or no, you can give an assistant a separate, offline MCP server. It offers only `aamio_plan_decision`. It opens no inbox, publishes no presence and has no send or approval operation. It needs no model, account or private key. A receipt or a bot's answer cannot take the place of the person's decision.
+
+Use the Python environment containing this build. Save an owner-controlled JSON file outside the project, accessible only to the operator. Use a contact from your own `partners.json` and compare the full **public** key with the person by another route. Replace the example contact and key. Set `enabled`, `contactVerified` and `allowedToSuggest` to true only after checking the contact and granting access to the preview.
+
+```json
+{
+  "kind": "direct-decision", "contact": "neighbour", "key": "REPLACE_WITH_CHECKED_PUBLIC_KEY",
+  "selected": "auto", "enabled": false, "contactVerified": false,
+  "allowedToSuggest": false, "teamAvailable": true, "preferPrivate": false
+}
+```
+
+Set `teamAvailable` for this question. With two options, `auto` asks you to choose unless you explicitly set `preferPrivate` to true. Set `selected` to `teamchat`, `local` or `aamio` for a specific route, or `other` to stop and clarify. One profile covers one decision context. A request for a different channel takes precedence. Stop and clarify any conflicting choice before continuing.
+
+In your MCP client, start this profile with absolute local paths to the Python executable, settings and contact book. Keep both files out of the model's writable workspace.
+
+```json
+{"mcpServers":{"decision":{"command":"/path/to/venv/bin/python","args":["-I","-m","aamio.decision_mcp","/path/to/decision.json","/path/to/partners.json"]}}}
+```
+
+Use this profile when the user has a question ready for the configured contact. Try asking "Can you check the channel for my prepared question?" The assistant can call `aamio_plan_decision` once with `{}`. The owner supplies the contact and channel settings. The question stays with the user. The profile stores no question. Always pass the server's current instructions to the model. Only an eligible contact with `selected: "auto"` and `preferPrivate: true` gets the additional private-channel preference.
+
+Both files are read again on initialization, discovery and every call. A missing, ambiguous or changed contact blocks the suggestion. After editing settings, refresh discovery or reconnect a client that keeps instructions from startup. Use the current tool result even if the assistant saw older instructions. Only `next: "preview"` with `channel: "aamio"` means the channel is ready for review. For `clarify`, ask the owner to check the settings. For `other`, respect the selected route. Always tell the user in their language that nothing was sent.
+
+No name, address, message, profile or key is returned. Recheck the recipient, channel and question in your automation app before sending through a separately authorized workflow. Keep write-capable tools out of a preview-only assistant. The standard server below is independent and can send.
+
 ## As an MCP server
 
 ```bash
