@@ -838,6 +838,7 @@ def test_a_new_transport_process_takes_an_answer_that_never_comes_as_lost_when_t
         again.hello(tmp_path)
         down = again.wait_for(lambda m: m.get("t") == "status")[0]
         assert down["state"] == "down" and "before this start" in down["reason"] and "2 seconds" in down["reason"], down
+        assert there.connected(count=2), "the modem has the connection of this start"
         # What the modem hears meanwhile comes in, and no room is given before the modem's time has passed.
         there.hear(FRAME + b"x")
         again.wait_for(lambda m: m.get("t") == "received")
@@ -1073,6 +1074,7 @@ def test_tagged_work_preserves_the_legacy_debt_of_the_same_port(tmp_path, modem)
     try:
         again.hello(tmp_path)
         again.wait_for(lambda m: m["t"] == "status" and m["state"] == "down")
+        assert there.connected(count=3), "the modem has the connection of this start"
         there.say("TXOKID " + there.lines[1].split()[1])
         there.hear(OTHER)
         again.wait_for(lambda m: m["t"] == "received")
