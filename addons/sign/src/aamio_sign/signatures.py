@@ -270,6 +270,10 @@ def verify(token: str, record: dict, keys: dict, pin: str | None = None) -> str:
     """Check the encoded segments as they came, then every field against what is here. Returns the key fingerprint."""
     validate_record(record)
     token = token.rstrip("\r\n") if isinstance(token, str) else ""
+    if token.lstrip().startswith("{"):
+        # A JWS can also be written as JSON, with room for several signatures. Asking for the file again gives the same one.
+        raise invalid("invalid_signature_file", "This signature is written as JSON. aamio sign writes one line and does not read this kind",
+                      "Check it with the tool the publisher names for it.")
     if len(token) > MAX_JWS or token.count(".") != 2:
         raise _bad_token("it is not three parts within 16384 characters")
     header, payload, signature = token.split(".")

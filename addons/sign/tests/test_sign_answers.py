@@ -1,5 +1,6 @@
 """What a person and a program are told: who can read the files, what differs, and what a site that cannot be read means."""
 
+import errno
 import io
 import json
 import os
@@ -176,6 +177,76 @@ class AnswerTests(unittest.TestCase):
         self.assertEqual(taken.read_text(), "mine")
         self.assertEqual(self.ask("keygen", 2, out=str(self.root / "more.json"))["reason"], "publisher_key_exists")
 
+    # A disk that is full. Every write fails once, after its file is made, and the same command works when there is room.
+
+    def full(self, at=1):
+        turn, sync = [], os.fsync
+
+        def fsync(fd):
+            turn.append(fd)
+            if len(turn) == at:
+                raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+            return sync(fd)
+
+        return patch.object(os, "fsync", side_effect=fsync)
+
+    def test_half_a_key_is_not_left_to_be_taken_for_one(self):
+        with self.full():
+            said = self.ask("keygen", 2, out=str(self.public))
+        self.assertEqual((said["reason"], os.listdir(self.home), self.public.exists()), ("file_not_written", [], False))
+        self.assertIn("room", said["fix"])
+        with self.full(2):
+            said = self.ask("keygen", 2, out=str(self.public))
+        self.assertIn("kept in this home", said["error"])
+        self.assertIn("addon sign public", said["fix"])
+        self.assertFalse(self.public.exists())
+        key = (self.home / "publisher.ed25519").read_bytes()
+        self.assertEqual(len(key), 32)
+        self.assertEqual(self.ask("public", out=str(self.public))["status"], "exported")
+        self.assertEqual((self.home / "publisher.ed25519").read_bytes(), key)
+        # A power cut can still leave an empty file, and somebody who never had a key has no backup to restore.
+        (self.home / "publisher.ed25519").write_bytes(b"")
+        said = self.ask("create", 2, file=str(self.file))
+        self.assertEqual(said["reason"], "publisher_key_damaged")
+        self.assertIn("keygen", said["fix"])
+
+    def test_a_signature_and_a_report_that_were_not_written_can_be_written_again(self):
+        self.ask("keygen", out=str(self.public))
+        sidecar, report = self.root / "addon.zip.jws", self.root / "report.html"
+        with self.full():
+            said = self.ask("create", 2, file=str(self.file))
+        self.assertEqual((said["reason"], said["signed"], sidecar.exists()), ("file_not_written", False, False))
+        self.assertTrue(self.ask("create", file=str(self.file))["signed"])
+        with self.full():
+            said = self.check(2, report=str(report))
+        self.assertEqual((said["status"], said["reason"], report.exists()), ("invalid", "file_not_written", False))
+        self.assertTrue(said["signature_verified"], "the report failed and the signature did not")
+        self.assertNotIn("report", said)
+        self.assertEqual(self.check(report=str(report))["report"], str(report))
+
+    def test_half_a_receipt_does_not_stop_the_next_try(self):
+        self.signed()
+        receipt = self.root / "receipt.json"
+        with self.full():
+            said = self.ask("create", 2, file=str(self.file), verifyum=str(receipt))
+        self.assertEqual((said["reason"], said["signed"], receipt.exists()), ("proof_receipt_not_written", True, False))
+        self.assertIn("run the same command again", said["fix"])
+        self._request.assert_not_called()
+        said = self.ask("create", 2, file=str(self.file), verifyum=str(self.root / "no folder" / "receipt.json"))
+        self.assertEqual(said["reason"], "proof_receipt_not_written")
+        self._request.assert_not_called()
+        self._request.side_effect = verifyum._Unavailable()
+        self.assertEqual(self.ask("create", 5, file=str(self.file), verifyum=str(receipt))["status"], "proof_unavailable")
+        draft = receipt.read_bytes()
+        # Verifyum has answered, and its answer finds no room: the draft is as it was, and the next try takes it up.
+        self._request.side_effect = None
+        self._request.return_value = {"proof_id": "01" + "a" * 24, "network": "mainnet-beta", "status": "queued"}
+        with self.full():
+            said = self.ask("create", 2, file=str(self.file), verifyum=str(receipt))
+        self.assertEqual((said["reason"], receipt.read_bytes()), ("proof_receipt_not_written", draft))
+        self.assertEqual(self.ask("create", 4, file=str(self.file), verifyum=str(receipt))["status"], "proof_pending")
+        self.assertEqual(sorted(path.name for path in self.root.iterdir()), ["addon.zip", "addon.zip.jws", "home", "keys.json", "receipt.json"])
+
     def test_a_line_break_an_editor_added_does_not_hurt_and_a_changed_signature_does(self):
         made = self.signed()
         token = Path(made["signature"])
@@ -187,6 +258,19 @@ class AnswerTests(unittest.TestCase):
         for changed in (b"\xef\xbb\xbf" + before, before.replace(b".", b" ", 1), before.decode().encode("utf-16"), b""):
             token.write_bytes(changed)
             self.assertEqual(self.check(2)["reason"], "invalid_signature_file")
+
+    def test_a_signature_written_as_json_is_said_to_be_another_kind(self):
+        """As a tool that takes more than one signature writes it. The publisher would only send the same file again."""
+        made = self.signed()
+        token = Path(made["signature"])
+        header, payload, signature = token.read_text(encoding="ascii").split(".")
+        for text in (json.dumps({"payload": payload, "protected": header, "signature": signature}),
+                     "\n" + json.dumps({"payload": payload, "signatures": [{"protected": header, "signature": signature}] * 2}, indent=1) + "\n"):
+            token.write_text(text, encoding="ascii", newline="\n")
+            said = self.check(2)
+            self.assertEqual((said["status"], said["reason"]), ("invalid", "invalid_signature_file"))
+            self.assertIn("written as JSON", said["error"])
+            self.assertNotIn("again", said["fix"])
 
     # A site that cannot be read says nothing about the signature.
 

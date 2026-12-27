@@ -29,7 +29,7 @@ def _unreadable(path, exc):
 
 def _unwritable(path, exc):
     return invalid("file_not_written", f"{path} could not be written: {exc.strerror or type(exc).__name__}",
-                   "Check that the folder exists and that you may write there.")
+                   "Check that the folder exists, that you may write there and that the disk has room.")
 
 
 def _regular(path):
@@ -72,15 +72,24 @@ def _write(path, data, *, private=False, allow_same=False):
     flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0)
     try:
         fd = os.open(path, flags, 0o600 if private else 0o666)
-        with os.fdopen(fd, "wb") as output:
-            output.write(data)
-            output.flush()
-            os.fsync(output.fileno())
     except FileExistsError:
         # The same signature and receipt can be retried after an interrupted POST.
         if not (allow_same and _holds(path, data)):
             raise
+        return
     except OSError as exc:
+        raise _unwritable(path, exc) from None
+    try:
+        with os.fdopen(fd, "wb") as output:
+            output.write(data)
+            output.flush()
+            os.fsync(output.fileno())
+    except OSError as exc:
+        # This call made the file, so half of it does not stay in the way of the next try. Half a key was taken for one.
+        try:
+            path.unlink()
+        except OSError:
+            pass
         raise _unwritable(path, exc) from None
 
 
@@ -103,7 +112,9 @@ def _load_private(directory):
         raise invalid("publisher_key_open", "Others on this computer can read the publisher key", f"Run chmod 600 {path}")
     seed = _read(path, 32)
     if len(seed) != 32:
-        raise invalid("publisher_key_damaged", "The publisher key in this home is damaged", "Restore it from your backup.")
+        raise invalid("publisher_key_damaged", "The publisher key in this home is damaged",
+                      f"Restore {path} from your backup. If this home never had a key that worked, delete that file and "
+                      "run aamio addon sign keygen again.")
     return SigningKey(seed)
 
 
@@ -182,6 +193,8 @@ _PROOF_FIXES = {
     "failed": "Verifyum could not make this proof. The signature is still good. Use a new receipt file to try again.",
     "mismatch": "Use the receipt that was made with this .jws. This one belongs to another signature, or its proof does not match.",
     "receipt_error": "Give the receipt file that aamio addon sign create wrote with --verifyum.",
+    "receipt_not_written": "The signature is made. Check that the folder for the receipt exists, that you may write there and "
+                           "that the disk has room, and run the same command again.",
 }
 
 
@@ -192,7 +205,7 @@ def _proof(result, token, receipt, *, create):
     try:
         proof = call(hashlib.sha256(token).hexdigest(), len(token), Path(receipt))
     except (ValueError, OSError) as exc:
-        proof = {"status": "receipt_error", "error": str(exc)}
+        proof = {"status": "receipt_not_written" if create and isinstance(exc, OSError) else "receipt_error", "error": str(exc)}
     state = proof["status"]
     result["verifyum"] = dict(proof, receipt=receipt, covers="jws")
     if state == "finalized":
@@ -320,8 +333,10 @@ def verify(target, public=None, domain=None, kid=None, signature=None, url=None,
     if code == 0 and report is not None:
         try:
             _write(Path(report), _report(result, keys, token))
-        except FileExistsError:
-            raise _taken(report, "--report") from None
+        except (FileExistsError, Refused) as exc:
+            # The signature is good, whether or not a report of it could be written.
+            stopped = exc if isinstance(exc, Refused) else _taken(report, "--report")
+            return dict(result, **stopped.answer()), stopped.exit_code
         result["report"] = report
     return result, code
 

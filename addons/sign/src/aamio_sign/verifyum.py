@@ -146,8 +146,14 @@ def _create(path, digest, size):
     }
     # Save before POST so a lost response can never cost us the nonce.
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
-    with os.fdopen(os.open(path, flags, 0o600), "wb") as stream:
-        _save(stream, receipt)
+    fd = os.open(path, flags, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            _save(stream, receipt)
+    except OSError:
+        # Nothing is sent yet, and half a receipt would stop the next try.
+        path.unlink(missing_ok=True)
+        raise
     return receipt
 
 
