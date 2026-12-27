@@ -160,7 +160,9 @@ def test_half_a_surrogate_pair_in_a_body_is_text_and_a_byte_budget_reads_past_it
             [("json", "before"), ("text", HALF), ("json", "after")]
         strict(json.dumps(got, ensure_ascii=False).encode("utf-8").decode("utf-8"))
     finally:
-        runtime.release()
+        # Closed, not only released: the service double answers at once, so a listener left running went round without
+        # a pause for as long as the process lived, and the tests after it in the same process had to share with it.
+        runtime.close()
 
 
 def archived(home, label):

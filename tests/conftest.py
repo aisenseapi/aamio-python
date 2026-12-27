@@ -13,6 +13,8 @@ picks its row by name.
 
 import os
 import sys
+import threading
+import time
 from importlib import metadata
 
 import pytest
@@ -86,3 +88,23 @@ def _only_the_add_ons_the_test_made(monkeypatch):
         return metadata.EntryPoints(point for point in found if not _installed_in_the_environment(point))
 
     monkeypatch.setattr(metadata, "entry_points", entry_points)
+
+
+@pytest.fixture(autouse=True)
+def _no_listener_left_running():
+    """A test that starts a listener stops it, and is told so here when it does not.
+
+    The service doubles answer at once, so a listener left running goes round without a pause until the process ends.
+    One took a whole processor from every test after it, and a timing test in another file fell minutes later (the
+    release check of 27 December 2026).
+    """
+    before = set(threading.enumerate())
+    yield
+    until = time.monotonic() + 3
+    while True:
+        left = [thread.name for thread in threading.enumerate() if thread not in before and thread.name.endswith(("(_listen)", "(_poll_loop)"))]
+        if not left:
+            return
+        if time.monotonic() > until:
+            pytest.fail("this test left its listener running (%s). End it with runtime.close(), or set runtime.stop." % ", ".join(left))
+        time.sleep(0.05)
