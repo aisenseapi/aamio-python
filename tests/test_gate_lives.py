@@ -43,6 +43,8 @@ def runtime_with(gates, post):
     runtime.archive = lambda label, record: None
     runtime.name_for_key = lambda key: "Deep"
     runtime.channels = {"inbox": Channel("inbox", "r", "i" * 20, time.time() + 3600)}
+    # The service said a moment ago that this home's own inbox is there, so every gate read here is the other party's.
+    runtime.channels["inbox"].heard = time.monotonic()
     runtime.ensure_inbox = lambda: runtime.channels["inbox"]
     runtime.reads = 0
 

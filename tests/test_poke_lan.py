@@ -199,6 +199,7 @@ def test_an_answer_the_other_machine_does_not_take_goes_nowhere_and_holds_no_con
 
 def test_hear_takes_in_only_what_it_checked_here(meet, monkeypatch):
     a, b, ports = meet
+    monkeypatch.setattr(b.client, "board", NOWHERE)  # poke_list asks the board for the pokes of a door too
     card = door_card(b, ports)
     stranger = Keys(bytes(range(64, 96)))
     now = int(time.time())
@@ -895,6 +896,7 @@ def test_two_identical_knocks_at_once_keep_the_way_back_of_the_one_that_went(mee
 
 def heard_waiting(a, b, ports, card, wall, steady, boot, monkeypatch):
     """b hears one poke from a on the local network, with the clocks in the test's hands, and keeps it."""
+    monkeypatch.setattr(b.client, "board", NOWHERE)  # poke_list asks the board for the pokes of a door too
     b.__dict__["contact_clock"] = lambda: (wall[0], steady[0], boot[0])
     text = knock.make(a.keys, card["card"], "lan:127.0.0.1:%d" % ports[0], "Hei", "Venter", int(wall[0]), 600).decode("utf-8")
     monkeypatch.setattr(b, "_discovery_call", lambda name, arguments: {"status": "heard", "cards": [], "bound": ["127.0.0.1:%d" % ports[2]], "seconds": 1,

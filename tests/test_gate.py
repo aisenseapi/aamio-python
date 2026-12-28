@@ -158,7 +158,8 @@ def build(home, gate, answers):
         return answers.pop(0) if answers else (201, {"seq": len(posts), "at": 1})
 
     def gate_of(w):
-        return (200, gate) if gate is not None else (404, {"error": "No thread", "fix": "open it"})
+        # None stands for a gate that could not be read just now, which says nothing about the inbox.
+        return (200, gate) if gate is not None else (429, {"error": "Too many reads", "fix": "wait"})
 
     runtime.client = SimpleNamespace(gate=gate_of, post=post)
 
@@ -258,16 +259,16 @@ def test_advice_this_client_passes_over_is_noted_on_the_entry(home):
     assert any("fresh" in note for note in record["gate_notes"])
 
 
-def test_the_gate_is_read_once_per_address(home):
+def test_the_gate_is_read_once_for_each_message(home):
     runtime, posts = build(home, {"advise": {"pow": {"bits": 4, "covers": 1}}}, [])
     reads = []
     original = runtime.client.gate
     runtime.client.gate = lambda w: reads.append(w) or original(w)
 
     runtime._deliver(entry("one"))
+    assert reads == [W, W], "once before the work, and once after it: the inbox can have closed meanwhile"
     runtime._deliver(entry("two"))
-
-    assert reads == [W]
+    assert reads == [W] * 4, "a gate that was read for one message says nothing about whether the inbox is there for the next"
 
 
 def test_a_428_after_the_client_did_its_work_is_not_worth_retrying():

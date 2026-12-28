@@ -274,6 +274,8 @@ def test_the_advice_after_a_stop_at_the_budget_can_be_followed(monkeypatch):
     posted.clear()
     answers.append((428, {"error": "work required", "gate": heavy, "seconds_left": 3000}))
     runtime = runtime_facing({}, 3600, post)
+    # The gate cannot be read, so the first post goes bare, and the refusal is what carries the gate.
+    runtime.client.gate_timed = lambda w: (429, {"error": "Too many reads"}, None)
     runtime._trace_safely = lambda *a, **k: None
     runtime.work_budget = 40
     refused = entry_for(runtime)

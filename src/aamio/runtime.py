@@ -225,6 +225,10 @@ PAIR_PASSED = {
 # not here: it can be a front door that saw nothing or the service failing after
 # it had written, and this side cannot tell which.
 SEND_NOT_STORED = SEND_DETERMINISTIC + (429,)
+# The answer to a message for an inbox whose gate says it is gone. It stands where the service's 410 to the write would
+# stand, and the message is not posted. The service's own words at the gate are not passed on: they say that a first
+# message would open a thread there, which is what must not happen.
+INBOX_GONE = {"error": "The inbox has closed or expired."}
 
 
 def _not_json(name):
@@ -405,6 +409,13 @@ def send_advice(outcome, status):
             "aamio declined this for now, not because of the message: %d is a rate window or a busy service. "
             "Do not change the content. Wait, then send the stored message again through the runtime's outbox "
             "retry rather than composing a new one." % status
+        )
+
+    if status == 410 and outcome == "refused":
+        return False, (
+            "The inbox at that address has closed or expired, or was never opened, so the message was not delivered and "
+            "will not be. Send it as a new message: to the partner by name once they are online, or to a new address "
+            "from the owner. There is nothing to retry."
         )
 
     if status in SEND_DETERMINISTIC:
@@ -638,6 +649,8 @@ OUTBOX_NOTES = {
     "attempted": "a send was attempted and its answer does not prove the message is absent, so its outcome stays unknown and nothing here can recall it",
     "delivered": "the service had already stored it when this was dropped; dropping the entry does not unsend it",
     "refused": "the service answered that it refused this one, so it was not stored, but the attempt did leave this machine",
+    # refused with 410. The inbox was gone, and a message for one is not posted, so whether an attempt left is not said.
+    "gone": "the inbox at that address has closed or expired, so it was not stored, and nothing will be sent now",
     "unknown": "a send was already away when this was dropped, so its outcome stays unknown and nothing here can recall it",
     "not_found": "this outbox has no message with that id, so nothing was dropped and nothing was sent",
 }
@@ -1192,6 +1205,8 @@ class Channel:
         # How many seconds the service gave a board inbox opened by this process: None for any other.
         self.opened_for = None
         self.gone = False
+        # When the service last said that this thread is there, by the clock of this process. None until it has.
+        self.heard = None
         # An inbox is marked muted when it names a key that has left the
         # address book: the removed key can still write to the address it was
         # given until the thread expires. It is read until then for the
@@ -2696,6 +2711,7 @@ class Runtime:
             if old is not None:
                 self._retire_channel(old)
             self.channels["inbox"] = inbox
+            inbox.heard = time.monotonic()
         # Every generation is judged, not only the one just retired: an inbox
         # from two rotations ago that still names the removed key was read on
         # until it expired, and delivered that key's messages as an unknown
@@ -2804,6 +2820,55 @@ class Runtime:
             raise CodedRuntimeError("inbox_unavailable", "could not open inbox: %s" % outcome["error"])
         # The old one still holds; it is read on, and attention says why.
         return inbox
+
+    def _thread_gone(self, channel):
+        """The service has no thread at this address any more: said once, and marked, so an inbox is opened again."""
+        if not channel.gone:
+            self._note(channel, "gone", "there is no thread at this address any more. It expired and was swept, or the service restarted and it went with it. A write opens a new one here with the default lifetime and without the allowlist or gate this channel was opened with" + (", so a new inbox is opened for the partners" if channel.label == "inbox" else ""))
+        channel.gone = True
+        channel.forget_thread()
+        self._save_quietly(channel)
+
+    def _is_there(self, channel):
+        """Whether the service still has this thread, asked before its address is given to somebody to write to.
+
+        The service has no threads when its machine has been started again, and
+        a client that asks whether an inbox is open sends no answer to one that
+        is gone. It is not asked when it said within the last minute that the
+        thread is there, and an answer that says nothing changes nothing. One
+        that is gone is marked, so another is opened in its place.
+        """
+        if channel.heard is not None and time.monotonic() - channel.heard < PRESENCE_REFRESH:
+            return True
+        # Forgotten first: the time left is then known only when the service says it now.
+        self._forget_gate(channel.w)
+        if self._gate_for(channel.w) is None:
+            self._thread_gone(channel)
+            return False
+        if self._seconds_left(channel.w) is not None:
+            channel.heard = time.monotonic()
+        return True
+
+    def inbox_to_give(self):
+        """The inbox as an address somebody is asked to write to: a new one when the service no longer has the old."""
+        inbox = self.ensure_inbox()
+        return inbox if self._is_there(inbox) else self.ensure_inbox()
+
+    def _inbox_again(self):
+        """The new inbox, once a read has found that the one in use is gone; None when it is there.
+
+        It is opened in the read that found it out. The presence published
+        before it names the old address, and a partner whose client asks
+        whether an inbox is open sends nothing there. When no new one can be
+        opened attention says so, and what the read has is handed over.
+        """
+        inbox = self.channels.get("inbox")
+        if inbox is None or not inbox.gone:
+            return None
+        try:
+            return self.ensure_inbox()
+        except RuntimeError:
+            return None
 
     def publish_presence(self, force=False):
         """Where this runtime can be reached, published; a failure said, and tried again soon.
@@ -2924,9 +2989,15 @@ class Runtime:
         Its gate is read as a send reads it. Work that takes longer than a
         caller with a time limit may wait stops here: a send can do its work in
         the background, and a handover that did would leave the channel open
-        while the address was still on its way.
+        while the address was still on its way. An inbox that is gone stops
+        here too, before a channel is open that nobody is told of.
         """
         advice = self._plan_for(reply_to)
+        if advice.get("gone"):
+            raise GateStop(
+                "the inbox at %s has closed or expired, so no channel was opened" % reply_to,
+                "Ask its owner for a new address, or hand the channel over to the partner by name once they are online.",
+            )
         budget = getattr(self, "work_budget", None)
 
         if budget is not None and advice.get("expected_seconds", 0) > budget:
@@ -3070,7 +3141,7 @@ class Runtime:
         it lasts no longer than it takes writes (a review of 12 December 2026).
         """
         held = self.channels.get("board")
-        if not fresh and held and held.expire_at - time.time() > seconds and not held.gone:
+        if not fresh and held and held.expire_at - time.time() > seconds and not held.gone and self._is_there(held):
             return held
         ttl = min(INBOX_TTL, max(int(seconds) + 60, 900))
         status, data, read_key, w = self.client.open_thread(ttl, ["*"])
@@ -3083,6 +3154,7 @@ class Runtime:
                 said = "%s %s" % (status, data)
             raise CodedRuntimeError("board_inbox_unavailable", "could not open the board inbox: %s. Nothing was posted or sent, so it can be tried again" % said)
         channel = Channel("board", read_key, w, data["expire_at"], ["*"])
+        channel.heard = time.monotonic()
         created = data.get("created_at")
         channel.opened_for = int(data["expire_at"]) - created if type(created) is int else int(data["ttl"]) if type(data.get("ttl")) is int else ttl
         with self.lock:
@@ -3965,9 +4037,10 @@ class Runtime:
         """
         # What the inbox asks of writers is read before anything is stored, so
         # a requirement this client cannot meet stops here with its reason,
-        # rather than as an outbox entry that can never be delivered.
+        # rather than as an outbox entry that can never be delivered. The same
+        # read says whether the inbox is there, and goes with the delivery.
         advice = self._plan_for(w)
-        inbox = self.ensure_inbox()
+        inbox = self.ensure_inbox() if reply_to else self.inbox_to_give()
         body = {"from": self.keys.hash[:8], "reply_to": reply_to or inbox.w}
         if text is not None:
             body["text"] = str(text)
@@ -4017,7 +4090,7 @@ class Runtime:
                 working.update(self._readable_said(w, delivered=False))
             return working
 
-        status, result = self._deliver(entry, budget=budget)
+        status, result = self._deliver(entry, budget=budget, advice=advice)
 
         if status in (404, 410) and partner is not None:
             # The partner may have renewed its inbox. Ask presence again, once.
@@ -4171,20 +4244,27 @@ class Runtime:
     # ------------------------------------------------------------- gate --
 
     def _gate_for(self, w):
-        """What an inbox asks of writers, read once per address.
+        """What the inbox at w asks of writers, asked before each message, or None when the inbox is gone.
 
-        A gate never changes while its thread lives, so one read is enough. An
-        inbox without a gate, or one whose gate cannot be read right now, gives
-        {}: the message then goes out without work, and if the inbox did require
-        some, its 428 carries the gate and is answered once.
+        It was read once per address and kept, since a gate never changes while
+        its thread lives. But the gate is also where the service says whether
+        the inbox is there. A write to an address nobody has open makes a new
+        inbox there and is answered 201, so a message to an inbox its owner had
+        closed was told as delivered and lay where nobody reads (found by
+        aisense on 28 December 2026).
+
+        Gone is 410, for an inbox that has expired and is still remembered, and
+        404 that names the address, for one that is not there. No answer, a
+        rate window, an error, and a 404 from something in front of the service
+        or from a service without gates say nothing about the inbox. The
+        message then goes by the gate an earlier read found, if there is one,
+        and without work if there is none: if the inbox did require some, its
+        428 carries the gate and is answered once.
         """
         gates = getattr(self, "gates", None)
 
         if gates is None:
             gates = self.gates = {}
-
-        if w in gates:
-            return gates[w]
 
         left = None
         try:
@@ -4195,18 +4275,27 @@ class Runtime:
         except Exception:
             status, data = 0, None
 
-        # Only a gate that was actually read is kept. A 404 is an inbox nobody
-        # has opened yet, and it may be opened with a gate a moment later.
+        if status == 410 or (status == 404 and isinstance(data, dict) and data.get("w") == w):
+            self._forget_gate(w)
+            return None
+
+        # Only a gate that was actually read is kept.
         if status == 200 and isinstance(data, dict):
             gates[w] = data
-            if left is not None:
+            if left is None:
+                self._gate_clock().pop(w, None)
+            else:
                 self._gate_clock()[w] = (left, time.monotonic())
             # How the inbox was opened, as its X-Opened-Via said, kept with the gate it came with.
             marks = getattr(self.client, "opened_via", None)
             self._gate_marks()[w] = marks.get(w) if isinstance(marks, dict) else None
             return data
 
-        return {}
+        if self._seconds_left(w) == 0:
+            # Its time has run out since that read, so what it asked is not asked by whatever is there now.
+            self._forget_gate(w)
+
+        return gates.get(w, {})
 
     def _forget_gate(self, w):
         """The gate read for w, and the time it said, may belong to an inbox that is not there now."""
@@ -4221,23 +4310,18 @@ class Runtime:
         return marks
 
     def _plan_for(self, w):
-        """What the gate of w asks, read again once before a no that rests on a gate read earlier.
+        """What the gate of w asks of this message, or gone when there is no inbox at w any more.
 
-        A gate never changes while its thread lives, which is why it is kept.
-        But an address can have more than one life. The time a kept gate said
-        counted down to nothing and stayed there, and a new inbox at the same
-        address, with no gate at all, was refused on the old one's terms
-        without the service ever being asked. One more read, only when the
-        answer would be no, is what that costs.
+        Asked afresh each time, since an address can have more than one life: a
+        new inbox at the same address, with no gate at all, was refused on the
+        old one's terms without the service ever being asked.
         """
-        cached = w in getattr(self, "gates", {})
-        try:
-            return gate_plan(self._gate_for(w), w, self.host, self._seconds_left(w))
-        except GateStop:
-            if not cached:
-                raise
-            self._forget_gate(w)
-            return gate_plan(self._gate_for(w), w, self.host, self._seconds_left(w))
+        gate = self._gate_for(w)
+
+        if gate is None:
+            return {"bits": None, "required": False, "notes": [], "gone": True}
+
+        return gate_plan(gate, w, self.host, self._seconds_left(w))
 
     def _call_budget(self):
         """How long work may take in this call: the time a tool call is given over MCP, or None on the command line."""
@@ -4277,8 +4361,12 @@ class Runtime:
         left, at = said
         return max(0, left - (time.monotonic() - at))
 
-    def _post(self, w, body_text, notes, entry=None, budget=None):
+    def _post(self, w, body_text, notes, entry=None, budget=None, advice=None):
         """POST to an inbox with the work its gate asks for, answering a 428 once.
+
+        An inbox that is gone is not posted to: the answer is 410, as the
+        service gives it while it remembers the inbox. advice is the plan a
+        caller made for this message just now, and None where it is made here.
 
         Never more than one more attempt. Each costs a place in the rate window,
         and a 428 after that means the inbox wants something this client cannot
@@ -4287,7 +4375,13 @@ class Runtime:
         the caller should hear although the message went out.
         """
         signature = self.keys.sign(thread_signing_input(w, body_text))
-        advice = self._plan_for(w)
+
+        if advice is None:
+            advice = self._plan_for(w)
+
+        if advice.get("gone"):
+            return 410, dict(INBOX_GONE)
+
         notes.extend(advice["notes"])
         self._within_budget(advice, budget)
         status, result = self._post_with_work(w, body_text, signature, advice["bits"], self._seconds_left(w), entry)
@@ -4342,14 +4436,21 @@ class Runtime:
                 raise stop from None
 
         with self.lock:
+            self._stop_dropped(entry)
+            entry["posting"] = True
+
+    def _stop_dropped(self, entry):
+        """A message forgotten since its send began, or a home let go: nothing is sent for it, and nothing is said of it."""
+        if entry is None:
+            return
+
+        with self.lock:
             dropped = entry.get("tracked") is True and self.outbox.get(entry["id"]) is not entry
 
             if dropped or getattr(self, "home_released", False) is True:
                 raise WorkDropped(
                     "this message was dropped before it was sent, so nothing was sent"
                 )
-
-            entry["posting"] = True
 
     def _post_with_work(self, w, body_text, signature, bits, seconds_left=None, entry=None):
         if not bits:
@@ -4380,6 +4481,14 @@ class Runtime:
                 "Open a thread with a longer life, or send this to an inbox whose gate asks for less: the same bytes are still here under this message id.",
             )
 
+        # The work can have taken minutes, and the inbox can have closed meanwhile, so it is asked for once more. A
+        # message dropped in that time stops first, with nothing asked and no answer recorded for it.
+        self._stop_dropped(entry)
+
+        if self._gate_for(w) is None:
+            self._stop_dropped(entry)
+            return 410, dict(INBOX_GONE)
+
         # The work is done and nothing has left yet.
         self._about_to_post(entry)
 
@@ -4391,11 +4500,12 @@ class Runtime:
 
     # ----------------------------------------------------------- deliver --
 
-    def _deliver(self, entry, budget=None):
+    def _deliver(self, entry, budget=None, advice=None):
         """Send the stored bytes once, and record what the answer allows us to claim.
 
         budget is how long work may take in this call, and None where it may
         take what it needs: the command line, and the background half of a send.
+        advice is the plan made for this message just now, see _post.
         """
         # What an earlier attempt left, for a stop before this one posts: it
         # settles nothing about them, so a message that could be sent again
@@ -4419,7 +4529,7 @@ class Runtime:
         notes = []
 
         try:
-            status, result = self._post(entry["w"], entry["envelope"], notes, entry, budget=budget)
+            status, result = self._post(entry["w"], entry["envelope"], notes, entry, budget=budget, advice=advice)
         except GateStop as stop:
             # Nothing left this machine and nothing will. That is not the same as
             # the service turning bytes away: refused with no answer behind it read
@@ -4651,7 +4761,7 @@ class Runtime:
             "forgotten": entry is not None,
             "already_sending": already,
             "outcome": outcome,
-            "note": OUTBOX_NOTES[outcome],
+            "note": OUTBOX_NOTES["gone" if outcome == "refused" and entry.get("last_status") == 410 else outcome],
         }
         if pair_note is not None:
             said["pair_note"] = pair_note
@@ -5095,13 +5205,10 @@ class Runtime:
         # it does not know what this channel has seen. In all three the old
         # cursor and the old hashes belong to another thread.
         if data.get("exists") is False:
-            if not channel.gone:
-                self._note(channel, "gone", "there is no thread at this address any more. It expired and was swept, or the service restarted and it went with it. A write opens a new one here with the default lifetime and without the allowlist or gate this channel was opened with" + (", so a new inbox is opened for the partners" if channel.label == "inbox" else ""))
-            channel.gone = True
-            channel.forget_thread()
-            self._save_quietly(channel)
+            self._thread_gone(channel)
             return "gone", []
         channel.gone = False
+        channel.heard = time.monotonic()
         created = data.get("created_at")
         expires = data.get("expire_at") if _whole(data.get("expire_at")) else None
         reset = data.get("reset")
@@ -7598,7 +7705,8 @@ class Runtime:
         elif outcome == "delivered":
             answer["note"] = "Delivered to the sender's inbox, which is not the same as read. A reply comes to your board inbox at reply_to, and read shows it."
         elif outcome == "refused":
-            answer["note"] = "The sender's inbox refused it, so it was not stored there. This poke keeps its first answer as it was."
+            answer["note"] = ("The sender's inbox %s, so it was not stored there. This poke keeps its first answer as it was."
+                              % ("has closed or expired" if entry.get("last_status") == 410 else "refused it"))
         return answer
 
     def pokes_taken(self):
@@ -7705,6 +7813,9 @@ class Runtime:
                 # write.
                 if ask(channel, 0, not_asked) in ("ok", "gone"):
                     answered.append(channel)
+            again = self._inbox_again() if online else None
+            if again is not None:
+                answered.append(again)
 
             # Only when nothing was waiting anywhere does the read wait. With one
             # channel it waits on that one. With more, every channel is waited
@@ -7723,6 +7834,9 @@ class Runtime:
                     self._wake_on_any(answered, max(0, min(int(wait), self.READ_WAIT_MOST)), max_bytes=max_bytes)
                     for channel in answered:
                         ask(channel, 0, not_asked_after)
+            if online and wait:
+                # Lost while this read waited.
+                self._inbox_again()
 
             # One note for the read, under one key: a second note under the
             # same key used to replace the first, so a read that met both its

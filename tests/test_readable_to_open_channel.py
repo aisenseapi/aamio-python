@@ -38,6 +38,7 @@ def writer(hosted=False):
     service = Service()
     runtime = runtime_for(service, "writer")
     runtime.ensure_inbox()
+    service.opened(ADDRESS)
     if hosted:
         # The gate of an inbox opened through the hosted endpoint, as the client keeps what X-Opened-Via said.
         runtime.client.gate_timed = lambda w: (200, {}, None)

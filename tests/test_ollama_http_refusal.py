@@ -19,6 +19,7 @@ def terminal(tmp_path, monkeypatch):
     """Separate command invocations reopen the same temporary home. Each HTTP POST has a scripted answer."""
     home = str(tmp_path / "asking")
     service = Service()
+    service.opened("b" * 20)
     key = Keys.generate().public
     replies = []
     posts = []

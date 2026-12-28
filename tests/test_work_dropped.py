@@ -17,6 +17,7 @@ work is dropped and nothing goes.
 import sys
 import tempfile
 import threading
+import time
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -29,6 +30,16 @@ from aamio.mcp_server import dispatch
 from aamio.runtime import Runtime, SendFailed
 
 
+def there(w):
+    """The gate of an inbox that is open and asks nothing. Without it these asked the public service about a made-up address."""
+    return 200, {}, 600
+
+
+def own_inbox():
+    """The inbox of this home, which the service said a moment ago is there, so it is not asked about before its address is given."""
+    return SimpleNamespace(w="i" * 20, heard=time.monotonic())
+
+
 class Held:
     """A send held at the proof of work, with the network replaced by a flag."""
 
@@ -39,7 +50,8 @@ class Held:
         self.posted = threading.Event()
         self.runtime.work_budget = 0
         self.runtime._plan_for = lambda w: {"bits": 1, "expected_seconds": 10, "seconds_left": 600, "notes": []}
-        self.runtime.ensure_inbox = lambda: SimpleNamespace(w="i" * 20)
+        self.runtime.ensure_inbox = own_inbox
+        self.runtime.client.gate_timed = there
         self.runtime.client.post = self._post
 
     def _post(self, *args, **kwargs):
@@ -141,7 +153,8 @@ def test_a_send_whose_answer_never_came_is_not_called_unsent(home_dir):
     runtime = Runtime(home=home_dir, archive=False)
 
     try:
-        runtime.ensure_inbox = lambda: SimpleNamespace(w='i' * 20)
+        runtime.ensure_inbox = own_inbox
+        runtime.client.gate_timed = there
         runtime.client.post = lambda *a, **k: (0, None)
         sent = None
 
@@ -204,7 +217,8 @@ def test_a_send_with_no_work_is_marked_before_it_posts(home_dir):
     runtime = Runtime(home=home_dir, archive=False)
 
     try:
-        runtime.ensure_inbox = lambda: SimpleNamespace(w="i" * 20)
+        runtime.ensure_inbox = own_inbox
+        runtime.client.gate_timed = there
         runtime.client.post = lambda *a, **k: (201, {"seq": 1, "at": 1, "sha256": "x" * 64, "expire_at": 2})
         sent = runtime._send("w" * 20, runtime.keys.public, None, text="straight out")
         entry = runtime.outbox[sent["message_id"]]

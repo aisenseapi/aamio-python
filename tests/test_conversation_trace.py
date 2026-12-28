@@ -56,6 +56,11 @@ class Service:
     def client(self):
         return Client(self)
 
+    def opened(self, w, ttl=600):
+        """An inbox somebody has open at w, for a test that writes to an address of its own choosing."""
+        now = self.time()
+        self.threads[w] = {"allow": [], "messages": [], "created_at": now, "expire_at": now + ttl}
+
 
 class Client:
     def __init__(self, service):
@@ -93,10 +98,18 @@ class Client:
         return 200, {"matches": matches, "count": len(matches), "waited": 0}
 
     def gate(self, w):
-        return 404, {}
+        return self.gate_timed(w)[:2]
 
     def gate_timed(self, w):
-        return 404, {}, None
+        """As the service answers it: 200 for an inbox that is there, 410 for one that has expired and is still
+        remembered, and 404 with the address for one that is not there."""
+        thread = self.service.threads.get(w)
+        if thread is None:
+            return 404, {"error": "No thread", "w": w, "fix": "Nobody has opened a thread at this address."}, None
+        left = thread["expire_at"] - self.service.time()
+        if left <= 0:
+            return 410, {"error": "Thread has expired", "w": w, "expire_at": thread["expire_at"], "fix": "Reads and writes have closed."}, None
+        return 200, {}, left
 
     def __getattr__(self, name):
         raise AttributeError("the fake service has no %s" % name)
