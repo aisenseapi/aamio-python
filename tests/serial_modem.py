@@ -24,6 +24,18 @@ def unb64url(text):
     return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
 
 
+def hang_up(*parts):
+    """Close sockets that a thread of ours may be waiting on. Linux keeps a connection, and a port that is listened to,
+    until that wait is over, so they are shut down first. Then the other side sees it at once, as it does on Windows."""
+    for part in parts:
+        if part is not None:
+            try:
+                part.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            part.close()
+
+
 class Modem:
     def __init__(self, answers="ok", listening=True, port=0, tagged=False):
         self.tagged = tagged
@@ -158,12 +170,7 @@ class Modem:
         with self.lock:
             connection, self.connection = self.connection, None
         server, self.server = self.server, None
-        for part in (connection, server):
-            if part is not None:
-                try:
-                    part.close()
-                except OSError:
-                    pass
+        hang_up(connection, server)
 
     def close(self):
         self.closed = True
@@ -221,12 +228,7 @@ class End:
                 pass
 
     def close(self):
-        for part in (self.connection, self.server):
-            if part is not None:
-                try:
-                    part.close()
-                except OSError:
-                    pass
+        hang_up(self.connection, self.server)
 
 
 class Wire:
