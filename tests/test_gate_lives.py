@@ -57,7 +57,7 @@ def runtime_with(gates, post):
 
 
 def posting(posted):
-    def post(w, body_text, key, signature, content_type="text/plain", work=None):
+    def post(w, body_text, key, signature, content_type="text/plain", work=None, expect=None):
         posted.append(work)
         return 201, {"seq": 1, "at": 1, "sha256": "h", "expire_at": 2}
     return post
@@ -115,7 +115,7 @@ def test_a_sent_archive_that_fails_after_a_201_does_not_take_the_outcome_with_it
 def test_the_note_after_background_work_survives_a_failed_archive():
     done = threading.Event()
 
-    def post(w, body_text, key, signature, content_type="text/plain", work=None):
+    def post(w, body_text, key, signature, content_type="text/plain", work=None, expect=None):
         done.set()
         return 201, {"seq": 7, "at": 1, "sha256": "h", "expire_at": 2}
 

@@ -107,7 +107,7 @@ def test_board_replies_reads_the_board_inbox_before_it_says_nobody_answered(home
 def test_a_channel_whose_address_could_not_be_handed_over_says_so_with_the_channel_and_the_message(home):
     runtime = build(home, {})
     runtime.client.open_thread = lambda ttl, allow: (201, {"expire_at": time.time() + ttl}, "new-read-key", "n" * 20)
-    runtime.client.post = lambda *a: (403, {"error": "This thread accepts only signed messages from its allowed keys", "fix": "Sign with an allowed key."})
+    runtime.client.post = lambda *a, **k: (403, {"error": "This thread accepts only signed messages from its allowed keys", "fix": "Sign with an allowed key."})
 
     with pytest.raises(SendFailed) as failed:
         runtime.open_channel_with(THEIRS.public, reply_to="r" * 20)
@@ -117,7 +117,7 @@ def test_a_channel_whose_address_could_not_be_handed_over_says_so_with_the_chann
 
     runtime = build(home, {})
     runtime.client.open_thread = lambda ttl, allow: (201, {"expire_at": time.time() + ttl}, "new-read-key", "n" * 20)
-    runtime.client.post = lambda *a: (403, {"error": "refused", "fix": "no"})
+    runtime.client.post = lambda *a, **k: (403, {"error": "refused", "fix": "no"})
     code, printed = said(runtime, command="board", board_command="channel", key=THEIRS.public, ttl=900, reply_to="r" * 20, note=None)
 
     assert code == 1 and printed[0]["error_code"] == "send_refused" and printed[0]["operation"] == "board_channel"

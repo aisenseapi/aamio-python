@@ -214,24 +214,34 @@ def ask(target, question, host=None, wait=120, log=None, clock=time.monotonic, c
         log("greeted: %s" % shown(str(greeting.get("text") or "")[:200]))
         envelope = keys.seal(key, json.dumps({"text": question, "reply_to": inbox, "data": ask_data(request_id)}, ensure_ascii=False,
                                              separators=(",", ":")).encode("utf-8"))
-        status, rules, left = client.gate_timed(door)
         tries = 0
-        while status not in (200, 404, 410) and tries < 3 and clock() + 2 < deadline:
+        while True:
+            asked = client.gate_timed(door)
+            status, rules, left = asked
+            # Gone is what the service says of an inbox: 410, or 404 that names it. Any other 404 is from something else.
+            gone = status == 410 or (status == 404 and isinstance(rules, dict) and rules.get("w") == door)
+            readable = status == 200 and isinstance(rules, dict)
+            if gone or readable or tries == 3 or clock() + 2 >= deadline:
+                break
             # A gate that could not be read is not a door without one: the question is not sent on a guess.
             time.sleep(2)
-            status, rules, left = client.gate_timed(door)
             tries += 1
-        if status in (404, 410):
+        if gone:
             raise AskFailed("the door the greeting named is gone (%s): ask again" % status)
-        if status != 200:
+        if not readable:
             raise AskFailed("the gate of the door could not be read (%s), so the question was not sent" % status)
-        plan = gate.plan(rules if isinstance(rules, dict) else {}, door, client.host, left)
+        plan = gate.plan(rules, door, client.host, left)
         work = None
         if plan.get("bits"):
             work = gate.solve(door, keys.public, envelope, plan["bits"], deadline=time.monotonic() + max(1, deadline - clock()))
             if work is None:
                 raise AskFailed("the door asks for %d bits of proof of work, which was not found in the time left" % plan["bits"])
-        status, said = client.post(door, envelope, keys.public, keys.sign(thread_signing_input(door, envelope)), "application/json", work)
+        # At the door whose gate was read, or nowhere: a question is not for whatever opened at that address since.
+        status, said = client.post(door, envelope, keys.public, keys.sign(thread_signing_input(door, envelope)), "application/json", work,
+                                   expect=getattr(asked, "instance", None) or "open")
+        if status in (404, 410, 412):
+            # It closed between the look at its gate and the question.
+            raise AskFailed("the door the greeting named is gone (%s): ask again" % status)
         if status == 0 or 500 <= status < 600:
             # It went out, and may be at the door: the answer is waited for all the same, and whoever asked is told.
             notes.append("it is not known whether the question arrived at the door (%s)" % ("no answer" if status == 0 else status))

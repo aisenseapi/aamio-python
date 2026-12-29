@@ -59,9 +59,9 @@ class Board(Service):
 class BoardClient(Client):
     board = "https://board.fake.test"
 
-    def post(self, w, body_text, key, signature, content_type="text/plain", work=None):
+    def post(self, w, body_text, key, signature, content_type="text/plain", work=None, expect=None):
         self.service.stored.append((w, body_text))
-        return super().post(w, body_text, key, signature, content_type, work)
+        return super().post(w, body_text, key, signature, content_type, work, expect)
 
     def board_post(self, body, key, signature, work=None):
         board = self.service
@@ -1119,7 +1119,7 @@ def test_revoke_during_work_stops_before_post():
     grant, authority = worker([post_id])
     real = pair.receiver._plan_for
 
-    def plan_then_revoke(w):
+    def plan_then_revoke(w, *entry):
         grant.revoke()
         return real(w)
 

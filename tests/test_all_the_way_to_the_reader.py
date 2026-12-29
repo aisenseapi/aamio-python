@@ -60,7 +60,7 @@ class Transport:
 
         return 200, {"exists": True, "created_at": 1000, "messages": [], "next": after}
 
-    def post(self, w, body_text, key, signature, content_type="text/plain", work=None):
+    def post(self, w, body_text, key, signature, content_type="text/plain", work=None, expect=None):
         self.post_count += 1
 
         return self.posts.pop(0) if self.posts else (201, {"seq": self.post_count})

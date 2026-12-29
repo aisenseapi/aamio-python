@@ -100,7 +100,7 @@ def test_long_work_over_mcp_runs_in_the_background_and_the_next_read_says_how_it
     posted = []
     done = threading.Event()
 
-    def post(w, body_text, key, signature, content_type="text/plain", work=None):
+    def post(w, body_text, key, signature, content_type="text/plain", work=None, expect=None):
         posted.append(work)
         done.set()
         return 201, {"seq": 7, "at": 1, "sha256": "h", "expire_at": 2, "met": {"pow": 17}, "proof_id": "p"}
@@ -123,7 +123,7 @@ def test_long_work_over_mcp_runs_in_the_background_and_the_next_read_says_how_it
 
 
 def test_without_a_budget_the_work_is_done_in_the_call():
-    def post(w, body_text, key, signature, content_type="text/plain", work=None):
+    def post(w, body_text, key, signature, content_type="text/plain", work=None, expect=None):
         return 201, {"seq": 1, "at": 1, "sha256": "h", "expire_at": 2}
 
     runtime = runtime_facing({"require": {"pow": {"bits": 8, "covers": 1}}}, 3600, post)
@@ -175,7 +175,7 @@ def test_a_gate_named_by_a_428_is_held_to_the_budget_and_the_one_post_is_the_ans
     slow_work(monkeypatch, 600)
     posted = []
 
-    def post(w, body_text, key, signature, content_type="text/plain", work=None):
+    def post(w, body_text, key, signature, content_type="text/plain", work=None, expect=None):
         posted.append(work)
         return 428, {"error": "work required", "gate": {"require": {"pow": {"bits": 24, "covers": 1}}}, "seconds_left": 3000}
 
@@ -209,7 +209,7 @@ def test_low_or_no_work_is_delivered_as_before_within_a_budget(monkeypatch):
     """The rule stops only work that is long: an inbox without a gate, and one whose work is short, are delivered in the call."""
     posted = []
 
-    def post(w, body_text, key, signature, content_type="text/plain", work=None):
+    def post(w, body_text, key, signature, content_type="text/plain", work=None, expect=None):
         posted.append(work)
         return 201, {"seq": len(posted), "at": 1, "sha256": "h", "expire_at": 2}
 
@@ -254,7 +254,7 @@ def test_the_advice_after_a_stop_at_the_budget_can_be_followed(monkeypatch):
     posted = []
     answers = []
 
-    def post(w, body_text, key, signature, content_type="text/plain", work=None):
+    def post(w, body_text, key, signature, content_type="text/plain", work=None, expect=None):
         posted.append((body_text, work))
         return answers.pop(0) if answers else (201, {"seq": len(posted), "at": 1, "sha256": "h", "expire_at": 2})
 

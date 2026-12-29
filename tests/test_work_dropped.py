@@ -49,7 +49,7 @@ class Held:
         self.resume = threading.Event()
         self.posted = threading.Event()
         self.runtime.work_budget = 0
-        self.runtime._plan_for = lambda w: {"bits": 1, "expected_seconds": 10, "seconds_left": 600, "notes": []}
+        self.runtime._plan_for = lambda w, *entry: {"bits": 1, "expected_seconds": 10, "seconds_left": 600, "notes": []}
         self.runtime.ensure_inbox = own_inbox
         self.runtime.client.gate_timed = there
         self.runtime.client.post = self._post

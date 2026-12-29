@@ -60,7 +60,7 @@ def build(home, answers):
     runtime.save_outbox = lambda: runtime.saves.append({k: v["status"] for k, v in runtime.outbox.items()})
     runtime.posted = []
 
-    def post(*args):
+    def post(*args, **kwargs):
         runtime.posted.append(args)
 
         return answers.pop(0)

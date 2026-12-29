@@ -31,7 +31,7 @@ import time
 from types import SimpleNamespace
 
 from . import cards, storage
-from .client import AamioClient, DEFAULT_HOST, is_scope_address, is_scope_key, make_scope_key, normalize_allow, scope_address
+from .client import AamioClient, DEFAULT_HOST, is_instance, is_scope_address, is_scope_key, make_scope_key, normalize_allow, scope_address
 from .gate import GateStop, board_advised_bits, describe as describe_seconds, plan as gate_plan, solve as gate_solve, solve_board
 from .errors import CodedLookupError, CodedRuntimeError, CodedValueError, SecretInReadable
 from .carry import CarryRefused
@@ -225,8 +225,9 @@ PAIR_PASSED = {
 # not here: it can be a front door that saw nothing or the service failing after
 # it had written, and this side cannot tell which.
 SEND_NOT_STORED = SEND_DETERMINISTIC + (429,)
-# The answer to a message for an inbox whose gate says it is gone. It stands where the service's 410 to the write would
-# stand, and the message is not posted. The service's own words at the gate are not passed on: they say that a first
+# The answer to a message for an inbox whose gate says it is gone, and the message is then not posted. It is the answer
+# too when the service stored nothing because the inbox had gone by the time the message came (412). It stands where the
+# service's 410 to a write would stand. The service's own words are not passed on: at the gate they say that a first
 # message would open a thread there, which is what must not happen.
 INBOX_GONE = {"error": "The inbox has closed or expired."}
 
@@ -649,7 +650,7 @@ OUTBOX_NOTES = {
     "attempted": "a send was attempted and its answer does not prove the message is absent, so its outcome stays unknown and nothing here can recall it",
     "delivered": "the service had already stored it when this was dropped; dropping the entry does not unsend it",
     "refused": "the service answered that it refused this one, so it was not stored, but the attempt did leave this machine",
-    # refused with 410. The inbox was gone, and a message for one is not posted, so whether an attempt left is not said.
+    # refused with 410. The inbox was gone, and a message for one is not stored, so whether an attempt left is not said.
     "gone": "the inbox at that address has closed or expired, so it was not stored, and nothing will be sent now",
     "unknown": "a send was already away when this was dropped, so its outcome stays unknown and nothing here can recall it",
     "not_found": "this outbox has no message with that id, so nothing was dropped and nothing was sent",
@@ -2942,11 +2943,11 @@ class Runtime:
             # an inbox whose gate cannot be met stops here, with no channel
             # left open behind it.
             reply_to, key, _ = self._recipient(to)
-            self._can_hand_over(reply_to)
+            advice = self._can_hand_over(reply_to)
             self._handover_fits(key, int(ttl), note)
             if key not in keys:
                 keys.append(key)
-            handover = (reply_to, key)
+            handover = (reply_to, key, advice)
 
         if not keys and isinstance(gate, dict) and isinstance(gate.get("require"), dict) and "per_key" in gate["require"]:
             raise CodedValueError("invalid_gate", "%s. %s" % (PER_KEY_WHY, per_key_fix([p.get("name") for p in self.partners])))
@@ -2969,8 +2970,8 @@ class Runtime:
         # The listener gives the channel a poller when it next looks, within
         # two seconds, and that first poll reads from the start, so an answer
         # to the handover that comes sooner waits for it and is not lost.
-        reply_to, key = handover
-        told = self._hand_over(channel, key, reply_to, note)
+        reply_to, key, advice = handover
+        told = self._hand_over(channel, key, reply_to, note, advice)
         opened.update({"handed_to": self.name_for_key(key) or key, "address_sent_to": reply_to}, **told)
 
         return opened
@@ -2990,7 +2991,8 @@ class Runtime:
         caller with a time limit may wait stops here: a send can do its work in
         the background, and a handover that did would leave the channel open
         while the address was still on its way. An inbox that is gone stops
-        here too, before a channel is open that nobody is told of.
+        here too, before a channel is open that nobody is told of. What it
+        returns is the plan, which says which inbox the handover is for.
         """
         advice = self._plan_for(reply_to)
         if advice.get("gone"):
@@ -3006,6 +3008,8 @@ class Runtime:
                 % (reply_to, advice["bits"], describe_seconds(advice["expected_seconds"])),
                 "Hand the channel over from the command line, where the work has the time it needs: aamio board channel KEY --reply-to ADDRESS.",
             )
+
+        return advice
 
     def _invitation(self, key, w, expire_at, note=None):
         """The body that carries a channel's address, and the envelope it is sealed in."""
@@ -3036,7 +3040,7 @@ class Runtime:
                 "Shorten the note, and send the rest on the channel once it is open." % (size, MESSAGE_MAX_BYTES)
             )
 
-    def _hand_over(self, channel, key, reply_to, note=None):
+    def _hand_over(self, channel, key, reply_to, note=None, advice=None):
         """The channel's address sent to reply_to, sealed to key and signed, through the outbox like any send.
 
         Returns what the caller's answer should carry besides: nothing, or that
@@ -3056,6 +3060,7 @@ class Runtime:
             # RuntimeError: a traceback on the command line, with the channel
             # open and the address delivered to nobody.
             entry = self._outbox_add(reply_to, key, envelope, body)
+            self._meant_for(entry, advice)
             status, handed = self._deliver(entry, budget=self._call_budget())
         except GateStop as stop:
             # The channel is open whatever stopped the message, and the caller
@@ -3751,7 +3756,7 @@ class Runtime:
             # is opened, as open_channel and the Node runtime read it: a gate
             # that cannot be met stopped the handover after the channel was
             # open, and it stayed open with nobody given its address.
-            self._can_hand_over(reply_to)
+            advice = self._can_hand_over(reply_to)
             self._handover_fits(key, int(ttl), note)
         status, data, read_key, w = self.client.open_thread(int(ttl), [key])
         if status != 201:
@@ -3762,7 +3767,7 @@ class Runtime:
         self.save_state()
         if self.listener is not None:
             self._start_poller(channel)
-        told = self._hand_over(channel, key, reply_to, note) if reply_to else {}
+        told = self._hand_over(channel, key, reply_to, note, advice) if reply_to else {}
         return dict({"label": label, "w": w, "expire_at": channel.expire_at, "with": self.name_for_key(key) or key, "address_sent_to": reply_to}, **told)
 
     # ----------------------------------------------------------- lookup --
@@ -4066,6 +4071,7 @@ class Runtime:
         # same bytes. The recipient hashes those bytes, so a message that
         # lands twice is marked a replay there instead of acted on twice.
         entry = self._outbox_add(w, key, envelope, body, extra=outbox_extra)
+        self._meant_for(entry, advice)
 
         # A caller with a time limit, a model on MCP whose host cuts a tool call
         # after a minute or so, is not held for work that takes longer. The work
@@ -4244,7 +4250,12 @@ class Runtime:
     # ------------------------------------------------------------- gate --
 
     def _gate_for(self, w):
-        """What the inbox at w asks of writers, asked before each message, or None when the inbox is gone.
+        """What the inbox at w asks of writers, or None when the inbox is gone. See _look_at."""
+        return self._look_at(w)[0]
+
+    def _look_at(self, w):
+        """What the inbox at w asks of writers, asked before each message, or None when the inbox is gone, and which
+        thread it is: the instance its gate names, and None when it named none.
 
         It was read once per address and kept, since a gate never changes while
         its thread lives. But the gate is also where the service says whether
@@ -4266,10 +4277,12 @@ class Runtime:
         if gates is None:
             gates = self.gates = {}
 
-        left = None
+        left = instance = None
         try:
             if hasattr(self.client, "gate_timed"):
-                status, data, left = self.client.gate_timed(w)
+                answer = self.client.gate_timed(w)
+                status, data, left = answer
+                instance = getattr(answer, "instance", None)
             else:
                 status, data = self.client.gate(w)
         except Exception:
@@ -4277,7 +4290,7 @@ class Runtime:
 
         if status == 410 or (status == 404 and isinstance(data, dict) and data.get("w") == w):
             self._forget_gate(w)
-            return None
+            return None, None
 
         # Only a gate that was actually read is kept.
         if status == 200 and isinstance(data, dict):
@@ -4289,13 +4302,13 @@ class Runtime:
             # How the inbox was opened, as its X-Opened-Via said, kept with the gate it came with.
             marks = getattr(self.client, "opened_via", None)
             self._gate_marks()[w] = marks.get(w) if isinstance(marks, dict) else None
-            return data
+            return data, instance
 
         if self._seconds_left(w) == 0:
             # Its time has run out since that read, so what it asked is not asked by whatever is there now.
             self._forget_gate(w)
 
-        return gates.get(w, {})
+        return gates.get(w, {}), None
 
     def _forget_gate(self, w):
         """The gate read for w, and the time it said, may belong to an inbox that is not there now."""
@@ -4309,19 +4322,46 @@ class Runtime:
             marks = self.gate_marks = {}
         return marks
 
-    def _plan_for(self, w):
+    def _plan_for(self, w, entry=None):
         """What the gate of w asks of this message, or gone when there is no inbox at w any more.
 
         Asked afresh each time, since an address can have more than one life: a
         new inbox at the same address, with no gate at all, was refused on the
         old one's terms without the service ever being asked.
-        """
-        gate = self._gate_for(w)
 
-        if gate is None:
+        entry is the message this is for, when it exists already. Its inbox is
+        gone too when another one is at the address now. instance is the inbox
+        whose gate this is, and None when the service did not name it.
+        """
+        gate, instance = self._look_at(w)
+
+        if gate is None or self._another_inbox(entry, instance):
             return {"bits": None, "required": False, "notes": [], "gone": True}
 
-        return gate_plan(gate, w, self.host, self._seconds_left(w))
+        return dict(gate_plan(gate, w, self.host, self._seconds_left(w)), instance=instance)
+
+    @staticmethod
+    def _meant_for(entry, advice):
+        """The inbox a message is for: the one whose gate was read for it first.
+
+        It stays that one through the work, a 428 and every retry, also after a
+        restart, since it is written with the entry. An entry without it is from
+        an older version, or from a service that does not name the thread.
+        """
+        if not is_instance(entry.get("instance")):
+            entry.pop("instance", None)
+
+            if advice is not None and is_instance(advice.get("instance")):
+                entry["instance"] = advice["instance"]
+
+    @staticmethod
+    def _another_inbox(entry, instance):
+        """Whether the thread at the address now is another than the one the message is for.
+
+        Its owner closed the inbox and opened a new one at the same address. An
+        answer to what was asked in the first one is not an answer in the second.
+        """
+        return entry is not None and is_instance(entry.get("instance")) and is_instance(instance) and instance != entry["instance"]
 
     def _call_budget(self):
         """How long work may take in this call: the time a tool call is given over MCP, or None on the command line."""
@@ -4365,7 +4405,8 @@ class Runtime:
         """POST to an inbox with the work its gate asks for, answering a 428 once.
 
         An inbox that is gone is not posted to: the answer is 410, as the
-        service gives it while it remembers the inbox. advice is the plan a
+        service gives it while it remembers the inbox. It is the same when the
+        inbox goes on the way there, see _post_to_open. advice is the plan a
         caller made for this message just now, and None where it is made here.
 
         Never more than one more attempt. Each costs a place in the rate window,
@@ -4377,7 +4418,7 @@ class Runtime:
         signature = self.keys.sign(thread_signing_input(w, body_text))
 
         if advice is None:
-            advice = self._plan_for(w)
+            advice = self._plan_for(w, entry)
 
         if advice.get("gone"):
             return 410, dict(INBOX_GONE)
@@ -4456,7 +4497,7 @@ class Runtime:
         if not bits:
             self._about_to_post(entry)
 
-            return self.client.post(w, body_text, self.keys.public, signature)
+            return self._post_to_open(w, body_text, signature, entry=entry)
 
         # While the work runs nothing has been sent, and the entry says so, so
         # a process that stops here leaves a message it knows was not sent
@@ -4484,8 +4525,9 @@ class Runtime:
         # The work can have taken minutes, and the inbox can have closed meanwhile, so it is asked for once more. A
         # message dropped in that time stops first, with nothing asked and no answer recorded for it.
         self._stop_dropped(entry)
+        gate, instance = self._look_at(w)
 
-        if self._gate_for(w) is None:
+        if gate is None or self._another_inbox(entry, instance):
             self._stop_dropped(entry)
             return 410, dict(INBOX_GONE)
 
@@ -4496,7 +4538,26 @@ class Runtime:
             entry["status"] = "sending"
             self.save_outbox()
 
-        return self.client.post(w, body_text, self.keys.public, signature, "text/plain", nonce)
+        return self._post_to_open(w, body_text, signature, nonce, entry)
+
+    def _post_to_open(self, w, body_text, signature, nonce=None, entry=None):
+        """POST to an inbox that has to be there still where the message is stored.
+
+        The gate has said that it is, and it can close before the message
+        arrives. The service judges expect under the lock it stores under, so
+        nothing comes between: the message is stored in the thread whose gate
+        was read, or not at all, and 412 is then the same news as a gate that
+        says the inbox is gone. When the gate named no thread it is an inbox its
+        owner has open. A service without write-expect passes over it, and there
+        the gate is all that is asked.
+        """
+        meant = entry.get("instance") if entry is not None else None
+        status, result = self.client.post(w, body_text, self.keys.public, signature, "text/plain", nonce, expect=meant if is_instance(meant) else "open")
+
+        if status == 412 and isinstance(result, dict) and result.get("w") == w:
+            return 410, dict(INBOX_GONE)
+
+        return status, result
 
     # ----------------------------------------------------------- deliver --
 
@@ -4512,6 +4573,16 @@ class Runtime:
         # still can, and a retry from the command line finds it (a review of 14
         # November 2026). Only a message that had not left before is stopped.
         before = entry.get("status") if entry.get("attempts") else None
+        # The gate is read before the entry is written, so the disk says which
+        # inbox the message is for before its bytes leave. A gate that stops it
+        # is told below, where the entry says so.
+        stopped = None
+        if advice is None:
+            try:
+                advice = self._plan_for(entry["w"], entry)
+            except GateStop as stop:
+                stopped = stop
+        self._meant_for(entry, advice)
         entry["attempts"] += 1
         entry["status"] = "sending"
         try:
@@ -4529,6 +4600,8 @@ class Runtime:
         notes = []
 
         try:
+            if stopped is not None:
+                raise stopped
             status, result = self._post(entry["w"], entry["envelope"], notes, entry, budget=budget, advice=advice)
         except GateStop as stop:
             # Nothing left this machine and nothing will. That is not the same as

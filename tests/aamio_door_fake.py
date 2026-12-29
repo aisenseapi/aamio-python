@@ -9,6 +9,7 @@ The shapes are the ones AamioClient hands over, and they were read off the servi
 copy of the service's own code before these tests were written, and this stand-in holds what that run showed.
 """
 
+import base64
 import hashlib
 import json
 import os
@@ -18,7 +19,7 @@ import time
 from nacl import bindings
 
 from aamio import gate as aamio_gate
-from aamio.client import make_read_key, write_address
+from aamio.client import GateAnswer, make_read_key, write_address
 from aamio.crypto import b64url, board_signing_input, is_envelope, thread_signing_input, verify
 
 
@@ -91,7 +92,7 @@ class FakeService:
         w = write_address(read_key)
         now = int(time.time())
         with self.lock:
-            self.inboxes[w] = {"read_key": read_key, "gate": gate or {}, "allow": list(allow_keys or []), "messages": [], "gone": None}
+            self.inboxes[w] = {"read_key": read_key, "gate": gate or {}, "allow": list(allow_keys or []), "messages": [], "gone": None, "instance": self.instance()}
         return 201, {"w": w, "created_at": now, "expire_at": now + min(int(ttl), self.lives)}, read_key, w
 
     def call(self, method, path, body=None, headers=None, timeout=None):
@@ -104,7 +105,7 @@ class FakeService:
         with self.lock:
             if w in self.inboxes and not self.inboxes[w]["gone"]:
                 return 409, {"error": "Thread already exists"}
-            self.inboxes[w] = {"read_key": read_key, "gate": (body or {}).get("gate") or {}, "allow": list((body or {}).get("allow") or []), "messages": [], "gone": None}
+            self.inboxes[w] = {"read_key": read_key, "gate": (body or {}).get("gate") or {}, "allow": list((body or {}).get("allow") or []), "messages": [], "gone": None, "instance": self.instance()}
         return 201, {"w": w, "created_at": now, "expire_at": now + int((body or {}).get("ttl") or 600)}
 
     def delete(self, w, read_key):
@@ -115,6 +116,11 @@ class FakeService:
             inbox["gone"] = 404
             self.deleted.append(w)
         return 200, {"deleted": True}
+
+    @staticmethod
+    def instance():
+        """A name for one thread, as the service gives each: 16 characters of a to z and 2 to 7."""
+        return base64.b32encode(os.urandom(10)).decode("ascii").lower()
 
     def inbox(self, gate=None, allow=("*",)):
         """An inbox of somebody else's, as a test makes one for the one who asks: its address."""
@@ -143,16 +149,22 @@ class FakeService:
         with self.lock:
             inbox = self.inboxes.get(w)
             if inbox is None:
-                return 404, {"error": "No thread at this address"}, None
+                return 404, {"error": "No thread", "w": w}, None
             if inbox["gone"]:
-                return inbox["gone"], {"error": "Thread has expired"}, None
-            return 200, dict(inbox["gate"]), 3000
+                return inbox["gone"], {"error": "Thread has expired" if inbox["gone"] == 410 else "No thread", "w": w}, None
+            answer = GateAnswer((200, dict(inbox["gate"]), 3000))
+            answer.instance = inbox["instance"]
+            return answer
 
-    def post(self, w, body_text, key, signature, content_type="text/plain", work=None):
+    def post(self, w, body_text, key, signature, content_type="text/plain", work=None, expect=None):
         if self.post_status is not None:
             return self.post_status, ({"error": "no response"} if self.post_status == 0 else {"error": "refused by the test"})
         with self.lock:
             inbox = self.inboxes.get(w)
+            if expect == "open" and (inbox is None or inbox["gone"] == 404):
+                return 412, {"error": "No inbox is open at this address", "w": w}
+            if expect not in (None, "any", "open") and (inbox is None or inbox["gone"] == 404 or inbox["instance"] != expect):
+                return 412, {"error": "The thread you expect is not at this address", "w": w}
             if inbox is None:
                 return 404, {"error": "No thread at this address"}
             if inbox["gone"]:

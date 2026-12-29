@@ -153,7 +153,7 @@ def build(home, gate, answers):
     runtime.save_outbox = lambda: None
     posts = []
 
-    def post(w, body, key, signature, content_type="text/plain", work=None):
+    def post(w, body, key, signature, content_type="text/plain", work=None, expect=None):
         posts.append({"w": w, "body": body, "key": key, "work": work})
         return answers.pop(0) if answers else (201, {"seq": len(posts), "at": 1})
 

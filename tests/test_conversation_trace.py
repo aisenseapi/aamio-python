@@ -37,6 +37,7 @@ sys.path.insert(0, "tests")
 from aamio import mcp_server
 from aamio.crypto import Keys, thread_signing_input
 from aamio.gate import GateStop
+from aamio.client import GateAnswer
 from aamio.runtime import sent_over, Runtime, SendFailed, normalize_traces, trace_view
 
 
@@ -49,6 +50,8 @@ class Service:
         self.count = 0
         # The service's own clock: real time, until a test holds it, as the contact tests do.
         self.now = None
+        # Whether it judges expect where it stores a message, as services do from 0.7.109. An older one passes over it.
+        self.judges = True
 
     def time(self):
         return int(time.time()) if self.now is None else int(self.now)
@@ -56,10 +59,15 @@ class Service:
     def client(self):
         return Client(self)
 
+    def instance(self):
+        """A name no other thread here has: the service gives each thread one, also a new one at the same address."""
+        self.named = getattr(self, "named", 0) + 1
+        return base64.b32encode(hashlib.sha256(b"instance-%d" % self.named).digest()).decode().lower()[:16]
+
     def opened(self, w, ttl=600):
         """An inbox somebody has open at w, for a test that writes to an address of its own choosing."""
         now = self.time()
-        self.threads[w] = {"allow": [], "messages": [], "created_at": now, "expire_at": now + ttl}
+        self.threads[w] = {"allow": [], "messages": [], "created_at": now, "expire_at": now + ttl, "instance": self.instance()}
 
 
 class Client:
@@ -71,12 +79,19 @@ class Client:
         # A real address shape: twenty characters of lowercase base32.
         w = base64.b32encode(hashlib.sha256(b"thread-%d" % self.service.count).digest()).decode().lower()[:20]
         now = self.service.time()
-        self.service.threads[w] = {"allow": list(allow_keys or []), "messages": [], "created_at": now, "expire_at": now + int(ttl)}
+        self.service.threads[w] = {"allow": list(allow_keys or []), "messages": [], "created_at": now, "expire_at": now + int(ttl), "instance": self.service.instance()}
         return 201, {"w": w, "expire_at": now + int(ttl), "created_at": now}, "read-" + w, w
 
-    def post(self, w, body_text, key, signature, content_type="text/plain", work=None):
+    def post(self, w, body_text, key, signature, content_type="text/plain", work=None, expect=None):
         now = self.service.time()
-        thread = self.service.threads.setdefault(w, {"allow": [], "messages": [], "created_at": now, "expire_at": now + 600})
+        thread = self.service.threads.get(w)
+        if self.service.judges and expect == "open" and (thread is None or thread.get("by_a_message")):
+            return 412, {"error": "No inbox is open at this address", "w": w, "fix": "Nothing was stored."}
+        if self.service.judges and expect not in (None, "any", "open") and (thread is None or thread.get("instance") != expect):
+            return 412, {"error": "The thread you expect is not at this address", "w": w, "fix": "Nothing was stored."}
+        if thread is None:
+            # Nobody has an inbox here, so the message opens a thread. Its owner has not, and may never look.
+            thread = self.service.threads[w] = {"allow": [], "messages": [], "created_at": now, "expire_at": now + 600, "by_a_message": True, "instance": self.service.instance()}
         seq = len(thread["messages"]) + 1
         digest = hashlib.sha256(body_text.encode("utf-8")).hexdigest()
         thread["messages"].append({"seq": seq, "at": now, "type": "json", "body": body_text, "sha256": digest, "from": key, "sig": signature, "verified": key is not None})
@@ -86,6 +101,8 @@ class Client:
         thread = self.service.threads.get(w)
         if thread is None:
             return 200, {"exists": False, "messages": [], "next": 0}
+        # Its owner reads it, so from now on what is written there reaches somebody.
+        thread.pop("by_a_message", None)
         messages = [m for m in thread["messages"] if m["seq"] > after]
         return 200, {"exists": True, "created_at": thread["created_at"], "messages": messages, "next": messages[-1]["seq"] if messages else after}
 
@@ -102,14 +119,19 @@ class Client:
 
     def gate_timed(self, w):
         """As the service answers it: 200 for an inbox that is there, 410 for one that has expired and is still
-        remembered, and 404 with the address for one that is not there."""
+        remembered, and 404 with the address for one that is not there, or that a message opened and nobody has read."""
         thread = self.service.threads.get(w)
         if thread is None:
             return 404, {"error": "No thread", "w": w, "fix": "Nobody has opened a thread at this address."}, None
         left = thread["expire_at"] - self.service.time()
         if left <= 0:
             return 410, {"error": "Thread has expired", "w": w, "expire_at": thread["expire_at"], "fix": "Reads and writes have closed."}, None
-        return 200, {}, left
+        if self.service.judges and thread.get("by_a_message"):
+            return 404, {"error": "No inbox is open at this address", "w": w, "fix": "A message opened the thread that is here."}, None
+        # A service that judges what a writer expects also names the thread, as services do from 0.7.109.
+        answer = GateAnswer((200, {}, left))
+        answer.instance = thread.get("instance") if self.service.judges else None
+        return answer
 
     def __getattr__(self, name):
         raise AttributeError("the fake service has no %s" % name)

@@ -41,7 +41,7 @@ class Scripted:
     def gate_timed(self, w):
         return 404, {}, None
 
-    def post(self, w, body_text, key, signature, content_type="text/plain", work=None):
+    def post(self, w, body_text, key, signature, content_type="text/plain", work=None, expect=None):
         self.posts.append({"w": w, "work": work})
         return self.answers.pop(0)
 

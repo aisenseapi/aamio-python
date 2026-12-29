@@ -292,7 +292,7 @@ def sending_runtime(status, home):
     address = "w" * 20
     runtime.peers[address] = recipient.public
     runtime.client = SimpleNamespace(
-        post=lambda w, envelope, key, signature: (status, {"error": "as the server said"} if status else None)
+        post=lambda w, envelope, key, signature, *rest, **more: (status, {"error": "as the server said"} if status else None)
     )
 
     return runtime, address

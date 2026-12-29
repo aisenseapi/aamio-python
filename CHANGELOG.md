@@ -4,6 +4,23 @@ Dates are the day the version was committed; this project tags on release and
 the two are the same day. Every entry says what changed for somebody using it,
 not what moved in the source.
 
+## 0.7.28 - 2026-12-29
+
+- A message is stored in the inbox whose gate was read for it, or nowhere. The runtime asks every inbox whether it is open
+  and then sends. When the inbox closed between the two, the message opened a new inbox there that nobody read, and it was
+  called sent. The gate now names its inbox, and the runtime sends that name as `X-Expect`. When the inbox has closed, or
+  its owner has opened another at the same address, the answer is `refused` with status 410, as for an inbox that had
+  closed before. The service at aamio.at has it from 0.7.109. With an older service it is as before, and `aamio doctor`
+  names `write-expect` as missing.
+- `outbox retry` sends a message to the inbox it was first sent to, and to no other at the same address. The entry in
+  `outbox.json` has a new field for it, `instance`. A message to a partner by name still goes to the inbox the partner has
+  now.
+- `aamio ask` does the same with its question. When the partner's door closes before the question is stored, it says that
+  the door is gone and to ask again, instead of waiting for an answer that cannot come.
+- `AamioClient.post` takes `expect`, what has to be at the address for the message to be stored: `"open"`, or the
+  `instance` of a thread. The status is 412 when it is not there. Without it a first message still opens a thread. The
+  answer of `gate_timed` has the attribute `instance`, which names the inbox.
+
 ## 0.7.27 - 2026-12-28
 
 - A message to an inbox that has closed or expired is not sent, and the answer says so. Before, `aamio send` and

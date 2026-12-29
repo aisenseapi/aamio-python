@@ -128,6 +128,17 @@ def no_redirect_opener():
     return urllib.request.build_opener(_NoRedirect())
 
 
+class GateAnswer(tuple):
+    """(status, gate, seconds_left), with the instance of the thread beside them. See AamioClient.gate_timed."""
+
+    instance = None
+
+
+def is_instance(value) -> bool:
+    """Whether value names a thread as the service does: 16 characters of a to z and 2 to 7."""
+    return isinstance(value, str) and re.fullmatch("[a-z2-7]{16}", value) is not None
+
+
 class AamioClient:
     def __init__(self, host: str = None, timeout: int = 60, board: str = None, verifyum: str = None):
         self.host = (host or os.environ.get("AAMIO_HOST") or DEFAULT_HOST).rstrip("/")
@@ -223,11 +234,20 @@ class AamioClient:
         status, data = self.call("PUT", "/" + w, body, headers)
         return status, data, read_key, w
 
-    def post(self, w: str, body_text: str, key: str, signature: str, content_type: str = "text/plain", work: str = None):
+    def post(self, w: str, body_text: str, key: str, signature: str, content_type: str = "text/plain", work: str = None, expect: str = None):
+        """POST /{w}: one message to the thread at w.
+
+        expect is what has to be at w for the message to be stored, judged where it is stored. "open" is an inbox its
+        owner has opened or read, and that is still open. An instance is that very thread. The service answers 412 when
+        it is not there, and stores nothing. Left out, a message to an address where nothing is opens a new thread there. A
+        service that does not declare write-expect passes over it.
+        """
         headers = {"Content-Type": content_type, "X-Key": key, "X-Sig": signature}
         # Proof of work, only for an inbox whose gate asks for it.
         if work is not None:
             headers["X-Work"] = work
+        if expect is not None:
+            headers["X-Expect"] = expect
         return self.call("POST", "/" + w, body_text, headers)
 
     def gate(self, w: str):
@@ -240,6 +260,9 @@ class AamioClient:
         (status, gate, seconds_left), seconds_left from X-Seconds-Left and None
         from a service that does not send it. It is a header because the body
         is the exact bytes the gate hash is taken over.
+
+        instance on the same answer is X-Instance, the thread this is the gate of. Given to post() as expect, the
+        message is stored in that very inbox or nowhere. It is None from a service that does not name the thread.
         """
         status, data, headers = self.http("GET", self.host + "/%s/gate" % w, with_headers=True)
         try:
@@ -251,7 +274,10 @@ class AamioClient:
         # hold no key. A header for the same reason as the seconds left.
         opened = headers.get("x-opened-via") if status == 200 else None
         self.__dict__.setdefault("opened_via", {})[w] = opened.strip().lower() if isinstance(opened, str) and opened.strip() else None
-        return status, data, left
+        answer = GateAnswer((status, data, left))
+        named = headers.get("x-instance") if status == 200 else None
+        answer.instance = named.strip() if isinstance(named, str) and is_instance(named.strip()) else None
+        return answer
 
     def read(self, w: str, read_key: str, after: int = 0, wait: int = 0, limit=None, max_bytes=None, timeout=None):
         path = "/%s/after/%d" % (w, int(after))

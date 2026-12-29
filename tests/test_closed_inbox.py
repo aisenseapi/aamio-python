@@ -13,9 +13,16 @@ write with 410: nothing is posted, nothing is left open, and what is said next
 is what can be done. Only two answers count as gone: 410, and 404 that names
 the address. Anything else says nothing about the inbox, and the message goes
 as before.
+
+An inbox can also close between the answer of its gate and the message, and its
+owner can open another at the same address. So the message says which inbox it
+is for, the one whose gate was read, and the service judges that where it stores
+the message, from version 0.7.109. It says an inbox that is open where the gate
+named none.
 """
 
 import json
+import os
 import shutil
 import sys
 import threading
@@ -29,7 +36,8 @@ sys.path.insert(0, "tests")
 
 import test_conversation_trace as trace_fixture
 from aamio import cli, mcp_server
-from aamio.crypto import Keys
+from aamio.client import AamioClient, GateAnswer
+from aamio.crypto import Keys, thread_signing_input
 from aamio.gate import GateStop
 from aamio.runtime import SendFailed, outbox_outcome, send_advice
 from test_check_2026_11_12 import Board, partners, world  # noqa: F401  world is a fixture
@@ -72,6 +80,12 @@ class Watched:
 def closed(service, w):
     """The inbox at w as it is once its owner has closed it: the service has nothing there."""
     del service.threads[w]
+
+
+def another(service, w):
+    """A new inbox at the same address, which whoever holds the read key can open once the first is closed, also in the same second."""
+    closed(service, w)
+    service.opened(w)
 
 
 def expired(service, w):
@@ -143,9 +157,9 @@ def test_a_gate_that_could_not_be_read_this_time_leaves_what_was_read_before():
     works = []
     post = a.client.post
 
-    def written(w, body, key, signature, content_type="text/plain", work=None):
+    def written(w, body, key, signature, content_type="text/plain", work=None, expect=None):
         works.append(work)
-        return post(w, body, key, signature, content_type, work)
+        return post(w, body, key, signature, content_type, work, expect)
 
     a.client.post = written
     a._gate_for(w)
@@ -153,6 +167,333 @@ def test_a_gate_that_could_not_be_read_this_time_leaves_what_was_read_before():
     a.send(w, "with the work it asked for", None)
 
     assert len(works) == 1 and works[0] is not None
+
+
+# ------------------------------------- closed between the gate and the message --
+
+def closing_after_its_gate(runtime, service, w, end=closed, then=None, look=1):
+    """The inbox at w is open when its gate is asked, for the first time or as the look given says, and ends right after."""
+    real = runtime.client.gate_timed
+    looks = []
+
+    def gate_timed(at):
+        answer = real(at)
+        if at == w:
+            looks.append(at)
+            if len(looks) == look:
+                end(service, w)
+                if then is not None:
+                    then()
+        return answer
+
+    runtime.client.gate_timed = gate_timed
+
+
+def from_an_older_client(service, runtime, w):
+    """A message with no condition, as clients before 0.7.28 write: where no inbox is, it opens a thread of its own."""
+    body = "from a client that asks for nothing"
+    status, _ = runtime.client.post(w, body, runtime.keys.public, runtime.keys.sign(thread_signing_input(w, body)))
+    assert status == 201 and service.threads[w]["by_a_message"] is True
+
+
+def test_an_inbox_that_closes_between_its_gate_and_the_message_gets_nothing():
+    service, a, b = pair()
+    w = b.channels["inbox"].w
+    closing_after_its_gate(a, service, w)
+    seen = Watched(a)
+
+    error = refused(a.send, w, "it was open a moment ago", None)
+
+    assert seen.calls == [("gate", w), ("post", w)] and w not in service.threads and GONE in str(error)
+    [entry] = a.outbox.values()
+    assert (entry["status"], entry["last_status"], outbox_outcome(entry)) == ("refused", 410, "refused")
+    assert a.outbox_pending() == [] and a.outbox_retry(entry["id"]) == [], "it is settled, and there is nothing to send again"
+    assert a.outbox_forget(entry["id"])["note"] == "the inbox at that address has closed or expired, so it was not stored, and nothing will be sent now"
+
+
+def test_a_thread_an_older_client_opened_at_the_address_is_not_taken_for_the_inbox():
+    # Both ways: opened in the moment between the gate and the message, and standing there when the gate is asked.
+    service, a, b = pair()
+    w = b.channels["inbox"].w
+    real = a.client.post
+    closing_after_its_gate(a, service, w, then=lambda: from_an_older_client(service, SimpleNamespace(client=SimpleNamespace(post=real), keys=b.keys), w))
+    seen = Watched(a)
+
+    refused(a.send, w, "to the owner", None)
+    refused(a.send, w, "and once more", None)
+
+    assert seen.calls == [("gate", w), ("post", w), ("gate", w)] and len(service.threads[w]["messages"]) == 1
+
+
+def test_a_thread_its_owner_reads_is_an_inbox_whoever_opened_it():
+    # The service lost the inbox, a message opened a thread at its address, and the owner reads on there.
+    service, a, b = pair()
+    w = b.channels["inbox"].w
+    closed(service, w)
+    from_an_older_client(service, a, w)
+    b.poll(b.channels["inbox"], 0)
+
+    assert a.send(w, "what is written here is read", None)["seq"] == 2
+
+
+def test_a_service_that_does_not_judge_it_takes_the_message_as_before():
+    # Its gate is then all there is to ask, as it was before 0.7.28.
+    service, a, b = pair()
+    service.judges = False
+    w = b.channels["inbox"].w
+    closing_after_its_gate(a, service, w)
+
+    assert a.send(w, "to a service from before", None)["seq"] == 1 and w in service.threads
+    assert ["instance" in entry for entry in a.outbox.values()] == [False], "its gate named none"
+
+
+def test_a_message_that_may_have_arrived_stays_open_when_the_service_finds_the_inbox_closed():
+    service, a, b = pair()
+    w = b.channels["inbox"].w
+    real = answer_with(a, 0, stored=False)
+    with pytest.raises(SendFailed) as failed:
+        a.send(w, "no answer to this one", None)
+    a.client.post = real
+    message = failed.value.message_id
+    closing_after_its_gate(a, service, w)
+
+    [row] = a.outbox_retry(message)
+
+    assert (row["status"], row["http"]) == ("attempted", 410) and w not in service.threads
+    assert [one["id"] for one in a.outbox_pending()] == [message], "nothing here says that the first attempt never landed"
+
+
+@pytest.mark.parametrize("said", [None, "<html>", {"error": "Precondition Failed"}, {"error": "No inbox is open at this address", "w": "b" * 20}])
+def test_a_412_that_does_not_name_the_address_is_not_taken_for_a_closed_inbox(said):
+    # As from something in front of the service, which knows nothing about inboxes. What became of the message is then not
+    # known, and it stays open.
+    service, a, b = pair()
+    w = b.channels["inbox"].w
+    a.client.post = lambda *given, **more: (412, said)
+
+    with pytest.raises(SendFailed) as failed:
+        a.send(w, "hello", None)
+
+    assert (failed.value.outcome, failed.value.status) == ("attempted", 412) and GONE not in str(failed.value)
+    assert [one["id"] for one in a.outbox_pending()] == [failed.value.message_id]
+
+
+def expects(runtime):
+    """What each message of this runtime says has to be at the address, in the order they go."""
+    said = []
+    real = runtime.client.post
+
+    def post(*given, **more):
+        said.append(more.get("expect"))
+        return real(*given, **more)
+
+    runtime.client.post = post
+    return said
+
+
+def test_every_message_of_the_runtime_says_which_inbox_it_is_for():
+    service, a, b = pair()
+    w = b.channels["inbox"].w
+    said = expects(a)
+    a.send(w, "plain", None)
+    asking(a, 4)
+    a.send(w, "with its work", None)
+    # The gate could not be read, or named no thread: then it is an inbox that is open.
+    a.client.gate_timed = lambda w: (503, None, None)
+    a.send(w, "after a gate that said nothing", None)
+
+    assert said == [service.threads[w]["instance"]] * 2 + ["open"]
+
+
+# --------------------------------------- another inbox at the same address --
+
+def test_an_inbox_opened_again_at_the_same_address_is_another_inbox():
+    service, a, b = pair()
+    w = b.channels["inbox"].w
+    first = service.threads[w]["instance"]
+    closing_after_its_gate(a, service, w, end=another)
+    seen, said = Watched(a), expects(a)
+
+    error = refused(a.send, w, "for the inbox that was there", None)
+
+    assert seen.calls == [("gate", w), ("post", w)] and said == [first] and GONE in str(error)
+    assert service.threads[w]["messages"] == [] and service.threads[w]["instance"] != first
+    [entry] = a.outbox.values()
+    assert (entry["instance"], entry["status"], entry["last_status"]) == (first, "refused", 410) and a.outbox_pending() == []
+    assert a.send(w, "a new message is for the one that is there now", None)["seq"] == 1
+
+
+@pytest.mark.parametrize("look, posts", [(1, 0), (2, 1)])
+def test_an_inbox_replaced_around_the_work_gets_nothing(look, posts):
+    # Before the work, so the second look finds another, and after that look, so the service does.
+    service, a, b = pair()
+    w = b.channels["inbox"].w
+    first = service.threads[w]["instance"]
+    asking(a, 4)
+    closing_after_its_gate(a, service, w, end=another, look=look)
+    seen, said = Watched(a), expects(a)
+
+    refused(a.send, w, "after its work", None)
+
+    assert len(seen.gates()) == 2 and said == [first] * posts and service.threads[w]["messages"] == []
+
+
+@pytest.mark.parametrize("when", ["never", "during the work", "after it"])
+def test_a_428_is_answered_in_the_same_inbox_or_not_at_all(monkeypatch, when):
+    from aamio import runtime as module
+    service, a, b = pair()
+    w = b.channels["inbox"].w
+    first = service.threads[w]["instance"]
+    said = []
+    real = a.client.post
+
+    def post(at, body, key, signature, content_type="text/plain", work=None, expect=None):
+        said.append((work, expect))
+        if work is None:
+            return 428, {"error": "This inbox requires proof of work of 4 bits", "gate": {"require": {"pow": {"bits": 4, "covers": 1}}}, "seconds_left": 500}
+        return real(at, body, key, signature, content_type, work, expect=expect)
+
+    def solve(*given):
+        if when == "during the work":
+            another(service, w)
+        return "a-nonce"
+
+    a.client.post = post
+    monkeypatch.setattr(module, "gate_solve", solve)
+    if when == "after it":
+        closing_after_its_gate(a, service, w, end=another, look=2)
+
+    if when == "never":
+        assert a.send(w, "with its work", None)["seq"] == 1
+    else:
+        refused(a.send, w, "with its work", None)
+
+    assert said == [(None, first)] + ([] if when == "during the work" else [("a-nonce", first)])
+    assert len(service.threads[w]["messages"]) == (1 if when == "never" else 0)
+
+
+def unanswered(runtime, w, stored=False):
+    """A message whose answer never came: its id, with the service answering again afterwards."""
+    real = answer_with(runtime, 0, stored)
+    with pytest.raises(SendFailed) as failed:
+        runtime.send(w, "no answer to this one", None)
+    runtime.client.post = real
+    return failed.value.message_id
+
+
+@pytest.mark.parametrize("stored", [False, True])
+def test_a_message_sent_again_after_a_restart_is_for_the_inbox_it_was_written_to(stored):
+    # The one an uncertain message could do harm in: an answer meant for a question in the first inbox arrives in the next.
+    service, a, b = pair()
+    w = b.channels["inbox"].w
+    first = service.threads[w]["instance"]
+    message = unanswered(a, w, stored)
+    a.close()
+    again = runtime_for(service, "a", home=a.home)
+    assert again.outbox[message]["instance"] == first
+    another(service, w)
+    seen = Watched(again)
+
+    [row] = again.outbox_retry(message)
+
+    assert (row["status"], row["http"]) == ("attempted", 410) and seen.posts() == [] and service.threads[w]["messages"] == []
+    assert again.outbox[message]["instance"] == first and [one["id"] for one in again.outbox_pending()] == [message]
+
+
+def test_a_message_sent_again_to_the_same_inbox_arrives_there():
+    service, a, b = pair()
+    w = b.channels["inbox"].w
+    message = unanswered(a, w)
+    said = expects(a)
+
+    [row] = a.outbox_retry(message)
+
+    assert row["status"] == "delivered" and said == [service.threads[w]["instance"]] == [a.outbox[message]["instance"]]
+
+
+@pytest.mark.parametrize("kept", [None, "", "a" * 17, "a" * 16 + "\n", "A" * 16, "open", 7, ["a" * 16]])
+def test_an_entry_that_names_no_inbox_is_for_the_one_it_finds(kept):
+    # As an older version wrote it, or as something that is not an instance.
+    service, a, b = pair()
+    w = b.channels["inbox"].w
+    message = unanswered(a, w)
+    entry = a.outbox[message]
+    del entry["instance"]
+    if kept is not None:
+        entry["instance"] = kept
+    said = expects(a)
+
+    [row] = a.outbox_retry(message)
+
+    assert row["status"] == "delivered" and said == [service.threads[w]["instance"]] == [entry["instance"]]
+
+
+def test_the_disk_says_which_inbox_a_message_is_for_before_it_leaves():
+    service, a, b = pair()
+    w = b.channels["inbox"].w
+    real = a.client.post
+    kept = []
+
+    def post(*given, **more):
+        with open(os.path.join(a.home, "outbox.json"), encoding="utf-8") as handle:
+            kept.extend(entry.get("instance") for entry in json.load(handle).values())
+        return real(*given, **more)
+
+    a.client.post = post
+    a.send(w, "hello", None)
+
+    assert kept == [service.threads[w]["instance"]]
+
+
+def test_a_partner_with_a_new_inbox_at_the_same_address_gets_the_message_there():
+    # A name is for whoever it names, wherever they are now. An address is for the inbox that was there.
+    service, a, b = pair()
+    w = b.channels["inbox"].w
+    first = service.threads[w]["instance"]
+    online(b)
+    closing_after_its_gate(a, service, w, end=another)
+    said = expects(a)
+
+    sent = a.send("b", "hello", None)
+
+    second = service.threads[w]["instance"]
+    assert (sent["w"], sent["seq"], said) == (w, 1, [first, second]) and first != second
+    one, two = a.outbox.values()
+    assert (one["status"], one["last_status"], two["status"], two["replaces"]) == ("refused", 410, "delivered", one["id"])
+
+
+@pytest.mark.parametrize("said, instance", [
+    ("a" * 16, "a" * 16), (" " + "b" * 16 + " ", "b" * 16), (None, None), ("", None), ("a" * 15, None), ("a" * 17, None), ("A" * 16, None),
+    ("a" * 16 + ", " + "b" * 16, None), ("open", None), ("a" * 15 + "1", None),
+])
+def test_the_gate_names_its_inbox_in_a_header(said, instance):
+    client = AamioClient("https://aamio.test")
+    headers = {"x-seconds-left": "90"}
+    if said is not None:
+        headers["x-instance"] = said
+    client.http = lambda method, url, body=None, headers_sent=None, timeout=None, with_headers=False: (200, {}, headers)
+    answer = client.gate_timed("q" * 20)
+
+    assert answer == (200, {}, 90) and answer.instance == instance
+
+
+def test_an_inbox_that_is_gone_names_none():
+    client = AamioClient("https://aamio.test")
+    client.http = lambda method, url, body=None, headers_sent=None, timeout=None, with_headers=False: (404, {"w": "q" * 20}, {"x-instance": "a" * 16})
+
+    assert client.gate_timed("q" * 20).instance is None
+
+
+def test_the_client_sends_the_condition_as_a_header_and_only_when_it_is_asked_to():
+    client = AamioClient("https://aamio.test")
+    sent = []
+    client.call = lambda method, path, body=None, headers=None, **more: sent.append(headers) or (201, {})
+    client.post("q" * 20, "x", "key", "sig")
+    client.post("q" * 20, "x", "key", "sig", expect="open")
+    client.post("q" * 20, "x", "key", "sig", work="7", expect="a" * 16)
+
+    assert ["X-Expect" in headers for headers in sent] == [False, True, True] and [headers.get("X-Expect") for headers in sent[1:]] == ["open", "a" * 16]
+    assert sent[2]["X-Work"] == "7"
 
 
 # --------------------------------------------------------------- a partner --
@@ -280,8 +621,12 @@ def asking(runtime, bits):
     real = runtime.client.gate_timed
 
     def gate_timed(w):
-        status, data, left = real(w)
-        return (status, {"require": {"pow": {"bits": bits, "covers": 1}}}, left) if status == 200 else (status, data, left)
+        answer = real(w)
+        if answer[0] != 200:
+            return answer
+        asked = GateAnswer((200, {"require": {"pow": {"bits": bits, "covers": 1}}}, answer[2]))
+        asked.instance = answer.instance
+        return asked
 
     runtime.client.gate_timed = gate_timed
 
@@ -386,7 +731,8 @@ def test_a_channel_is_not_opened_for_an_address_that_is_gone(world, capsys):  # 
     assert said["error_code"] == "gate" and "opened" not in said and said["fix"] == stop.value.fix
 
 
-def test_a_channel_opened_just_before_the_other_inbox_closed_says_nobody_has_its_address(world, capsys):  # noqa: F811
+@pytest.mark.parametrize("ended", [closed, another])
+def test_a_channel_opened_just_before_the_other_inbox_closed_says_nobody_has_its_address(world, capsys, ended):  # noqa: F811
     service, runtime, base = world
     a, b = partners(runtime)
     w = b.channels["inbox"].w
@@ -394,14 +740,14 @@ def test_a_channel_opened_just_before_the_other_inbox_closed_says_nobody_has_its
     real = a.client.open_thread
 
     def opened(*given, **more):
-        closed(service, w)
+        ended(service, w)
         return real(*given, **more)
 
     a.client.open_thread = opened
     error = refused(a.open_channel, "tender", 600, None, None, w)
     a.client.open_thread = real
 
-    assert error.opened["label"] == "tender" and w not in service.threads
+    assert error.opened["label"] == "tender" and not service.threads.get(w, {}).get("messages")
     assert cli.send_failed(error, "board_channel") == 1
     said = json.loads(capsys.readouterr().out)
     assert "nobody has been given its address. Close it with `aamio channel close tender`" in said["fix"]

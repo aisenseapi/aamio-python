@@ -173,7 +173,7 @@ def test_the_answer_of_the_service_says_hosted_when_the_gate_did_not():
     service, runtime = writer()
     original = runtime.client.post
 
-    def post(w, body_text, key, signature, content_type="text/plain", work=None):
+    def post(w, body_text, key, signature, content_type="text/plain", work=None, expect=None):
         status, result = original(w, body_text, key, signature, content_type, work)
         return status, dict(result, opened_via="hosted")
 

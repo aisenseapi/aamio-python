@@ -33,6 +33,7 @@ USES = {
     "sealed-claim": "having the service refuse a message that calls itself sealed and is readable",
     "canonical-keys": "one key being one string, so allowlists and a reader's own check compare the same strings",
     "board-watch": "following the open board and several scopes in one call with one wait, board watch",
+    "write-expect": "having the service refuse a message when the inbox it is for has closed on the way",
 }
 
 

@@ -7,6 +7,7 @@ the same one the open-door tests run, so the asking side in the core is held to 
 import json
 import pathlib
 import sys
+import time
 
 import pytest
 
@@ -64,6 +65,133 @@ def test_no_answer_in_time_is_none_and_the_poke_and_the_inbox_are_taken_down(ser
     notes = []
     assert ask.ask(Keys.generate().public, "Er det noen der?", wait=2, client=service, notes=notes) is None
     assert len(service.withdrawn) == 1 and len(service.deleted) == 1 and not service.posts and notes == []
+
+
+@pytest.mark.parametrize("status", [404, 410])
+def test_a_door_that_is_gone_when_its_gate_is_asked_gets_no_question(partner, service, fake, monkeypatch, status):
+    door_that_closes(service, monkeypatch, before=True, status=status)
+    with pytest.raises(ask.AskFailed, match="the door the greeting named is gone .%d.: ask again" % status):
+        ask.ask(partner(poke=True).key, "Hva er 2 + 2?", wait=60, client=service)
+    assert not fake.calls and service.withdrawn and not service.posts
+
+
+def test_a_door_that_closes_after_its_gate_has_answered_gets_no_question(partner, service, fake, monkeypatch):
+    door_that_closes(service, monkeypatch, before=False, status=404)
+    with pytest.raises(ask.AskFailed, match="the door the greeting named is gone .412.: ask again"):
+        ask.ask(partner(poke=True).key, "Hva er 2 + 2?", wait=60, client=service)
+    assert not fake.calls and service.withdrawn and not service.posts
+
+
+def test_a_door_opened_again_at_the_same_address_is_another_door(partner, service, fake, monkeypatch):
+    # The question is for the door that sent the greeting. What is opened there since gets no question it did not ask for.
+    replaced = []
+
+    def another(w):
+        replaced.append(w)
+        with service.lock:
+            service.inboxes[w] = dict(service.inboxes[w], messages=[], instance=service.instance())
+
+    door_that_closes(service, monkeypatch, before=False, status=404, end=another)
+    with pytest.raises(ask.AskFailed, match="the door the greeting named is gone .412.: ask again"):
+        ask.ask(partner(poke=True).key, "Hva er 2 + 2?", wait=60, client=service)
+    assert len(replaced) == 1 and service.inboxes[replaced[0]]["messages"] == []
+    assert not fake.calls and service.withdrawn and not service.posts
+
+
+@pytest.mark.parametrize("status", [404, 410])
+def test_a_question_answered_as_for_a_door_that_has_expired_is_told_as_that(partner, service, fake, monkeypatch, status):
+    # Also what a service without write-expect answers when the door ran out between the look at its gate and the question.
+    real, opened, mine = service.post, service.call, []
+
+    def call(method, path, *given, **more):
+        mine.append(path.strip("/"))
+        return opened(method, path, *given, **more)
+
+    # The partner's greeting goes to the inbox of the one who asks, and that one is there.
+    monkeypatch.setattr(service, "call", call)
+    monkeypatch.setattr(service, "post", lambda w, *given, **more: real(w, *given, **more) if w in mine else (status, {"error": "Thread has expired"}))
+    with pytest.raises(ask.AskFailed, match="the door the greeting named is gone .%d.: ask again" % status):
+        ask.ask(partner(poke=True).key, "Hva er 2 + 2?", wait=60, client=service)
+    assert not fake.calls and service.withdrawn and not service.posts
+
+
+@pytest.mark.parametrize("answer", [
+    (0, {"error": "no response"}), (429, {"error": "Too many reads"}), (503, None), (404, {"error": "Not found"}), (404, {"error": "No thread", "w": "b" * 20}),
+    (200, "<html>"), (200, []),
+])
+def test_a_gate_that_cannot_be_read_is_asked_again_and_without_it_no_question_is_sent(partner, service, fake, monkeypatch, answer):
+    # It is not a door without conditions, and not one that is gone.
+    looks, waited = unreadable_door(service, monkeypatch, answer, times=9)
+    with pytest.raises(ask.AskFailed, match="the gate of the door could not be read .%d., so the question was not sent" % answer[0]):
+        ask.ask(partner(poke=True).key, "Hva er 2 + 2?", wait=60, client=service)
+    assert (len(looks), waited) == (4, [2, 2, 2]) and not fake.calls and service.withdrawn and not service.posts
+
+
+def test_a_gate_that_is_read_at_the_second_try_is_enough(partner, service, fake, monkeypatch):
+    looks, waited = unreadable_door(service, monkeypatch, (503, None), times=1)
+    assert ask.ask(partner(poke=True).key, "Hva er 2 + 2?", wait=60, client=service)["kind"] == "answer"
+    assert (len(looks), waited) == (2, [2]) and len(fake.calls) == 1
+
+
+def test_with_no_time_left_for_another_try_at_the_gate_there_is_none(partner, service, fake, monkeypatch):
+    # The time for the question runs out as the gate is asked.
+    looks, waited = unreadable_door(service, monkeypatch, (503, None), times=9)
+    with pytest.raises(ask.AskFailed, match="the gate of the door could not be read .503., so the question was not sent"):
+        ask.ask(partner(poke=True).key, "Hva er 2 + 2?", wait=60, client=service, clock=lambda: time.monotonic() + (59 if looks else 0))
+    assert (len(looks), waited) == (1, []) and not fake.calls and service.withdrawn and not service.posts
+
+
+def unreadable_door(service, monkeypatch, answer, times):
+    """The gate of the partner's door answers something else, so many times. What comes back is each look, and how long was waited between them."""
+    real, opened = service.gate_timed, service.call
+    mine, looks, waited = [], [], []
+
+    def call(method, path, *given, **more):
+        mine.append(path.strip("/"))
+        return opened(method, path, *given, **more)
+
+    def gate_timed(w):
+        if w in mine:
+            return real(w)
+        looks.append(w)
+        return answer + (None,) if len(looks) <= times else real(w)
+
+    class Clock:
+        # The time as ask sees it, with the pause between two tries passed over. The partner waits as it does.
+        def __getattr__(self, name):
+            return getattr(time, name)
+
+        def sleep(self, seconds):
+            waited.append(seconds) if looks and len(looks) <= times else time.sleep(seconds)
+
+    monkeypatch.setattr(service, "call", call)
+    monkeypatch.setattr(service, "gate_timed", gate_timed)
+    monkeypatch.setattr(ask, "time", Clock())
+    return looks, waited
+
+
+def door_that_closes(service, monkeypatch, before, status, end=None):
+    """The partner's door closes as the one who asks reads its gate, before the answer or right after it."""
+    end = end or (lambda w: service.close(w, status))
+    real, opened = service.gate_timed, service.call
+    mine = []
+
+    def call(method, path, *given, **more):
+        mine.append(path.strip("/"))
+        return opened(method, path, *given, **more)
+
+    def gate_timed(w):
+        # The partner reads the gate of the inbox for the answer, and that one stays open.
+        door = w not in mine
+        if door and before:
+            end(w)
+        answer = real(w)
+        if door and not before:
+            end(w)
+        return answer
+
+    monkeypatch.setattr(service, "call", call)
+    monkeypatch.setattr(service, "gate_timed", gate_timed)
 
 
 def test_only_the_greeting_to_this_poke_and_the_answer_to_this_question_count():

@@ -78,7 +78,7 @@ def opened(runtime):
         asked["ttl"] = ttl
         return 201, {"expire_at": time.time() + ttl}, "read-key", "n" * 20
 
-    runtime.client = SimpleNamespace(open_thread=open_thread, post=lambda *a: (201, {"seq": 1, "at": 1}))
+    runtime.client = SimpleNamespace(open_thread=open_thread, post=lambda *a, **k: (201, {"seq": 1, "at": 1}))
 
     return asked
 
@@ -134,7 +134,7 @@ def test_an_answer_that_cannot_be_covered_says_so(home):
         # A service that gives less than asked for, which is its right.
         return 201, {"expire_at": time.time() + 120}, "read-key", "n" * 20
 
-    runtime.client = SimpleNamespace(open_thread=open_thread, post=lambda *a: (201, {"seq": 1, "at": 1}))
+    runtime.client = SimpleNamespace(open_thread=open_thread, post=lambda *a, **k: (201, {"seq": 1, "at": 1}))
     answer_a_post_lasting(runtime, 1800)
 
     assert any("expires" in line and "before the post" in line for line in runtime.logged)
