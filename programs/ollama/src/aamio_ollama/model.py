@@ -10,6 +10,9 @@ cloud is never asked, and neither is one it says nothing local of. OLLAMA_NO_CLO
 cloud models there as well (see the README).
 """
 
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
 import http.client
 import json
 
@@ -22,6 +25,89 @@ REMOTE_FIELDS = ("remote_host", "remote_model")
 LOCAL_FORMATS = ("gguf", "safetensors")
 # Asking where a model runs reads its manifest, not its weights: a few seconds at most.
 SHOW_TIMEOUT = 15
+
+
+@dataclass
+class Usage:
+    """The configured answer model's counts and the known cost of helpers, without any text."""
+    models: tuple[str, ...] = ()
+    model: str | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    calls: int = 0
+    internal_input: int = 0
+    internal_output: int = 0
+    output_limit: int | None = None
+    local_notice: bool = False
+    _helper: bool = False
+
+
+_usage = ContextVar("ollama_usage", default=None)
+
+
+@contextmanager
+def meter(models=(), output_limit=None):
+    """Enter inside the generation thread. Always restore its context, even when the job raises."""
+    usage = Usage(tuple(models), output_limit=output_limit)
+    token = _usage.set(usage)
+    try:
+        yield usage
+    finally:
+        _usage.reset(token)
+
+
+def require_allowed(name):
+    usage = _usage.get()
+    if usage is not None and usage.models and name not in usage.models:
+        raise ModelError("model_denied", "This model is not available to this partner", False)
+
+
+def knowledge_miss(text):
+    """An operator's fixed no-match notice is not a generated answer."""
+    usage = _usage.get()
+    if usage is not None:
+        usage.local_notice = True
+    return text
+
+
+def reject_metered_cut():
+    if _usage.get() is not None:
+        raise ModelError("incomplete", "The model's answer exceeds the configured byte limit", False)
+
+
+@contextmanager
+def generation_stage(stage):
+    """Language steps use ordinary chat. Never substitute a translation's counts for the answer's."""
+    usage = _usage.get()
+    if usage is None:
+        yield
+        return
+    previous, usage._helper = usage._helper, bool(stage)
+    try:
+        yield
+    finally:
+        usage._helper = previous
+
+
+def _counter(value):
+    # A malformed or missing count is unknown. In particular, JSON false isn't a free generation.
+    return value if type(value) is int and 0 <= value < 2**31 else None
+
+
+def record_usage(name, result, *, internal=False):
+    usage = _usage.get()
+    if usage is None:
+        return
+    incoming = _counter(result.get("prompt_eval_count"))
+    outgoing = _counter(result.get("eval_count"))
+    usage.calls += 1
+    if internal or usage._helper:
+        usage.internal_input += incoming or 0
+        usage.internal_output += outgoing or 0
+    else:
+        usage.model = name
+        usage.input_tokens = incoming
+        usage.output_tokens = outgoing
 
 
 class ModelError(Exception):
@@ -102,12 +188,18 @@ def chat(port, model, system, question, timeout, num_predict, temperature, keep_
 
     The question goes only to a model whose weights Ollama says are on this machine, asked again each time.
     """
+    require_allowed(model)
     where(port, model, min(timeout, SHOW_TIMEOUT), think=think)
     return _chat_verified(port, model, system, question, timeout, num_predict, temperature, keep_alive, think=think)
 
 
 def _chat_verified(port, model, system, question, timeout, num_predict, temperature, keep_alive, *, think=None):
     """Called immediately after checking the exact local endpoint, model and thinking mode."""
+    usage = _usage.get()
+    # The balance and not the configuration sets the limit, so an answer cut there needs a top-up.
+    short = usage is not None and not usage._helper and usage.output_limit is not None and usage.output_limit < num_predict
+    if short:
+        num_predict = usage.output_limit
     messages = [{"role": "system", "content": system}] if system else []
     messages.append({"role": "user", "content": question})
     payload = {"model": model, "stream": False, "keep_alive": keep_alive, "messages": messages,
@@ -129,6 +221,8 @@ def _chat_verified(port, model, system, question, timeout, num_predict, temperat
     if not isinstance(message, dict) or result.get("done") is not True:
         raise ModelError("incomplete", "the answer from Ollama is not a finished message", True)
     cut = result.get("done_reason") == "length"
+    if cut and short:
+        raise ModelError("meter_exhausted", "the output balance ended before the answer did", False)
     content = message.get("content")
     if message.get("role") != "assistant" or not isinstance(content, str) or not content.strip():
         if cut:
@@ -143,6 +237,7 @@ def _chat_verified(port, model, system, question, timeout, num_predict, temperat
         # The part that came goes to the asker, marked as cut and still as an error with code incomplete, so no
         # agent takes it for a whole answer. It is not asked again: the same question meets the same limit.
         raise ModelError("incomplete", "the model reached its limit before finishing the answer", False, partial=content.strip())
+    record_usage(model, result)
     return content.strip()
 
 

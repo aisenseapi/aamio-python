@@ -4,6 +4,23 @@ aamio-ollama. Dates are the day the version was committed; it is tagged on
 release, and the two are the same day. Every entry says what changed for
 somebody using it.
 
+## 0.3.0 - 2026-12-29
+
+- Optional local accounting for named partners. Track main input and
+  output tokens, set daily and model limits and top up prepaid balances.
+  Inspect them with `usage` and `balance`. A repeated `credit --id` is safe.
+- Save the debit with the answer and optionally return a signed usage
+  receipt. A resend keeps the original receipt. Spent ids outlive answers.
+  The ledger retains accounting metadata until the operator removes it.
+- The daily limit counts every question the model worked on, charged or not.
+  After three answers in a row that a balance cannot pay for, the partner is
+  refused before the model is asked, until a credit.
+- Metering is off by default. The public door keeps its existing free
+  limits. No change is required in Try or the core.
+- Let the queue empty before you turn metering on. A question already waiting
+  is charged when it is answered. Do not go back to an older version while
+  partners pay, because it answers them without charging.
+
 ## 0.2.6 - 2026-12-24
 
 - **Change on upgrade.** A partner with no `system` of its own now answers

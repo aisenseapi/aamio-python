@@ -76,7 +76,8 @@ def ask(rt, partner, question, request_id=None, wait=120, every=45, log=None, cl
         if left <= 0:
             return None
         for entry in rt.read(wait=max(1, min(5, int(left)))):
-            reply = protocol.parse_reply(entry, found["key"], request_id)
+            reply = protocol.parse_reply(entry, found["key"], request_id,
+                                         peer=getattr(getattr(rt, "keys", None), "public", None), question=question)
             # A delayed failure from a previous invocation can precede the new
             # result. A saved successful answer remains valid across attempts.
             if (retry and reply is not None and reply["kind"] == "error"
@@ -260,8 +261,12 @@ def knock(partner_key, question, host=None, board=None, wait=120, request_id=Non
         if answer is None:
             return None
         spec = kind_of(answer)
-        return {"id": request_id, "kind": spec["kind"], "code": spec.get("code"), "text": answer.get("text"), "re": answer.get("re"),
-                "sha256": message.get("sha256"), "via": "door", "asked": 1, "asked_as": [], "other_messages": 0}
+        reply = {"id": request_id, "kind": spec["kind"], "code": spec.get("code"), "text": answer.get("text"), "re": answer.get("re"),
+                 "sha256": message.get("sha256"), "via": "door", "asked": 1, "asked_as": [], "other_messages": 0}
+        try:
+            return protocol.with_receipt(reply, spec, partner_key, keys.public, question)
+        except ValueError as error:
+            raise KnockFailed(str(error)) from None
     except aamio_gate.GateStop as stop:
         raise KnockFailed("the door's gate cannot be met: %s" % stop) from None
     finally:

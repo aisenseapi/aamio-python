@@ -14,6 +14,8 @@ says it was sent by a program, so that no partner that answers by itself answers
     {"text": "...", "data": {"auto": "replied", "ollama": {"v": 1, "kind": "answer", "id": "<32 hex>"}}, "re": "<sha256>"}
 
 kind is "error" when the model gave no answer, with a code beside the id and the text saying it in words.
+An optional data.ollama.receipt on an answer is a signed usage statement. Clients check
+it against the model partner, their own key, the id and the question's exact UTF-8 bytes.
 
 In the open mode a key nobody listed asks through the door, an inbox of the partner's own that takes any signed key.
 Its ask is the same message, sealed, with reply_to naming the address its answer goes to, since a key nobody listed has
@@ -30,6 +32,8 @@ import uuid
 from dataclasses import dataclass
 
 from aamio.crypto import is_envelope, is_key
+
+from . import receipt
 
 VERSION = 1
 ID = re.compile(r"[0-9a-f]{32}")
@@ -219,7 +223,17 @@ def parse_ask(entry, allowed_keys, max_question_bytes):
     return Ask(peer, request_id, sha, text, question_sha(text), str(via), retry=retry), None
 
 
-def parse_reply(entry, partner_key, request_id):
+def with_receipt(reply, spec, partner_key, peer, question):
+    """Both ways of asking accept the same optional receipt. Invalid must never look like absent."""
+    if "receipt" in spec:
+        if (reply["kind"] != "answer" or not isinstance(question, str)
+                or not receipt.verify(spec["receipt"], partner_key, peer, reply["id"], question_sha(question))):
+            raise ValueError("Cannot verify the usage receipt. Check the balance with the partner. Do not retry automatically.")
+        reply["receipt"] = spec["receipt"]
+    return reply
+
+
+def parse_reply(entry, partner_key, request_id, *, peer=None, question=None):
     """The answer or error to the question with request_id, from one message as Runtime.read gives it, or None."""
     if not isinstance(entry, dict) or entry.get("from_key") != partner_key or entry.get("verified") is not True:
         return None
@@ -230,8 +244,9 @@ def parse_reply(entry, partner_key, request_id):
         return None
     if spec.get("id") != request_id or spec.get("kind") not in ("answer", "error"):
         return None
-    return {"id": request_id, "kind": spec["kind"], "code": spec.get("code"), "text": body.get("text"), "re": body.get("re"),
-            "sha256": entry.get("sha256"), "via": entry.get("via") or entry.get("channel")}
+    reply = {"id": request_id, "kind": spec["kind"], "code": spec.get("code"), "text": body.get("text"), "re": body.get("re"),
+             "sha256": entry.get("sha256"), "via": entry.get("via") or entry.get("channel")}
+    return with_receipt(reply, spec, partner_key, peer, question)
 
 
 def shown(text):

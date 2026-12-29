@@ -51,6 +51,7 @@ def decide(router, profiles, question, deadline, keep_alive, guard=None):
     if isinstance(route, dict) and route.get("type") == "choice":
         choice = route.get("choice")
         if isinstance(choice, str) and choice in criteria:
+            model.record_usage(router.model, data, internal=True)
             return choice
     raise model.ModelError("invalid", "Expected a configured profile", False)
 
@@ -246,6 +247,7 @@ class Router:
             result, cut = protocol.fit(result, limit or self.config.max_answer_bytes)
             if cut:
                 self.count("language.trimmed" if translated else "trimmed." + profile.name)
+                model.reject_metered_cut()
         return result
 
     def _document(self, profile, question, chat, deadline):
@@ -274,7 +276,7 @@ class Router:
             return self._generate(profile, message, chat, deadline, system=system + "\n\n" + rules)
 
         def missing():
-            return protocol.fit(kb.missing, limit or self.config.max_answer_bytes)[0]
+            return model.knowledge_miss(protocol.fit(kb.missing, limit or self.config.max_answer_bytes)[0])
 
         if not knowledge.matches(kb, question):
             self.count("knowledge.miss")
@@ -299,6 +301,7 @@ class Router:
 
     def _generate(self, profile, question, chat, deadline, *, system=None, tokens=None, stage=None):
         """Return None only if an ordinary profile ran out of slots before sending."""
+        model.require_allowed(profile.model)
         cfg = self.config
         last_error = None
         skipped = set()
@@ -335,8 +338,9 @@ class Router:
                 started = time.monotonic()
                 try:
                     generate = model._chat_verified if chat is _NATIVE_CHAT else chat
-                    result = generate(port, profile.model, system, question, left, tokens or profile.num_predict,
-                                      temperature, cfg.keep_alive, **args)
+                    with model.generation_stage(stage):
+                        result = generate(port, profile.model, system, question, left, tokens or profile.num_predict,
+                                          temperature, cfg.keep_alive, **args)
                     if time.monotonic() > deadline:
                         raise model.ModelError("timeout", "The model answered after the deadline", False)
                 except Exception as exc:

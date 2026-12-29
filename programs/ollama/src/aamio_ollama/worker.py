@@ -25,7 +25,7 @@ from aamio.crypto import hash_prefix, is_key, unb64url
 from aamio.errors import code_of
 from aamio.runtime import Runtime, SendFailed
 
-from . import knowledge, model, protocol
+from . import knowledge, ledger, model, protocol
 from .door import Door, board_for
 from .jobs import BUSY, Jobs
 from .routing import Router, _check_guard
@@ -120,6 +120,7 @@ class Worker:
             config = replace(config, model_tries=1)
         self.config = config
         self.allowed = frozenset(config.allowed_keys)
+        self.people = ledger.customers(config) if config.metering else {}
         self.runtime_factory = runtime_factory or self._runtime
         self.door_factory = door_factory or self._door
         self.door = None
@@ -176,6 +177,8 @@ class Worker:
             # Only the owner may recover work. A competing start must leave the live queue alone.
             self.rt = self.runtime_factory()
             self.jobs = Jobs(self.config.jobs_path, self.clock)
+            if self.config.metering:
+                ledger.initialise(self.jobs, self.people)
             resumed = self.jobs.resume(self.config.model_tries)
             greetings = self.jobs.greetings_resume()
             self.rt.work_budget = self.config.send_wait
@@ -306,7 +309,8 @@ class Worker:
                 self.jobs.refused(problem)
                 self.log("not answered: question %s from %s (%s)" % (ask.request_id[:8], who, problem))
                 continue
-            outcome, _ = self.jobs.take(ask, self.config.max_pending, self.config.max_pending_per_peer, self.config.resend_gap)
+            outcome, _ = self.jobs.take(ask, self.config.max_pending, self.config.max_pending_per_peer, self.config.resend_gap,
+                                        separate=self.config.metering)
             if outcome in ("full", "peer_full"):
                 # Not told: a partner's client asks again under the same id. Counted, so the operator sees it.
                 self.jobs.refused(outcome)
@@ -381,7 +385,7 @@ class Worker:
             self.log("not answered: a message from %s at the door (%s)" % (who, why))
         else:
             outcome, _ = self.jobs.take(ask, config.max_pending, config.max_pending_per_peer, config.resend_gap,
-                                        quota=(config.open_daily_per_key, config.open_daily_total))
+                                        quota=(config.open_daily_per_key, config.open_daily_total), separate=config.metering)
             told = ""
             if outcome in ("quota_key", "quota_total", "full", "peer_full"):
                 self.jobs.refused("door_" + outcome)
@@ -488,17 +492,38 @@ class Worker:
     def answer_next(self):
         if len(self._pending) >= self.config.model_parallel:
             return False
-        job = self.jobs.claim_question(no_replay=self.router is not None)
+        job = self.jobs.claim_question(no_replay=self.router is not None, metering=self.config.metering)
         if job is None:
             return False
+        customer = None
+        output_limit = None
+        if self.config.metering and job["reply_to"] is None:
+            customer = self.people.get(job["peer"])
+            if customer is None:  # revoked while queued
+                self.jobs.failed(job, "not_allowed")
+                return True
+            problem = ledger.check(self.jobs, job, customer)
+            if problem:
+                self.jobs.model_failed(job, problem, False, 1, 0)
+                return True
+            output_limit = ledger.output_limit(self.jobs, customer)
         began = time.monotonic()
         if self.config.model_parallel > 1:
             if self._pool is None:
                 self._pool = ThreadPoolExecutor(max_workers=self.config.model_parallel, thread_name_prefix="ollama")
-            future = self._pool.submit(self._ask_model, job["question"])
+            future = self._pool.submit(self._generate, job["question"], customer, output_limit)
             self._pending[future] = (job, began)
             return True
-        return self._save_model_result(job, began, lambda: self._ask_model(job["question"]))
+        return self._save_model_result(job, began, lambda: self._generate(job["question"], customer, output_limit))
+
+    def _generate(self, question, customer, output_limit):
+        if customer is None:
+            return self._ask_model(question), None
+        # Context belongs to this generation, not to the thread pool or the next job.
+        with model.meter(customer.models, output_limit) as usage:
+            if self.router is None:
+                model.require_allowed(self.config.model)
+            return self._ask_model(question), usage
 
     def _ask_model(self, question):
         if self.router is not None:
@@ -511,7 +536,7 @@ class Worker:
             deadline = time.monotonic() + timeout
             prompt = knowledge.prepare(kb, question, deadline, self.model_guard)
             if prompt is None:
-                return protocol.fit(kb.missing, config.max_answer_bytes)[0]
+                return model.knowledge_miss(protocol.fit(kb.missing, config.max_answer_bytes)[0])
             rules, question = prompt
             system += "\n\n" + rules
             timeout = deadline - time.monotonic()
@@ -533,10 +558,13 @@ class Worker:
     def _save_model_result(self, job, began, result):
         config = self.config
         try:
-            text = result()
+            text, usage = result()
         except model.ModelError as error:
             after = self.jobs.model_failed(job, error.code, error.retryable, config.model_tries, MODEL_RETRY,
-                                           partial=error.partial, max_answer_bytes=error.max_answer_bytes)
+                                           partial=None if config.metering and job["reply_to"] is None else error.partial,
+                                           max_answer_bytes=error.max_answer_bytes)
+            if config.metering and job["reply_to"] is None and after["state"] != "received":
+                ledger.unpaid(self.jobs, job, error.code)
             self.log("the model did not answer question %s (%s, try %d of %d): %s" % (job["request_id"][:8], error.code, job["model_tries"], config.model_tries,
                                                                                     "asked again later" if after["state"] == "received" else "the asker gets an error"))
             return True
@@ -545,7 +573,26 @@ class Worker:
             after = self.jobs.model_failed(job, "failed", True, config.model_tries, MODEL_RETRY)
             self.log("the model call for question %s failed with %s" % (job["request_id"][:8], error.__class__.__name__))
             return True
-        self.jobs.answered(job, text)
+        if usage is None or usage.local_notice:
+            self.jobs.answered(job, text)
+        else:
+            problem, limit = self._delivery_route(job["peer"])
+            if problem == "transport_down":
+                # Retain a complete answer for a disconnected partner. Recheck actual room at send time.
+                problem, limit = self.route(job["peer"])
+
+            def fits(signed):
+                data = protocol.reply_data(job["request_id"])
+                if signed:
+                    data["ollama"]["receipt"] = signed
+                room = self._room(data, limit)
+                return problem is None and room >= 16 and protocol.json_size(text) <= room
+
+            saved = ledger.settle(self.jobs, job, self.people[job["peer"]], text, usage,
+                                  self.rt.keys if config.receipts else None, fits)
+            if saved["kind"] == "error":
+                self.log("not charged: %s (%s)" % (job["request_id"][:8], saved["code"]))
+                return True
         self.log("the model answered question %s in %.1f s, %d bytes" % (job["request_id"][:8], time.monotonic() - began, len(text.encode("utf-8"))))
         return True
 
@@ -589,8 +636,11 @@ class Worker:
             return self.deliver_open(job, rid, who)
         problem, max_content = ("not_allowed", None) if job["peer"] not in self.allowed else self._delivery_route(job["peer"])
         data = protocol.reply_data(job["request_id"], job["kind"] or "answer", job["code"])
+        if "receipt_json" in job.keys() and job["receipt_json"]:
+            data["ollama"]["receipt"] = json.loads(job["receipt_json"])
         room = self._room(data, max_content)
-        if problem is None and room < 16:
+        metered = "metered" in job.keys() and job["metered"]
+        if problem is None and (room < 16 or (metered and protocol.json_size(job["answer"]) > room)):
             problem = "no_room: the route's profile takes %s bytes" % max_content
         if problem == "transport_down":
             after = self.jobs.not_sent(job, problem, NOT_SENT_RETRY, NOT_SENT_GIVE_UP)

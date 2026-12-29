@@ -9,7 +9,7 @@ import re
 import tomllib
 from dataclasses import dataclass
 
-from aamio.crypto import is_key
+from aamio.crypto import b64url, is_key, unb64url
 
 # Measured on real models before it is changed. Told to answer from what the question says, as before 0.2.6, gemma4 refused
 # "What is 14 plus 19?". Without the last sentence it made up what it could not know.
@@ -84,6 +84,17 @@ class Profile:
 
 
 @dataclass(frozen=True)
+class Customer:
+    """One fixed partner. A missing token limit is unlimited, zero needs a credit."""
+    name: str
+    key: str
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    daily_questions: int | None = None
+    models: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Config:
     home: str
     model: str
@@ -125,6 +136,9 @@ class Config:
     instances: tuple[Instance, ...] = ()
     knowledge: tuple[Knowledge, ...] = ()
     default_knowledge: str | None = None
+    metering: bool = False
+    receipts: bool = False
+    customers: tuple[Customer, ...] = ()
 
     @property
     def active_knowledge(self):
@@ -170,7 +184,16 @@ NUMBERS = {
 }
 TEXTS = ("home", "model", "host", "board", "system", "poke_greeting", "default_knowledge")
 SWITCHES = ("allow_https", "open", "poke", "think")
-KNOWN = set(NUMBERS) | set(TEXTS) | set(SWITCHES) | {"allowed_keys", "keep_alive", "router", "profiles", "instances", "knowledge"}
+KNOWN = set(NUMBERS) | set(TEXTS) | set(SWITCHES) | {
+    "allowed_keys", "keep_alive", "router", "profiles", "instances", "knowledge", "metering", "customers",
+}
+# Integers sent in a JSON receipt must remain exact in clients using IEEE 754 numbers.
+MAX_TOKENS = 2**53 - 1
+CUSTOMER_NUMBERS = {
+    "input_tokens": (int, 0, MAX_TOKENS),
+    "output_tokens": (int, 0, MAX_TOKENS),
+    "daily_questions": NUMBERS["open_daily_total"],
+}
 KNOWLEDGE_NUMBERS = {
     "ollama_port": NUMBERS["ollama_port"],
     "top_k": (int, 1, 5),
@@ -523,6 +546,64 @@ def _knowledge(raw, path, values, problems):
     _profile_knowledge(tables, values, problems)
 
 
+def _metering(raw, values, problems):
+    settings = _settings(raw.get("metering", {}), "metering", problems, (), ("enabled", "receipts"), {})
+    enabled = values["metering"] = settings.get("enabled", False)
+    values["receipts"] = settings.get("receipts", False)
+    rows = raw.get("customers", [])
+    if not enabled and (rows or values["receipts"]):
+        problems.append("customers and receipts require metering.enabled = true")
+    if not isinstance(rows, list):
+        problems.append("customers is an array of [[customers]] tables")
+        return
+    allowed = set(values["allowed_keys"])
+    if enabled:
+        if not allowed:
+            problems.append("metering requires fixed partners in allowed_keys. The public door is separate")
+        if any(b64url(unb64url(key)) != key for key in allowed):
+            problems.append("metering requires canonical aamio public keys in allowed_keys")
+    if values.get("router") and values["router"].enabled:
+        models = {p.model for p in values["profiles"] if p}
+    else:
+        models = {values.get("model", "")}
+    if enabled and any(name.lower().endswith((":cloud", "-cloud")) for name in models):
+        problems.append("metering requires local answer models")
+    if enabled and any(not name.isprintable() or len(name.encode("utf-8", "replace")) > 256 for name in models):
+        problems.append("metered model names must be printable and at most 256 bytes")
+    names, keys = set(), set()
+    customers = []
+    for index, row in enumerate(rows):
+        prefix = "customers[%d]" % index
+        fields = _settings(row, prefix, problems, ("name", "key"), (), CUSTOMER_NUMBERS, ("models",))
+        if not isinstance(row, dict):
+            continue
+        name = fields.get("name", "")
+        key = fields.get("key", "")
+        if not name or not name[0].isalnum() or not name.isprintable() or len(name) > 80:
+            problems.append("%s.name needs 1 to 80 printable characters starting with a letter or digit" % prefix)
+        elif is_key(name):
+            problems.append("%s.name cannot look like a public key" % prefix)
+        elif name.casefold() in names:
+            problems.append("%s.name must be unique" % prefix)
+        if key not in allowed:
+            problems.append("%s.key must be in allowed_keys" % prefix)
+        elif key in keys:
+            problems.append("%s.key already has a customer" % prefix)
+        names.add(name.casefold())
+        keys.add(key)
+        if "models" in row:
+            listed = row["models"]
+            if not isinstance(listed, list) or not listed or not all(isinstance(m, str) and m in models for m in listed):
+                problems.append("%s.models needs a non-empty list of configured answer models" % prefix)
+            elif len(set(listed)) != len(listed):
+                problems.append("%s.models names a model twice" % prefix)
+            else:
+                fields["models"] = tuple(listed)
+        if name and key:
+            customers.append(Customer(**fields))
+    values["customers"] = tuple(customers)
+
+
 def parse(raw, path="the configuration"):
     problems = []
     values = {}
@@ -569,9 +650,9 @@ def parse(raw, path="the configuration"):
     for key in keys:
         if not is_key(key):
             problems.append("allowed_keys holds %r, which is not an aamio key (43 characters, as aamio whoami shows one)" % (key,))
-    if len(set(keys)) != len(keys):
-        problems.append("allowed_keys names a key twice")
     values["allowed_keys"] = tuple(key for key in keys if is_key(key))
+    if len(set(values["allowed_keys"])) != len(values["allowed_keys"]):
+        problems.append("allowed_keys names a key twice")
     if values.get("max_pending_per_peer", Config.max_pending_per_peer) > values.get("max_pending", Config.max_pending):
         problems.append("max_pending_per_peer is at most max_pending")
     if values.get("poke") and not values.get("open"):
@@ -586,6 +667,8 @@ def parse(raw, path="the configuration"):
         _routing(raw, values, problems)
     if "knowledge" in raw or "default_knowledge" in raw or any(p and p.knowledge for p in values.get("profiles", ())):
         _knowledge(raw, path, values, problems)
+    if "metering" in raw or "customers" in raw:
+        _metering(raw, values, problems)
     if problems:
         raise ConfigError(path, problems)
     return Config(**values)

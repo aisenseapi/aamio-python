@@ -4,6 +4,8 @@
     aamio-ollama knowledge sync|status --config partner.toml [--name NAME]
     aamio-ollama doctor --config partner.toml [--probe] [--keep-alive TIME]
     aamio-ollama run --config partner.toml [--keep-alive TIME]
+    aamio-ollama usage|balance --config partner.toml [--partner NAME] [--json]
+    aamio-ollama credit NAME --config partner.toml --id ID [--input N] [--output N] [--json]
     aamio-ollama ask --home ASKING_HOME PARTNER "question" [--id ID] [--wait 120] [--json]
     aamio-ollama ask --poke KEY_OR_LINK "question" [--board BOARD] [--wait 120] [--json]
 """
@@ -14,6 +16,7 @@ import json
 import os
 import re
 import signal
+import sqlite3
 import sys
 import threading
 import time
@@ -24,9 +27,9 @@ from aamio.errors import code_of
 from aamio.runtime import Runtime
 
 from . import __version__, client, model, protocol
-from .config import ConfigError, load, parse
+from .config import MAX_TOKENS, ConfigError, load, parse
 from .door import board_for
-from .jobs import Jobs
+from .jobs import Jobs, JobsError
 from .instances import serve
 from .routing import decide
 from .worker import Worker
@@ -149,6 +152,64 @@ def knowledge_command(args):
     return 0 if all(result.get("ready") is True for result in results.values()) else 1
 
 
+def _credit_amount(text):
+    if not re.fullmatch(r"[0-9]{1,16}", text) or int(text) > MAX_TOKENS:
+        raise argparse.ArgumentTypeError("a token amount is a whole number from 0 to %d" % MAX_TOKENS)
+    return int(text)
+
+
+def meter_command(args):
+    """Local administration. No service, model or runtime identity is needed to inspect the ledger."""
+    from .ledger import admin
+
+    config, error = _config(args.config)
+    if error is not None:
+        for problem in error.problems:
+            print("configuration: " + problem, file=sys.stderr)
+        return 2
+    if not config.metering:
+        print("Metering is off. Enable it for fixed partners in the configuration first.", file=sys.stderr)
+        return 2
+    options = {}
+    if args.command == "credit":
+        if not args.input_tokens and not args.output_tokens:
+            print("Supply a positive amount with --input or --output.", file=sys.stderr)
+            return 2
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", args.id):
+            print("Use a stable --id of 1 to 128 characters starting with a letter or digit (A-Z a-z 0-9 . _ : -).", file=sys.stderr)
+            return 2
+        options.update(input_tokens=args.input_tokens, output_tokens=args.output_tokens, credit_id=args.id)
+    try:
+        report = admin(config, args.command, partner=args.partner, **options)
+    except ValueError as failure:
+        print(str(failure), file=sys.stderr)
+        return 2
+    except JobsError as failure:
+        print("Ledger: %s" % failure, file=sys.stderr)
+        return 1
+    except (OSError, sqlite3.Error):
+        print("Cannot access the local ledger. Check the home and database. Retry any credit with the same --id.", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(report, sort_keys=True))
+        return 0
+    if args.command == "credit":
+        print("Credit applied." if report["applied"] else "Credit already recorded. Nothing added.")
+    for item in report["customers"]:
+        daily = ""
+        if item["daily_questions"] is not None:
+            daily = " (%d of %d questions on %s UTC)" % (item["today"], item["daily_questions"], report["day"])
+        if args.command == "usage":
+            print("%s: %d answers, %d input tokens and %d output tokens used%s"
+                  % (item["name"], item["answers"], item["input_used"], item["output_used"], daily))
+        else:
+            incoming = item["input_remaining"]
+            outgoing = item["output_remaining"]
+            print("%s: %s input tokens and %s output tokens remaining%s"
+                  % (item["name"], "unlimited" if incoming is None else incoming, "unlimited" if outgoing is None else outgoing, daily))
+    return 0
+
+
 def doctor(path, probe, *, keep_alive=None):
     """Every check, one line each: ok, or !! with what to do. 0 when nothing needs doing, else 1."""
     problems = []
@@ -169,6 +230,22 @@ def doctor(path, probe, *, keep_alive=None):
             bad("configuration: " + problem)
         return 1
     ok("configuration %s" % path)
+    if config.metering:
+        from .ledger import admin
+
+        try:
+            admin(config, "balance")
+        except (JobsError, ValueError) as failure:
+            bad("metering: %s" % failure)
+            return 1
+        except (OSError, sqlite3.Error):
+            bad("cannot read the local ledger. Check the home and database")
+            return 1
+        ok("metering for %d fixed partner(s), %d customer rule(s), receipts %s"
+           % (len(config.allowed_keys), len(config.customers), "on" if config.receipts else "off"))
+        info("check usage and balance locally. Initial credits apply once per key. Use credit --id for top-ups")
+        if config.open:
+            info("the public door stays open with separate daily limits. It never draws on a customer's balance")
     for item in config.active_knowledge:
         if _index_status(item).get("ready") is True:
             ok("knowledge %s has a local index" % item.name)
@@ -481,6 +558,20 @@ def main(argv=None):
     instance = commands.add_parser("serve-instance", help="run one configured local Ollama server in the foreground")
     instance.add_argument("name", help="instance name from the configuration")
     instance.add_argument("--config", required=True)
+    for action, help_text in (("usage", "show metered answers and token use by fixed partner"),
+                              ("balance", "show remaining input and output tokens by fixed partner"),
+                              ("credit", "add tokens once to one fixed partner's local balance")):
+        meter = commands.add_parser(action, help=help_text, allow_abbrev=False)
+        meter.add_argument("--config", required=True)
+        meter.add_argument("--json", action="store_true", help="show the local ledger summary as JSON")
+        if action == "credit":
+            meter.add_argument("partner", metavar="NAME", help="configured customer name or full public key")
+            meter.add_argument("--id", required=True, help="unique top-up reference. Reuse the same ID if retrying")
+            for side in ("input", "output"):
+                meter.add_argument("--" + side, dest=side + "_tokens", type=_credit_amount, default=0, metavar="N",
+                                   help="number of %s tokens to add" % side)
+        else:
+            meter.add_argument("--partner", metavar="NAME", help="show one customer by name or full public key")
     checked = commands.add_parser("doctor", help="check the configuration, the home, its partners and routes, Ollama and the queue")
     checked.add_argument("--config", required=True)
     checked.add_argument("--probe", action="store_true", help="ask the model one short test question and time it")
@@ -514,7 +605,7 @@ switch back. No global changes and no fallback to our bot on failure.""")
                                       "so there it only names the question")
     asking.add_argument("--wait", type=int, default=120, help="seconds to wait for the answer (default 120)")
     asking.add_argument("--every", type=int, default=45, help="seconds between asks under the same id (default 45)")
-    asking.add_argument("--json", action="store_true", help="the whole answer as JSON")
+    asking.add_argument("--json", action="store_true", help="the whole answer as JSON, including a verified usage receipt if supplied")
     asking.add_argument("--verbose", action="store_true", help="say each ask")
     asking.add_argument("--poke", action="store_true",
                         help="ask an open partner from a key and an inbox made for this question: it is poked, and its greeting says where to ask. No home is used")
@@ -523,6 +614,8 @@ switch back. No global changes and no fallback to our bot on failure.""")
         return init(args)
     if args.command == "knowledge":
         return knowledge_command(args)
+    if args.command in ("usage", "balance", "credit"):
+        return meter_command(args)
     if args.command == "serve-instance":
         config, error = _config(args.config)
         if error is not None:

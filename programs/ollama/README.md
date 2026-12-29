@@ -152,6 +152,114 @@ and transport bindings belong to each home. The four variables above are
 settings of the LAN transport in the process that starts it. Run
 `doctor --config partner.toml --probe` in that terminal to check the setup.
 
+## Optional usage and prepaid quotas
+
+Start with the two **named** partners above. Only the operator of the
+answering machine enables this feature. Leave it off to keep the usual
+behaviour. A question through the public door, including `ask --poke` and
+the public demo on Try, never debits a customer. A public poke uses a
+fresh key. Keep `open = false` on a private service.
+
+For a dedicated terminal add these tables **after** the top-level settings
+in the model partner's `partner.toml`. Replace the placeholder with exactly
+the terminal's public key already in `allowed_keys` and its address book.
+
+```toml
+[metering]
+enabled = true
+receipts = true
+
+[[customers]]
+name = "Workshop"
+key = "KEY_OF_THE_TERMINAL"
+input_tokens = 1000000
+output_tokens = 500000
+daily_questions = 500
+models = ["gemma3:1b"]
+```
+
+Each allowed key is measured. A key with no customer entry has no token,
+daily or model restriction. An omitted token balance means unlimited for
+that direction. Use zero for a prepaid balance awaiting the first credit.
+The initial balances are set **once per public key per database**. Renaming
+a customer does not reset them. Changing these fields on an existing
+account stops startup. Keep the original values and add credit instead.
+Use a separate key for a new plan. The daily cap counts the questions the
+model worked on that UTC day, also those that ended without a charge. A
+question that never reached the model is not counted. A list of models limits the
+answer profiles, including fallbacks, to those exact configured model names.
+The operator's local router and embedding model may still process the question.
+
+Let the queue empty before you turn metering on. `doctor` says what waits.
+A question already waiting is charged when it is answered. Do not go back to
+a version before 0.3.0 while partners pay, because it answers them without
+charging.
+
+On the operator's machine, use the same configuration and home as the worker.
+
+```sh
+aamio-ollama doctor --config partner.toml
+aamio-ollama usage --config partner.toml --partner Workshop --json
+aamio-ollama balance --config partner.toml
+aamio-ollama credit Workshop --config partner.toml --output 50000 --id order-042
+```
+
+Credit accepts `--input`, `--output` or both. Give every operation its own
+stable id, unique across the whole database. Retry an uncertain credit
+with the **same** id, key and amounts. It applies once. A conflicting reuse
+fails. Only the local operator can add credit. These commands never collect
+money or convert tokens into currency.
+
+Ask from a dedicated terminal home with the saved partner name and
+`--json`. Save the request id printed before sending. On a timeout,
+repeat the exact question with that home, partner and `--id`.
+
+```sh
+aamio-ollama ask --home ./terminal model "What is 14 plus 19?" --json
+```
+
+**What a debit means.** One saved answer and its debit commit together
+before delivery. Repeating the same request id and question from the same
+key reuses the saved answer, including the original signed receipt. A lost
+transport acknowledgement never adds a debit. Delivery can still fail.
+After the answer expires, its spent id returns `meter_expired`. Never
+issue another id automatically when delivery is uncertain.
+
+The counts are Ollama's `prompt_eval_count` and `eval_count` for the
+successful main generation. Input includes instructions, retrieved context
+and any tokens Ollama counts from its cache. Output is generated tokens,
+which may differ from the visible text. Model selection, translations
+and embeddings do not draw on these balances. The JSON report groups
+successful jobs by answer model and shows available helper counts separately.
+It is not a GPU cost report. A configured no-match notice is free.
+
+The worker limits generated tokens to the remaining output balance.
+The exact input count is known only after generation. The operation
+can therefore use compute even when settlement fails. The worker withholds
+an unaffordable, incomplete or unmeasurable answer without debiting either
+balance. After three answers in a row that the balance cannot pay for, the
+partner gets `meter_exhausted` before the model is asked, until a credit. Set
+`daily_questions` too: it also bounds answers cut at `num_predict`, which are
+never charged. `meter_daily`, `meter_exhausted`, `meter_unavailable`, `model_denied`
+and `meter_route` identify refusals. Use a new id for a new attempt after a
+definite refusal. One metered generation per customer runs at a time.
+Other customers can use `model_parallel` concurrently.
+
+With receipts enabled, a successful charged reply carries
+`data.ollama.receipt`. Version 0.3.0 verifies a present receipt against
+the expected bot key, client key, request id and question hash before
+exposing it as `receipt` in the JSON result. A missing receipt is not proof
+of payment. A valid signature authenticates the operator's statement.
+It cannot independently measure inference or prove delivery. Keep the
+receipt private. A small transport may lack room for it.
+
+Back up the **whole** home while stopped. Restoring an old ledger or
+running independent copies of a prepaid home can lose credits or permit
+duplicate spending. The ledger in `ollama/jobs.sqlite3` retains customer
+keys, credit ids, spent request ids, models, counts and timestamps beyond
+`keep_hours`. No question or answer text is added to the accounting tables.
+The saved answer and receipt follow the queue's usual retention period.
+
 ## The open mode
 
 With `open = true` a key nobody named may ask. Such a key is no partner and has

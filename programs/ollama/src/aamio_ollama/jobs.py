@@ -110,6 +110,12 @@ CREATE TABLE IF NOT EXISTS greetings (
 
 # What the one who asked reads when the model gave no answer. The code beside it in data is the same in every language.
 ERROR_TEXTS = {
+    "model_denied": "This model is not available to this partner. Nothing was charged.",
+    "meter_unavailable": "No reliable usage count was available. Nothing was charged.",
+    "meter_exhausted": "Not enough tokens. Nothing was charged. After a top-up, ask with a new id.",
+    "meter_daily": "This partner has reached its daily limit. Ask with a new id tomorrow (UTC).",
+    "meter_expired": "This id was charged before. Its saved answer has expired. No new charge.",
+    "meter_route": "This request needs a route with room for the answer and its receipt. Nothing was charged.",
     "unreachable": "The model is not running on the partner's machine right now. Ask again later.",
     "timeout": "The model took too long to answer this question.",
     "no_model": "The model this partner is set up with is not installed on its machine.",
@@ -235,7 +241,7 @@ class Jobs:
 
     # ------------------------------------------------------------------ what comes in
 
-    def take(self, ask, max_pending, max_per_peer, resend_gap, quota=None):
+    def take(self, ask, max_pending, max_per_peer, resend_gap, quota=None, *, separate=False):
         """An ask into the queue: new, retry, same, resend, resend_later, conflict, full or peer_full, and its row.
 
         max_pending is how many may wait of those that came the way this one did: through the door, or from a partner.
@@ -247,7 +253,9 @@ class Jobs:
         now = self._now()
         with self._write():
             job = self._row(ask.peer, ask.request_id)
-            if job is not None and job["question_sha"] != ask.question_sha:
+            # A public copy cannot turn a named job into a free one or redirect a paid receipt.
+            if job is not None and (job["question_sha"] != ask.question_sha or
+                                    (separate and (job["reply_to"] is None) != (ask.reply_to is None))):
                 self.db.execute("INSERT INTO conflicts (peer, request_id, question_sha, at) VALUES (?, ?, ?, ?)",
                                 (ask.peer, ask.request_id, ask.question_sha, now))
                 return "conflict", job
@@ -429,13 +437,18 @@ class Jobs:
 
     # ------------------------------------------------------------------ the model
 
-    def claim_question(self, *, no_replay=False):
+    def claim_question(self, *, no_replay=False, metering=False):
         """The question that goes to the model next, now marked as generating, or None: the oldest a partner asked,
         and when there is none, the oldest that came through the door."""
         now = self._now()
         with self._write():
-            job = self.db.execute("SELECT * FROM jobs WHERE state='received' AND next_try_at<=? ORDER BY (via IS 'door'), created_at, rowid LIMIT 1",
-                                  (now,)).fetchone()
+            # At most one generation for a metered key. The next sees a committed balance.
+            # Other keys and the free public queue keep their parallel slots.
+            available = """AND (q.reply_to IS NOT NULL OR NOT EXISTS (
+                SELECT 1 FROM jobs g WHERE g.peer=q.peer AND g.state='generating' AND g.reply_to IS NULL
+            ))""" if metering else ""
+            job = self.db.execute("SELECT q.* FROM jobs q WHERE q.state='received' AND q.next_try_at<=? "
+                                  + available + " ORDER BY (q.via IS 'door'), q.created_at, q.rowid LIMIT 1", (now,)).fetchone()
             if job is None:
                 return None
             return self._set(job, state="generating", model_tries=job["model_tries"] + 1, no_replay=int(no_replay))
