@@ -24,18 +24,34 @@ from aamio.runtime import Runtime
 
 from . import client, config
 from .door import board_for
+from .share_language import tr
 
 
 START_TIMEOUT = 420
 STOP_TIMEOUT = 15
-CHECK = " Kjør aamio-ollama doctor --config partner.toml --probe i delingsmappen."
+CHECK = (" Kjør aamio-ollama doctor --config partner.toml --probe i delingsmappen.",
+         " Run aamio-ollama doctor --config partner.toml --probe in the sharing folder.")
 ERRORS = {
-    "home": "Kunne ikke opprette innboksen. Sjekk tilkoblingen til aamio.",
-    "index": "Kunne ikke lage søkeindeksen. Sjekk dokumentet og den lokale søkemodellen.",
-    "doctor": "Oppsettet besto ikke kontrollen.",
-    "worker": "Kunne ikke starte delingen. Sjekk at innboksen og lagringsmappen er tilgjengelige.",
-    "timeout": "Oppstarten tok for lang tid.",
+    "home": ("Kunne ikke opprette innboksen. Sjekk tilkoblingen til aamio.",
+             "Could not create the inbox. Check your connection to aamio."),
+    "index": ("Kunne ikke lage søkeindeksen. Sjekk dokumentet og den lokale søkemodellen.",
+              "Could not build the search index. Check the document and the local embedding model."),
+    "doctor": ("Oppsettet besto ikke kontrollen.", "The settings did not pass the checks."),
+    "worker": ("Kunne ikke starte delingen. Sjekk at innboksen og lagringsmappen er tilgjengelige.",
+               "Could not start sharing. Check that the inbox and storage folder are available."),
+    "timeout": ("Oppstarten tok for lang tid.", "Startup timed out."),
+    "exited": ("Delingen stoppet uventet.", "Sharing stopped unexpectedly."),
+    "launch": ("Kunne ikke starte arbeidsprosessen.", "Could not start the worker."),
+    "save": ("Kunne ikke lagre oppsettet. Sjekk plass og skrivetilgang.",
+             "Could not save the settings. Check disk space and write permissions."),
+    "stop": ("Delingen er stoppet. Et pågående svar kan ha blitt avbrutt.",
+             "Sharing stopped. A reply in progress may have been interrupted."),
 }
+
+
+def _failure(stage):
+    hint = "" if stage in ("save", "stop") else tr(*CHECK)
+    return tr(*ERRORS.get(stage, ERRORS["worker"])) + hint
 
 
 class ShareError(RuntimeError):
@@ -47,26 +63,32 @@ def _settings(text, document):
         raw = tomllib.loads(text)
         cfg = config.parse(raw)
     except (TypeError, ValueError, RecursionError):
-        raise ShareError("Oppsettet er ugyldig. Kontroller feltene og prøv igjen.") from None
+        raise ShareError(tr("Oppsettet er ugyldig. Kontroller feltene og prøv igjen.",
+                            "Invalid settings. Check the fields and try again.")) from None
     if raw.get("home") != "vert" or cfg.instances:
-        raise ShareError("Delingen trenger et nytt hjem i delingsmappen.")
+        raise ShareError(tr("Delingen trenger et nytt hjem i delingsmappen.",
+                            "Sharing requires a new home in the sharing folder."))
     if cfg.open:
         if not cfg.poke or cfg.allowed_keys:
-            raise ShareError("Åpen deling krever poke og ingen faste mottakere.")
+            raise ShareError(tr("Åpen deling krever poke og ingen faste mottakere.",
+                                "Open sharing requires poke and no fixed recipients."))
     elif (len(cfg.allowed_keys) != 1 or not cfg.allow_https
           or b64url(unb64url(cfg.allowed_keys[0])) != cfg.allowed_keys[0]):
-        raise ShareError("Velg én mottaker med full offentlig nøkkel og tilgang over HTTPS.")
+        raise ShareError(tr("Velg én mottaker med full offentlig nøkkel og tilgang over HTTPS.",
+                            "Choose one recipient with a full public key and allow HTTPS."))
     if not isinstance(document, str):
-        raise ShareError("Dokumentet må være tekst.")
+        raise ShareError(tr("Dokumentet må være tekst.", "The document must contain text."))
     if cfg.knowledge or document:
         tables = list(raw.get("knowledge", {}).values())
         if (len(tables) != 1 or not cfg.active_knowledge or cfg.faq_only or not document.strip()
                 or tables[0].get("sources") != ["faq.md"] or tables[0].get("database") != "knowledge.sqlite"):
-            raise ShareError("Bruk ett lokalt dokument og én søkeindeks i delingsmappen.")
+            raise ShareError(tr("Bruk ett lokalt dokument og én søkeindeks i delingsmappen.",
+                                "Use one local document and one search index in the sharing folder."))
     host = (cfg.host or os.environ.get("AAMIO_HOST") or DEFAULT_HOST).rstrip("/")
     board, error = board_for(cfg, host)
     if not host or (cfg.open and (not board or error)):
-        raise ShareError("Angi også AAMIO_BOARD når du bruker en egen aamio-tjeneste.")
+        raise ShareError(tr("Angi også AAMIO_BOARD når du bruker en egen aamio-tjeneste.",
+                            "Set AAMIO_BOARD as well when using your own aamio service."))
     return cfg, host, board
 
 
@@ -134,21 +156,29 @@ class Session:
     def _empty():
         return dict(state="idle", running=False, folder="", config="", key="", url="", open=False, model="", error="")
 
+    def _snapshot(self):
+        # Keep a stage, never raw process output or the language of another request.
+        info = dict(self._info)
+        if info["error"]:
+            info["error"] = _failure(info["error"])
+        return info
+
     def status(self):
         with self._lock:
             if self._info["running"] and self._process.poll() is not None:
                 self._process.stdin.close()
                 self._process = None
-                self._info.update(state="failed", running=False, error="Delingen stoppet uventet." + CHECK)
-            return self._info.copy()
+                self._info.update(state="failed", running=False, error="exited")
+            return self._snapshot()
 
     def start(self, config_text: str, document: str = "") -> dict:
         """Create a new private directory. Wait for Worker.open, not merely Popen."""
         with self._lock:
             if self._closed:
-                raise ShareError("Veiviseren er avsluttet.")
+                raise ShareError(tr("Veiviseren er avsluttet.", "Setup has ended."))
             if self.status()["state"] in ("starting", "running"):
-                raise ShareError("En deling er allerede i gang. Stopp den før du starter en ny.")
+                raise ShareError(tr("En deling er allerede i gang. Stopp den før du starter en ny.",
+                                    "Sharing is already active. Stop it before starting again."))
             cfg, host, board = _settings(config_text, document)
             self._info = self._empty()
             self._info.update(state="starting", open=cfg.open, model=cfg.model)
@@ -162,32 +192,33 @@ class Session:
                 self._info.update(folder=str(folder), config=str(path))
                 process = self._process = _launch(folder, host, board)
             except BaseException as exc:
-                message = ("Kunne ikke starte arbeidsprosessen." + CHECK if self._info["config"]
-                           else "Kunne ikke lagre oppsettet. Sjekk plass og skrivetilgang.")
+                stage = "launch" if self._info["config"] else "save"
                 self.stop()
-                self._info.update(state="failed", error=message)
+                self._info.update(state="failed", error=stage)
                 if not isinstance(exc, Exception):
                     raise
-                raise ShareError(message) from None
+                raise ShareError(_failure(stage)) from None
+        failure = "worker"
         try:
             result = _ready(process)
             with self._lock:
                 if self._process is not process:
-                    raise ShareError("Oppstarten ble avbrutt.")
+                    raise ShareError(tr("Oppstarten ble avbrutt.", "Startup was cancelled."))
                 key = result.removeprefix("ready ")
                 if not result.startswith("ready ") or not is_key(key) or process.poll() is not None:
-                    raise ShareError(ERRORS.get(result, ERRORS["worker"]) + CHECK)
+                    failure = result if result in ("home", "index", "doctor", "timeout") else "worker"
+                    raise ShareError(_failure(failure))
                 public = cfg.open and host == DEFAULT_HOST and board == DEFAULT_BOARD
                 self._info.update(state="running", running=True, key=key, url=client.poke_url(key) if public else "")
-                return self._info.copy()
+                return self._snapshot()
         except BaseException as exc:
             with self._lock:
                 if self._process is process:
                     self.stop()
-                    self._info.update(state="failed", error=str(exc) if isinstance(exc, ShareError) else ERRORS["worker"] + CHECK)
+                    self._info.update(state="failed", error=failure)
             if isinstance(exc, ShareError) or not isinstance(exc, Exception):
                 raise
-            raise ShareError(ERRORS["worker"] + CHECK) from None
+            raise ShareError(_failure(failure)) from None
 
     def stop(self):
         with self._lock:
@@ -195,12 +226,13 @@ class Session:
                 try:
                     clean = _shutdown(self._process)
                 except (OSError, subprocess.SubprocessError):
-                    raise ShareError("Kunne ikke bekrefte at delingen stoppet. Prøv å stoppe den på nytt.") from None
+                    raise ShareError(tr("Kunne ikke bekrefte at delingen stoppet. Prøv å stoppe den på nytt.",
+                                        "Could not confirm that sharing stopped. Try stopping it again.")) from None
                 self._process = None
                 self._info.update(state="stopped", running=False)
                 if not clean:
-                    self._info["error"] = "Delingen er stoppet. Et pågående svar kan ha blitt avbrutt."
-            return self._info.copy()
+                    self._info["error"] = "stop"
+            return self._snapshot()
 
     def close(self):
         with self._lock:

@@ -65,6 +65,43 @@ def test_toml_preserves_the_answer_and_matches_only_normalized_whole_questions(t
     assert faq.match(settings(tmp_path, faq=[]), QUESTION) is None
 
 
+@pytest.mark.parametrize("setting, language, notice", [
+    ("", "nb", "Det står ikke i dokumentene jeg har fått."),
+    ('faq_language = "nb"', "nb", "Det står ikke i dokumentene jeg har fått."),
+    ('faq_language = "en"', "en", "That isn't in the documents I was given."),
+])
+def test_only_the_miss_uses_the_language_saved_in_toml(tmp_path, setting, language, notice):
+    path = tmp_path / "partner.toml"
+    path.write_text(f'home="h"\nmodel="faq-only"\nfaq_only=true\n{setting}\n'
+                    '[[faq]]\nquestion="Price?"\naliases=["Pris?"]\nanswer="  Ti kroner.  "\n', encoding="utf-8")
+    cfg = config.load(path)
+    assert cfg.faq_language == language
+    for question in ("Price?", " PRIS? "):
+        assert faq.lookup(cfg, question) == ("  Ti kroner.  ", "faq")
+    for question in ("When?", "Når?", "¿Cuándo?"):
+        assert faq.lookup(cfg, question) == (notice, "missing")
+
+
+@pytest.mark.parametrize("invalid", [True, 1, None, ["en"], {}, "", "EN", " en ", "no", "en-US", "auto"])
+def test_faq_language_is_an_exact_choice(tmp_path, invalid):
+    with pytest.raises(config.ConfigError, match="faq_language"):
+        settings(tmp_path, faq_only=True, faq_language=invalid)
+
+
+def test_explicit_faq_language_requires_faq_only(tmp_path):
+    with pytest.raises(config.ConfigError, match="faq_language requires faq_only"):
+        settings(tmp_path, faq_language="en")
+
+
+@pytest.mark.parametrize("language, notice", [("nb", faq.MISSING), ("en", faq.MISSING_EN)])
+def test_faq_notice_must_fit_exactly_in_selected_language(tmp_path, language, notice):
+    size = len(notice.encode("utf-8"))
+    cfg = settings(tmp_path, faq_only=True, faq_language=language, max_answer_bytes=size)
+    assert faq.match(cfg, "Other") == notice
+    with pytest.raises(config.ConfigError, match="max_answer_bytes is too small for the faq_only notice"):
+        settings(tmp_path, faq_only=True, faq_language=language, max_answer_bytes=size - 1)
+
+
 @pytest.mark.parametrize("options, problem", [
     ({"faq": ENTRY}, "[[faq]]"),
     ({"faq": [1]}, "faq[0]"),
@@ -138,6 +175,30 @@ def test_faq_only_never_starts_sync_and_reports_an_actual_miss_even_if_words_coi
             sent = w.rt.send.call_args
             spec = sent.kwargs["data"]["ollama"]
             assert sent.args[1] == faq.MISSING and spec["source"] == source and "model" not in spec
+
+
+@pytest.mark.parametrize("door", [False, True])
+def test_english_miss_survives_restart_and_only_new_questions_switch_language(tmp_path, door):
+    cfg = settings(tmp_path, open=door, faq_only=True, faq_language="en", model_info=True,
+                   faq=[dict(ENTRY, answer=faq.MISSING_EN)])
+    with worker(cfg) as w:
+        assert take(w, "Other", door=door) == "new" and w.answer_next()
+    with worker(replace(cfg, faq_language="nb")) as w:
+        for index, (question, answer, source) in enumerate([
+            (None, faq.MISSING_EN, "missing"),
+            (QUESTION, faq.MISSING_EN, "faq"),
+            ("Other", faq.MISSING, "missing"),
+        ]):
+            if question is not None:
+                assert take(w, question, str(index + 1)*32, door=door) == "new" and w.answer_next()
+            assert w.deliver_next()
+            if door:
+                payload = w.door.send.call_args.args[2]
+                text, spec = payload["text"], payload["data"]["ollama"]
+            else:
+                sent = w.rt.send.call_args
+                text, spec = sent.args[1], sent.kwargs["data"]["ollama"]
+            assert text == answer and spec["source"] == source and "model" not in spec
 
 
 @pytest.mark.parametrize("door", [False, True])

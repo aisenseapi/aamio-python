@@ -7,6 +7,13 @@ import unicodedata
 from . import protocol
 
 MISSING = "Det står ikke i dokumentene jeg har fått."
+MISSING_EN = "That isn't in the documents I was given."
+NOTICES = {"nb": MISSING, "en": MISSING_EN}
+
+
+def missing_notice(language: str) -> str:
+    """A fixed operator choice. FAQ-only mode never asks a model to detect a language."""
+    return NOTICES[language]
 
 
 @dataclass(frozen=True)
@@ -27,7 +34,7 @@ def lookup(config, question: str) -> tuple[str | None, str | None]:
         answer = config.faq_answers.get(normalized(question))
         if answer is not None:
             return answer, "faq"
-    return (MISSING, "missing") if config.faq_only else (None, None)
+    return (missing_notice(config.faq_language), "missing") if config.faq_only else (None, None)
 
 
 def match(config, question: str) -> str | None:
@@ -35,14 +42,14 @@ def match(config, question: str) -> str | None:
     return lookup(config, question)[0]
 
 
-def parse(rows, only, max_question, max_answer, problems):
+def parse(rows, only, max_question, max_answer, problems, *, language="nb"):
     """Check the exact bytes a question may take and the JSON room an answer needs."""
     if not isinstance(rows, list):
         problems.append("faq is an array of [[faq]] tables")
         return ()
     if only and not rows:
         problems.append("faq_only requires at least one [[faq]] table")
-    if only and protocol.json_size(MISSING) > max_answer:
+    if only and protocol.json_size(missing_notice(language)) > max_answer:
         problems.append("max_answer_bytes is too small for the faq_only notice")
 
     def valid(text, field, *, answer=False):

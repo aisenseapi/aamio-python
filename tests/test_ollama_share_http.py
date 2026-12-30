@@ -15,7 +15,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "programs/ollama/src")]
 
-from aamio_ollama import faq, model, share, share_ui
+from aamio.crypto import Keys, b64url, hash_prefix
+from aamio_ollama import client, config, faq, model, share, share_ui
 
 
 FAQ = {"only": True, "approved": [{"question": "Pris?", "answer": "Gratis."}]}
@@ -180,6 +181,86 @@ def test_faq_preview_needs_no_ollama_or_identity_and_cannot_start_a_share(ui):
             200, {"answer": answer, "source": source})
     assert ui.request("/start", {"confirm": "yes"})[0] == 400
     assert not ui.session.mock_calls
+
+
+ENGLISH = [("X-Aamio-Language", "en")]
+
+
+def test_english_page_and_independent_request_locales(ui):
+    ui.server.lang = "en"
+    code, page = ui.request("/", method="GET", headers={"Host": ui.server.authority})
+    assert code == 200 and b'<html lang="en">' in page and ui.server.token.encode() not in page
+    for extra, notice in [((), faq.MISSING_EN), ([("X-Aamio-Language", "nb")], faq.MISSING),
+                          ((), faq.MISSING_EN)]:
+        assert ui.request("/preview", {"draft": FAQ, "question": "Other?"}, extra=extra) == (
+            200, {"answer": notice, "source": "missing"})
+        assert ui.request("/preview", {"draft": FAQ, "question": "Pris?"}, extra=extra) == (
+            200, {"answer": "Gratis.", "source": "faq"})
+    assert ui.request("/review", {"draft": dict(PUBLIC, consent=False)}) == (
+        400, {"error": "Confirm that people you do not know may ask questions."})
+    assert not ui.session.mock_calls
+
+
+@pytest.mark.parametrize("langs", [["en", "nb"], ["en", "en"], ["EN"], ["no"], [""], ["es"]])
+def test_reject_ambiguous_or_unavailable_ui_languages(ui, langs):
+    assert ui.request("/review", {"draft": PUBLIC},
+                      extra=[("X-Aamio-Language", lang) for lang in langs])[0] == 400
+    assert ui.server.review is None
+    assert not ui.session.mock_calls
+
+
+def test_language_change_requires_fresh_review_even_with_original_ticket(ui):
+    _, review = ui.request("/review", {"draft": PUBLIC}, extra=ENGLISH)
+    assert tomllib.loads(review["config"])["faq_language"] == "en"
+    data = {"confirm": review["ticket"]}
+    assert ui.request("/start", data)[0] == 400
+    assert ui.request("/start", data, extra=ENGLISH)[0] == 400
+    ui.session.start.assert_not_called()
+    _, again = ui.request("/review", {"draft": PUBLIC})
+    assert "faq_language" not in tomllib.loads(again["config"])
+    assert ui.request("/start", {"confirm": again["ticket"]})[0] == 200
+    ui.session.start.assert_called_once_with(again["config"], "")
+
+
+def test_english_document_search_fallback_and_original_content(ui, monkeypatch):
+    monkeypatch.setattr(share, "facts", lambda name, **kw: {"model": name})
+    draft = dict(open=True, consent=True, model="tiny:1b", document="Helg og høytid.",
+                 info=True, owner={"maker": "Norsk"}, approved=FAQ["approved"])
+    for extra, message in [(ENGLISH, faq.MISSING_EN), ([], faq.MISSING)]:
+        status, result = ui.request("/review", {"draft": draft}, extra=extra)
+        assert status == 200
+        cfg = tomllib.loads(result["config"])
+        assert cfg["knowledge"]["docs"]["missing"] == message
+        assert "faq_language" not in cfg
+        assert result["document"] == draft["document"] and result["details"]["maker"] == "Norsk"
+        assert faq.lookup(config.parse(cfg), "Pris?") == ("Gratis.", "faq")
+    ui.session.start.assert_not_called()
+
+
+def test_english_canonical_public_invitation_appears_on_start_and_status_only(ui):
+    key = Keys.generate().public
+    state = {"running": True, "open": True, "url": client.poke_url(key), "key": key}
+    ui.session.start.return_value = ui.session.status.return_value = state
+    expected = f"https://aisense.no/try-aamio#ask-a-model&to={hash_prefix(key)}&key={key}"
+    _, review = ui.request("/review", {"draft": PUBLIC}, extra=ENGLISH)
+    assert "ask_url" not in review
+    for path, data in [("/start", {"confirm": review["ticket"]}), ("/status", {})]:
+        assert ui.request(path, data, extra=ENGLISH) == (200, dict(state, ask_url=expected))
+    assert "ask_url" not in state
+    assert "ask_url" not in ui.request("/stop")[1]
+    ui.session.start.assert_called_once_with(review["config"], "")
+
+
+def test_ask_link_is_never_resolved_and_requires_exact_public_session(monkeypatch):
+    monkeypatch.setattr(client, "_ask_link", Mock(side_effect=AssertionError("no network")))
+    key = Keys.generate().public
+    public = dict(key=key, url=client.poke_url(key), open=True, running=True)
+    malformed = b64url(bytes(32))[:-1] + "B"
+    for change in (dict(open=False), dict(running=False), dict(url=""), dict(key=None),
+                   dict(key=client.ASK_ALIAS), dict(url=client.poke_url(Keys.generate().public)),
+                   dict(key=malformed, url=client.poke_url(malformed)), dict(url=public["url"] + "&extra=1")):
+        assert share_ui.ask_url({**public, **change}) == ""
+    client._ask_link.assert_not_called()
 
 
 def test_start_uses_only_the_exact_reviewed_text_once(ui, monkeypatch):

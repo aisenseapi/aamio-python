@@ -1,7 +1,8 @@
 """aamio-ollama on the command line.
 
     aamio-ollama init --config partner.toml [--home HOME --model MODEL] [--source FILE_OR_URL]
-    aamio-ollama share [--terminal | --no-browser | --config FILE] [--directory PATH]
+    aamio-ollama share [--terminal | --no-browser] [--lang nb|en] [--directory PATH]
+    aamio-ollama share --config FILE
     aamio-ollama knowledge sync|status --config partner.toml [--name NAME]
     aamio-ollama doctor --config partner.toml [--probe] [--keep-alive TIME]
     aamio-ollama run --config partner.toml [--keep-alive TIME]
@@ -690,6 +691,7 @@ def main(argv=None):
     mode.add_argument("--no-browser", action="store_true", help="print the private local URL without opening it")
     mode.add_argument("--config", metavar="FILE", help="run an existing configuration in the foreground")
     sharing.add_argument("--directory", metavar="PATH", help="parent directory for new shares (default: ~/.aamio-ollama)")
+    sharing.add_argument("--lang", choices=("nb", "en"), help="language for a new share (default: nb, Norwegian Bokmål)")
     setup = commands.add_parser("init", help="create a private configuration without creating keys or starting a worker")
     setup.add_argument("--config", default="partner.toml", help="new file to create (default: partner.toml)")
     setup.add_argument("--home", help="path to the aamio home, relative to the config")
@@ -759,6 +761,8 @@ switch back. No global changes and no fallback to our bot on failure.""")
         if args.config is not None:
             if args.directory:
                 sharing.error("--directory is only for new shares")
+            if args.lang is not None:
+                sharing.error("--lang is only for new shares. The saved configuration controls an existing bot.")
             return run(args.config)
         from .share_ui import launch
         return launch(args)

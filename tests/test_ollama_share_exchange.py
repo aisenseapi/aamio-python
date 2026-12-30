@@ -20,7 +20,8 @@ sys.path.insert(0, str(ROOT / "programs" / "ollama" / "src"))
 from aamio.client import write_address
 from aamio.crypto import is_envelope, presence_signing_input, thread_signing_input, verify
 from aamio.runtime import Runtime
-from aamio_ollama import client, share, share_session
+from aamio_ollama import client, faq, share, share_session
+from aamio_ollama.share_language import using
 from test_conversation_trace import Service
 
 
@@ -147,15 +148,24 @@ def local_service(monkeypatch, tmp_path):
 
 
 def test_private_share_answers_recipient_over_http_and_stops(tmp_path, local_service):
+    _private_exchange(tmp_path, local_service, "nb", "Når åpner dere?", "Vi åpner kl. 10 på lørdager.")
+
+
+def test_english_faq_miss_uses_saved_settings_in_a_real_child_process(tmp_path, local_service):
+    _private_exchange(tmp_path, local_service, "en", "Are you open on Sunday?", faq.MISSING_EN)
+
+
+def _private_exchange(tmp_path, local_service, lang, question, answer):
     host, service = local_service
-    question = "Når åpner dere?"
-    answer = "Vi åpner kl. 10 på lørdager."
     with (
         closing(Runtime(home=str(tmp_path / "mottaker"), host=host, archive=False, tags=[])) as recipient,
         closing(share_session.Session(tmp_path / "delinger")) as session,
     ):
-        draft = {"key": recipient.keys.public, "only": True, "approved": [{"question": question, "answer": answer}]}
-        _, text, document, _ = share.build(draft)
+        draft = {"key": recipient.keys.public, "only": True,
+                 "approved": [{"question": "Når åpner dere?", "answer": "Vi åpner kl. 10 på lørdager."}]}
+        with using(lang):
+            _, text, document, _ = share.build(draft)
+        # Only the saved TOML is available to the child, not the wizard locale.
         state = session.start(text, document)
         assert state["running"] and not state["open"] and not state["url"]
         recipient.partner_add("modell", state["key"])

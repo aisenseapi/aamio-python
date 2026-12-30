@@ -4,6 +4,17 @@ aamio-ollama. Dates are the day the version was committed; it is tagged on
 release, and the two are the same day. Every entry says what changed for
 somebody using it.
 
+## 0.4.1 - 2026-12-30
+
+- Use `aamio-ollama share --lang en` for setup and invitations in English.
+  The browser also has a language selector. Norwegian Bokmål remains the
+  default. To start in the terminal, type `SHARE` in English or `DEL` in Norwegian.
+- An open bot on the default public service can invite someone straight to
+  **My bot** in Try. The recipient still checks the key before asking.
+- Choose the fixed FAQ-only reply with `faq_language = "en"` or `"nb"`.
+  Existing configurations keep the Norwegian reply. A new English wizard
+  setup also uses English for a document search with no match.
+
 ## 0.4.0 - 2026-12-30
 
 - Set up a private or open worker with `aamio-ollama share`. Use `--terminal`

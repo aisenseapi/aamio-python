@@ -146,6 +146,7 @@ class Config:
     model_info: bool = False
     faq_only: bool = False
     faq: tuple[approved.Entry, ...] = ()
+    faq_language: str = "nb"
 
     @cached_property
     def faq_answers(self):
@@ -199,6 +200,7 @@ TEXTS = ("home", "model", "host", "board", "system", "poke_greeting", "default_k
 SWITCHES = ("allow_https", "open", "poke", "think", "faq_only", "model_info")
 KNOWN = set(NUMBERS) | set(TEXTS) | set(SWITCHES) | {
     "allowed_keys", "keep_alive", "router", "profiles", "instances", "knowledge", "metering", "customers", "faq",
+    "faq_language",
 }
 # Integers sent in a JSON receipt must remain exact in clients using IEEE 754 numbers.
 MAX_TOKENS = 2**53 - 1
@@ -688,10 +690,19 @@ def parse(raw, path="the configuration"):
         _knowledge(raw, path, values, problems)
     if "metering" in raw or "customers" in raw:
         _metering(raw, values, problems)
+    if "faq_language" in raw:
+        language = raw["faq_language"]
+        if not isinstance(language, str) or language not in approved.NOTICES:
+            problems.append('faq_language must be "nb" or "en"')
+        else:
+            values["faq_language"] = language
+        if not values.get("faq_only"):
+            problems.append("faq_language requires faq_only = true")
     if "faq" in raw or values.get("faq_only"):
         values["faq"] = approved.parse(raw.get("faq", []), values.get("faq_only", False),
                                        values.get("max_question_bytes", Config.max_question_bytes),
-                                       values.get("max_answer_bytes", Config.max_answer_bytes), problems)
+                                       values.get("max_answer_bytes", Config.max_answer_bytes), problems,
+                                       language=values.get("faq_language", Config.faq_language))
     if values.get("faq_only"):
         if values.get("router") and values["router"].enabled:
             problems.append("faq_only cannot be combined with router.enabled")

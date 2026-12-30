@@ -19,6 +19,7 @@ from aamio.crypto import Keys
 from aamio.runtime import Runtime
 from aamio_ollama import client, config, knowledge, share_session as share
 from aamio_ollama.share import build
+from aamio_ollama.share_language import using
 
 
 BASE = 'home = "vert"\nmodel = "liten:1b"\n'
@@ -196,6 +197,17 @@ def test_failed_start_is_reaped_and_redacted(session, child_stubs, stub):
     assert not state["url"] and not state["key"] and session._process is None
     assert "SENSITIVE" not in str(state) + str(caught.value)
     assert Path(state["config"]).exists()
+
+
+def test_failure_stage_is_translated_for_each_view_without_exposing_child_text(session, child_stubs):
+    child_stubs.append('Runtime.ensure_inbox = Mock(side_effect=RuntimeError("SENSITIVE"))')
+    with using("en"):
+        with pytest.raises(share.ShareError, match="Could not create the inbox") as caught:
+            session.start(OPEN)
+        assert session.status()["error"] == str(caught.value)
+        assert "Run aamio-ollama doctor --config partner.toml --probe" in str(caught.value)
+    assert "Kunne ikke opprette innboksen" in session.status()["error"]
+    assert "SENSITIVE" not in str(session.status()) + str(caught.value)
 
 
 def test_stop_cancels_a_pending_start_without_taking_over_another_session(session, monkeypatch, child_stubs):

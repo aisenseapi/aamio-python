@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>Del en modell · aamio-ollama</title>
+<title data-en="Share a model · aamio-ollama">Del en modell · aamio-ollama</title>
 <link rel="icon" href="data:,">
 <style>
 :root{--bg:#f6f7f2;--ink:#162e29;--muted:#556761;--teal:#076756;--line:#dce3db;--light:#eff5ef;--warm:#faeccc;--rust:#923c10}
@@ -14,7 +14,7 @@ body{background:var(--bg);color:var(--ink);font:16px/1.48 "Segoe UI",system-ui,s
 header,main,footer{width:min(1110px,93vw);margin:auto}
 header,footer,.row,nav,.actions,.logo,.label{display:flex;align-items:center;gap:12px}
 header,footer,.actions,.label{justify-content:space-between}
-header{padding:21px 0;border-bottom:1px solid var(--line)}
+header{flex-wrap:wrap;padding:21px 0;border-bottom:1px solid var(--line)}
 .logo{font-size:23px;font-weight:720;letter-spacing:-1px;gap:9px}.logo span{color:var(--muted);font-size:15px;letter-spacing:0;font-weight:500;margin-left:5px}
 .tag{background:#e5eee6;border:1px solid #d2e3d6;border-radius:30px;color:#24594e;font-size:13px;padding:5px 12px;font-weight:600}
 .tag:before{content:"";background:#358e6b;width:7px;height:7px;display:inline-block;border-radius:100%;margin-right:8px;vertical-align:2px}
@@ -90,151 +90,159 @@ input:disabled,select:disabled{background:#eee}
 #test .note{font-size:14px}
 .tag{text-align:center}
 #hostPath{user-select:all}
+#language{width:auto;margin:0 0 0 auto;font-size:14px;padding:6px 10px}
+@media(max-width:520px){.tag{margin-left:auto;width:100%}}
 @media(min-width:992px){aside{position:sticky;top:12px}}
 </style>
 </head>
 <body>
-<header><div class="logo"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#116553"/><path d="M8 21Q15 4 22 20L24 23" stroke="white" stroke-width="3.5" stroke-linecap="round" fill="none"/><circle cx="16" cy="21" r="3" fill="#c6ea9d"/></svg>aamio <span> / &nbsp; Ollama</span></div><div class="tag" id="badge">Ingen deling aktiv</div></header>
+<header><div class="logo"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#116553"/><path d="M8 21Q15 4 22 20L24 23" stroke="white" stroke-width="3.5" stroke-linecap="round" fill="none"/><circle cx="16" cy="21" r="3" fill="#c6ea9d"/></svg>aamio <span> / &nbsp; Ollama</span></div>
+<select id="language" aria-label="Språk / Language">
+<option value="nb" lang="nb">Norsk</option>
+<option value="en" lang="en">English</option>
+</select>
+<div class="tag" id="badge">Ingen deling aktiv</div></header>
 <main>
 <section id="active" hidden><h2 id="current" tabindex="-1">Delingen er aktiv</h2>
-<p id="running"></p><pre id="invite"></pre><button class="copy" data-copy="invite">Kopier invitasjon</button>
-<p id="keep">Hold terminalen åpen. Å lukke fanen stopper ikke delingen.</p>
-<details id="ownerDescription" hidden><summary>Opplysninger du kan dele med mottakeren</summary><pre id="description"></pre><button class="copy" data-copy="description">Kopier modellinfo</button></details>
-<p class="hint">Oppsettet blir liggende her etter stopp. Bruk samme fil for å beholde identitet, saldo og kø.</p><pre id="hostPath"></pre>
-<div class="row"><button id="stop">Stopp deling</button><button id="again" class="plain" hidden>Lag en ny deling</button></div></section>
+<p id="running"></p><pre id="invite"></pre><button class="copy" data-copy="invite" data-en="Copy invitation">Kopier invitasjon</button>
+<p class="hint" id="languageNote" data-en="Changing language here updates this page and the invitation. The running bot keeps its original settings.">Språkbytte her endrer siden og invitasjonen. Boten som kjører, beholder oppsettet sitt.</p>
+<p id="keep" data-en="Keep the terminal open. Closing this tab leaves sharing active.">Hold terminalen åpen. Å lukke fanen stopper ikke delingen.</p>
+<details id="ownerDescription" hidden><summary data-en="Information you can share with the recipient">Opplysninger du kan dele med mottakeren</summary><pre id="description"></pre><button class="copy" data-copy="description" data-en="Copy model details">Kopier modellinfo</button></details>
+<p class="hint" data-en="Your settings stay here when you stop sharing. Reuse this file to keep your identity, balance and queue.">Oppsettet blir liggende her etter stopp. Bruk samme fil for å beholde identitet, saldo og kø.</p><pre id="hostPath"></pre>
+<div class="row"><button id="stop">Stopp deling</button><button id="again" class="plain" hidden data-en="Set up a new share">Lag en ny deling</button></div></section>
 <p id="screen" class="error" role="alert"></p>
-<div id="wizard"><h1>Del en lokal modell</h1>
-<p>Velg hva den skal svare på, prøv den selv og bestem hvem som får spørre.</p>
-<noscript>Åpne siden med JavaScript aktivert for å lage oppsettet.</noscript>
+<div id="wizard"><h1 data-en="Share a local model">Del en lokal modell</h1>
+<p data-en="Choose what it can answer, try it yourself and decide who can ask.">Velg hva den skal svare på, prøv den selv og bestem hvem som får spørre.</p>
+<noscript><span lang="nb">Åpne siden med JavaScript aktivert for å lage oppsettet.</span> <span lang="en">Enable JavaScript to set up sharing.</span></noscript>
 <div class="layout">
 <article>
-<nav aria-label="Oppsett"><button aria-current="step"><b>1</b>Modell</button><i></i><button disabled><b>2</b>Kunnskap</button><i></i><button disabled><b>3</b>Tilgang</button><i></i><button disabled><b>4</b>Deling</button></nav>
+<nav aria-label="Oppsett"><button aria-current="step"><b>1</b><span data-en="Model">Modell</span></button><i></i><button disabled><b>2</b><span data-en="Knowledge">Kunnskap</span></button><i></i><button disabled><b>3</b><span data-en="Access">Tilgang</span></button><i></i><button disabled><b>4</b><span data-en="Share">Deling</span></button></nav>
 <section id="s1">
-<h2 tabindex="-1">Hvem skal svare?</h2>
-<p>Velg en lokal modell, eller svar bare med tekst du har godkjent.</p>
-<label class="option"><input type="checkbox" id="only"><span>Bare godkjente FAQ-svar<small>Ingen modell eller dokumentsøk. Spørsmål uten treff får et fast svar.</small></span></label>
+<h2 tabindex="-1" data-en="Who should answer?">Hvem skal svare?</h2>
+<p data-en="Choose a local model or use only answers you have approved.">Velg en lokal modell, eller svar bare med tekst du har godkjent.</p>
+<label class="option"><input type="checkbox" id="only"><span><span data-en="Approved FAQ answers only">Bare godkjente FAQ-svar</span><small data-en="No model or document search. Unmatched questions get a fixed reply.">Ingen modell eller dokumentsøk. Spørsmål uten treff får et fast svar.</small></span></label>
 <div id="modelsArea">
-<div class="label"><label for="model">Lokal modell</label><button class="subtle" id="refresh">Hent modeller på nytt</button></div>
-<input id="model" list="models" placeholder="F.eks. gemma3:1b" spellcheck="false" autocomplete="off" maxlength="128">
+<div class="label"><label for="model" data-en="Local model">Lokal modell</label><button class="subtle" id="refresh" data-en="Refresh models">Hent modeller på nytt</button></div>
+<input id="model" list="models" placeholder="F.eks. gemma3:1b" data-en-placeholder="For example, gemma3:1b" spellcheck="false" autocomplete="off" maxlength="128">
 <datalist id="models"></datalist><div class="row" id="modelChoices"></div>
 <p id="status" role="status"></p>
-<label class="option"><input id="auto" type="checkbox"><span>Automatisk modellvalg<small>Bruk en annen modell for lange spørsmål uten et ekstra modellkall.</small></span></label>
-<div id="autoFields" hidden><label for="second">Modell for lange spørsmål</label>
-<input id="second" list="models" maxlength="128" autocomplete="off" spellcheck="false" placeholder="Velg en annen installert modell">
-<label for="threshold">Bytt fra og med dette antallet tegn</label><input id="threshold" type="number" min="1" max="4096" value="240">
-<p class="hint">Lengden måles etter at mellomrom ytterst er fjernet. Ved behov kan du sette opp valg etter emne i en egen konfigurasjon.</p></div>
-<details id="transparency"><summary>Hva bygger modellen på?</summary>
-<p>Tekniske data gjelder hovedmodellen. Ved automatisk valg følger valgt modellnavn med svaret når det er plass. Du kan fylle ut opphavet hvis du har dokumentasjon.</p>
+<label class="option"><input id="auto" type="checkbox"><span><span data-en="Automatic model selection">Automatisk modellvalg</span><small data-en="Use another model for long questions without an extra model call.">Bruk en annen modell for lange spørsmål uten et ekstra modellkall.</small></span></label>
+<div id="autoFields" hidden><label for="second" data-en="Model for long questions">Modell for lange spørsmål</label>
+<input id="second" list="models" maxlength="128" autocomplete="off" spellcheck="false" placeholder="Velg en annen installert modell" data-en-placeholder="Choose another installed model">
+<label for="threshold" data-en="Switch at this many characters">Bytt fra og med dette antallet tegn</label><input id="threshold" type="number" min="1" max="4096" value="240">
+<p class="hint" data-en="Leading and trailing spaces do not count. To select by topic, use a custom configuration.">Lengden måles etter at mellomrom ytterst er fjernet. Ved behov kan du sette opp valg etter emne i en egen konfigurasjon.</p></div>
+<details id="transparency"><summary data-en="What is the model based on?">Hva bygger modellen på?</summary>
+<p data-en="These details describe the main model. With automatic selection, the reply includes the selected model name when space allows. Add information about its origin if you have documentation.">Tekniske data gjelder hovedmodellen. Ved automatisk valg følger valgt modellnavn med svaret når det er plass. Du kan fylle ut opphavet hvis du har dokumentasjon.</p>
 <div id="localData" class="note"></div>
-<label class="option"><input id="shareFacts" type="checkbox"><span>Ta med modellinfo ved deling<small>Åpne boter gir disse opplysningene til alle som tar kontakt. Se gjennom dem først.</small></span></label>
+<label class="option"><input id="shareFacts" type="checkbox"><span><span data-en="Share model details">Ta med modellinfo ved deling</span><small data-en="An open bot shows these details to anyone who contacts it. Review them first.">Åpne boter gir disse opplysningene til alle som tar kontakt. Se gjennom dem først.</small></span></label>
 <div id="declaration" hidden>
-<label for="origin">Hvordan ble modellen laget?</label>
-<select id="origin"><option value="">Ikke oppgitt</option><option>Trent fra grunnen</option><option>Videre forhåndstrent</option><option>Finjustert</option><option>Destillert</option><option>Slått sammen fra flere modeller</option><option>Annet</option></select>
-<label for="base">Grunnmodell og versjon</label><input id="base" maxlength="80" placeholder="Ikke oppgitt" autocomplete="off">
-<label for="maker">Utvikler av grunnmodellen</label><input id="maker" maxlength="65" placeholder="Ikke oppgitt" autocomplete="off">
-<label for="changes">Hvem tilpasset den, og med hvilke treningsdata?</label><input id="changes" maxlength="110" placeholder="Ikke oppgitt" autocomplete="off">
-<label for="parts">Andre modeller eller adaptere</label><input id="parts" maxlength="100" placeholder="Navn, versjon og bruk" autocomplete="off">
-<label for="license">Lisens og bruksbegrensninger</label><input id="license" maxlength="90" placeholder="Ikke oppgitt" autocomplete="off">
-<label for="source">Kilde til opplysningene</label><input id="source" maxlength="130" placeholder="F.eks. navn og revisjon på modellkortet" autocomplete="off">
-<p>Oppgi bare det du vet. La resten stå tomt. Ingen kilde åpnes automatisk. Opphavet gjelder hovedmodellen ved oppstart. Oppdater den hvis modellen endres.</p><p class="hint" id="budget"></p></div>
+<label for="origin" data-en="How was the model built?">Hvordan ble modellen laget?</label>
+<select id="origin"><option value="" data-en="Not specified">Ikke oppgitt</option><option data-en="Trained from scratch">Trent fra grunnen</option><option data-en="Continued pretraining">Videre forhåndstrent</option><option data-en="Fine-tuned">Finjustert</option><option data-en="Distilled">Destillert</option><option data-en="Merged from several models">Slått sammen fra flere modeller</option><option data-en="Other">Annet</option></select>
+<label for="base" data-en="Base model and version">Grunnmodell og versjon</label><input id="base" maxlength="80" placeholder="Ikke oppgitt" data-en-placeholder="Not specified" autocomplete="off">
+<label for="maker" data-en="Base model developer">Utvikler av grunnmodellen</label><input id="maker" maxlength="65" placeholder="Ikke oppgitt" data-en-placeholder="Not specified" autocomplete="off">
+<label for="changes" data-en="Who adapted it and what training data did they use?">Hvem tilpasset den, og med hvilke treningsdata?</label><input id="changes" maxlength="110" placeholder="Ikke oppgitt" data-en-placeholder="Not specified" autocomplete="off">
+<label for="parts" data-en="Other models or adapters">Andre modeller eller adaptere</label><input id="parts" maxlength="100" placeholder="Navn, versjon og bruk" data-en-placeholder="Name, version and use" autocomplete="off">
+<label for="license" data-en="Licence and restrictions">Lisens og bruksbegrensninger</label><input id="license" maxlength="90" placeholder="Ikke oppgitt" data-en-placeholder="Not specified" autocomplete="off">
+<label for="source" data-en="Source of these details">Kilde til opplysningene</label><input id="source" maxlength="130" placeholder="F.eks. navn og revisjon på modellkortet" data-en-placeholder="For example, model card name and revision" autocomplete="off">
+<p data-en="Enter only what you know. Leave the rest blank. Sources never open automatically. These details describe the main model at startup. Update them if the model changes.">Oppgi bare det du vet. La resten stå tomt. Ingen kilde åpnes automatisk. Opphavet gjelder hovedmodellen ved oppstart. Oppdater den hvis modellen endres.</p><p class="hint" id="budget"></p></div>
 </details>
 </div>
-<div class="note">Ingenting deles mens du prøver. Først i siste steg kan du starte en ny innboks hos aamio.</div>
-<div class="actions"><button id="next1">Velg kunnskap &nbsp; →</button></div>
+<div class="note" data-en="Local tests share nothing. You can create an aamio inbox in the last step.">Ingenting deles mens du prøver. Først i siste steg kan du starte en ny innboks hos aamio.</div>
+<div class="actions"><button id="next1" data-en="Choose knowledge  →">Velg kunnskap &nbsp; →</button></div>
 </section>
 <section id="s2" hidden>
-<h2 tabindex="-1">Hva kan den svare på?</h2>
-<p>Godkjente svar kommer først. Et spørsmål eller en alternativ formulering må stemme helt, bortsett fra store og små bokstaver og mellomrom.</p>
-<h3>Godkjente svar</h3>
+<h2 tabindex="-1" data-en="What can it answer?">Hva kan den svare på?</h2>
+<p data-en="Approved answers come first. Questions must match the wording of a question or one of its alternatives, ignoring case and whitespace.">Godkjente svar kommer først. Et spørsmål eller en alternativ formulering må stemme helt, bortsett fra store og små bokstaver og mellomrom.</p>
+<h3 data-en="Approved answers">Godkjente svar</h3>
 <div id="entries"></div>
-<div class="row" id="sample"><button class="plain" id="add">+ Nytt spørsmål</button><button class="plain" id="example">Prøv et eksempel</button></div>
-<div class="note" id="miss" hidden>Uten treff får mottakeren «Det står ikke i dokumentene jeg har fått.»</div>
+<div class="row" id="sample"><button class="plain" id="add" data-en="+ New question">+ Nytt spørsmål</button><button class="plain" id="example" data-en="Try an example">Prøv et eksempel</button></div>
+<div class="note" id="miss" hidden data-en="If nothing matches, the recipient gets “That isn't in the documents I was given.”">Uten treff får mottakeren «Det står ikke i dokumentene jeg har fått.»</div>
 <div id="docs">
-<details id="documentBox"><summary>Dokumentsøk ved spørsmål uten treff</summary>
-<p>Lim inn tekst eller velg en lokal Markdown- eller tekstfil. Modellen kan gjengi utdrag. En tom tekst lar modellen svare uten dokumenter.</p>
-<div class="row"><button class="plain" id="choose">Åpne .md eller .txt</button><input id="file" type="file" accept=".md,.txt" hidden></div>
-<div class="label"><label for="faq">Dokument i Markdown</label><span class="hint" id="count"></span></div>
-<textarea id="faq" spellcheck="false" rows="7" placeholder="# Åpningstider&#10;Vi har åpent mandag til fredag fra 9 til 16."></textarea>
-<p class="hint">Teksten kan bli gjengitt i svar. Bruk bare materiale som kan deles med alle som får tilgang.</p>
-<div class="note" id="searchNote" hidden>Søket trenger <code>embeddinggemma</code> i Ollama. Hvis den mangler, kan du hente den med <code>ollama pull embeddinggemma</code>. Prøv også et spørsmål utenfor teksten. Et søketreff er ingen garanti for riktig svar.</div>
+<details id="documentBox"><summary data-en="Search documents when no answer matches">Dokumentsøk ved spørsmål uten treff</summary>
+<p data-en="Paste text or choose a local Markdown or text file. The model can quote passages. Leave blank to let it answer without documents.">Lim inn tekst eller velg en lokal Markdown- eller tekstfil. Modellen kan gjengi utdrag. En tom tekst lar modellen svare uten dokumenter.</p>
+<div class="row"><button class="plain" id="choose" data-en="Open .md or .txt">Åpne .md eller .txt</button><input id="file" type="file" accept=".md,.txt" hidden></div>
+<div class="label"><label for="faq" data-en="Markdown document">Dokument i Markdown</label><span class="hint" id="count"></span></div>
+<textarea id="faq" spellcheck="false" rows="7" placeholder="# Åpningstider&#10;Vi har åpent mandag til fredag fra 9 til 16." data-en-placeholder="# Opening hours&#10;We open Monday to Friday from 9 am to 4 pm."></textarea>
+<p class="hint" data-en="Replies can quote this text. Use only material you can share with everyone who has access.">Teksten kan bli gjengitt i svar. Bruk bare materiale som kan deles med alle som får tilgang.</p>
+<div class="note" id="searchNote" hidden><span data-en="Search requires ">Søket trenger </span><code>embeddinggemma</code><span data-en=" in Ollama. To install it, run "> i Ollama. Hvis den mangler, kan du hente den med </span><code>ollama pull embeddinggemma</code><span data-en=". Try a question the text does not cover as well. A search match cannot guarantee a correct answer.">. Prøv også et spørsmål utenfor teksten. Et søketreff er ingen garanti for riktig svar.</span></div>
 </details></div>
-<p class="hint">Bruk bare innhold alle mottakerne kan lese. Velg «Prøv lokalt» for å kontrollere svaret.</p>
-<div class="actions"><button class="plain" data-back="1">Tilbake</button><button id="next2">Velg tilgang &nbsp; →</button></div>
+<p class="hint" data-en="Use only content all recipients may read. Select “Try locally” to check the answer.">Bruk bare innhold alle mottakerne kan lese. Velg «Prøv lokalt» for å kontrollere svaret.</p>
+<div class="actions"><button class="plain" data-back="1" data-en="Back">Tilbake</button><button id="next2" data-en="Choose access  →">Velg tilgang &nbsp; →</button></div>
 </section>
 <section id="s3" hidden>
-<h2 tabindex="-1">Hvem får spørre?</h2>
-<p>Begge valgene bruker aamio over HTTPS. Ollama-porten forblir lokal.</p>
+<h2 tabindex="-1" data-en="Who can ask?">Hvem får spørre?</h2>
+<p data-en="Both options use aamio over HTTPS. The Ollama port stays local.">Begge valgene bruker aamio over HTTPS. Ollama-porten forblir lokal.</p>
 <div class="cards">
-<label class="option"><input type="radio" name="access" value="private" checked><span>Én fast mottaker<small>Bare den registrerte nøkkelen slipper til. Du kan sette grenser for forbruk.</small></span></label>
-<label class="option"><input type="radio" name="access" value="open"><span>Alle med kontaktlenken<small>Også fremmede som får tak i den offentlige nøkkelen, kan spørre gratis.</small></span></label>
+<label class="option"><input type="radio" name="access" value="private" checked><span><span data-en="One trusted recipient">Én fast mottaker</span><small data-en="Only the key you register can ask. You can limit usage.">Bare den registrerte nøkkelen slipper til. Du kan sette grenser for forbruk.</small></span></label>
+<label class="option"><input type="radio" name="access" value="open"><span><span data-en="Anyone with the contact link">Alle med kontaktlenken</span><small data-en="Anyone who gets the public key, including strangers, can ask for free.">Også fremmede som får tak i den offentlige nøkkelen, kan spørre gratis.</small></span></label>
 </div>
 <div id="privateBox">
-<label for="key">Mottakerens offentlige nøkkel</label><input id="key" placeholder="Hele nøkkelen på 43 tegn" spellcheck="false" autocomplete="off">
-<details><summary>Hvor finner mottakeren nøkkelen?</summary>
-<p>Be mottakeren installere aamio-ollama og kjøre dette i en ny mappe. Første kommando oppretter en innboks hos aamio.</p>
+<label for="key" data-en="Recipient’s public key">Mottakerens offentlige nøkkel</label><input id="key" placeholder="Hele nøkkelen på 43 tegn" data-en-placeholder="Full 43-character key" spellcheck="false" autocomplete="off">
+<details><summary data-en="Where can the recipient find the key?">Hvor finner mottakeren nøkkelen?</summary>
+<p data-en="Ask the recipient to install aamio-ollama and run these commands in a new folder. The first creates an aamio inbox.">Be mottakeren installere aamio-ollama og kjøre dette i en ny mappe. Første kommando oppretter en innboks hos aamio.</p>
 <pre id="receiver">aamio --home ./min-terminal init --archive off
-aamio --home ./min-terminal whoami</pre><button class="copy" data-copy="receiver">Kopier kommandoer</button>
-<p>Be om verdien i <code>key</code>. Sammenlign den via en kanal dere stoler på. Hold nøkkelfilene private på hver maskin.</p>
+aamio --home ./min-terminal whoami</pre><button class="copy" data-copy="receiver" data-en="Copy commands">Kopier kommandoer</button>
+<p><span data-en="Ask for the value of ">Be om verdien i </span><code>key</code><span data-en=". Compare it over a channel you trust. Keep the key files private on each device.">. Sammenlign den via en kanal dere stoler på. Hold nøkkelfilene private på hver maskin.</span></p>
 </details>
-<label class="option" id="meterLabel"><input id="meter" type="checkbox"><span>Sett en kvote og gi kvittering<small>Kvitteringen viser valgt modell. Faste FAQ-svar bruker ingen tokens. Betaling avtales separat.</small></span></label>
+<label class="option" id="meterLabel"><input id="meter" type="checkbox"><span><span data-en="Set a quota and issue receipts">Sett en kvote og gi kvittering</span><small data-en="The receipt shows the selected model. Approved FAQ answers use no tokens. Arrange payment separately.">Kvitteringen viser valgt modell. Faste FAQ-svar bruker ingen tokens. Betaling avtales separat.</small></span></label>
 <div id="limits" hidden>
-<label for="daily">Spørsmål per døgn (UTC)</label><input id="daily" type="number" min="1" max="10000" value="30">
-<label for="inTokens">Startsaldo for inngående tokens</label><input id="inTokens" type="number" min="1" max="100000000" value="100000">
-<label for="outTokens">Startsaldo for utgående tokens</label><input id="outTokens" type="number" min="1" max="100000000" value="30000">
-<p>Startsaldo brukes én gang per nøkkel. Senere påfyll gjøres med <code>credit</code>.</p></div>
+<label for="daily" data-en="Questions per day (UTC)">Spørsmål per døgn (UTC)</label><input id="daily" type="number" min="1" max="10000" value="30">
+<label for="inTokens" data-en="Initial input token balance">Startsaldo for inngående tokens</label><input id="inTokens" type="number" min="1" max="100000000" value="100000">
+<label for="outTokens" data-en="Initial output token balance">Startsaldo for utgående tokens</label><input id="outTokens" type="number" min="1" max="100000000" value="30000">
+<p><span data-en="The initial balance applies once per key. To top up later, use ">Startsaldo brukes én gang per nøkkel. Senere påfyll gjøres med </span><code>credit</code>.</p></div>
 </div>
 <div id="openBox" hidden>
-<div class="warn">30 spørsmål per nøkkel og 200 totalt per UTC-døgn. En person kan opprette flere nøkler. Et poke er synlig på den offentlige tavlen. Svar kan inneholde hele avsnitt fra dokumentet.</div>
-<label class="option"><input type="checkbox" id="consent"><span>Jeg vil at også ukjente skal kunne spørre når jeg starter boten.</span></label>
+<div class="warn" data-en="30 questions per key and 200 total per UTC day. One person can create several keys. Pokes appear on the public board. Replies may include entire paragraphs from the document.">30 spørsmål per nøkkel og 200 totalt per UTC-døgn. En person kan opprette flere nøkler. Et poke er synlig på den offentlige tavlen. Svar kan inneholde hele avsnitt fra dokumentet.</div>
+<label class="option"><input type="checkbox" id="consent"><span data-en="I want to let strangers ask questions when I start the bot.">Jeg vil at også ukjente skal kunne spørre når jeg starter boten.</span></label>
 </div>
-<div class="actions"><button class="plain" data-back="2">Tilbake</button><button id="next3">Kontroller oppsett &nbsp; →</button></div>
+<div class="actions"><button class="plain" data-back="2" data-en="Back">Tilbake</button><button id="next3">Kontroller oppsett &nbsp; →</button></div>
 </section>
 <section id="s4" hidden>
-<h2 tabindex="-1">Klar til å dele?</h2>
-<p>Kontroller hvem som får spørre og hvilke svar de kan få.</p>
+<h2 tabindex="-1" data-en="Ready to share?">Klar til å dele?</h2>
+<p data-en="Check who can ask and what answers they can get.">Kontroller hvem som får spørre og hvilke svar de kan få.</p>
 <div class="note" id="summary"></div>
-<p id="untested" class="warn">Du har ikke prøvd dette oppsettet ennå. Prøv gjerne et spørsmål med kjent svar før du starter.</p>
-<details><summary>Se eller lagre filene for manuell bruk</summary><pre id="toml"></pre>
+<p id="untested" class="warn" data-en="You haven’t tested these settings yet. Try a question you know the answer to before you start.">Du har ikke prøvd dette oppsettet ennå. Prøv gjerne et spørsmål med kjent svar før du starter.</p>
+<details><summary data-en="View or save files for manual setup">Se eller lagre filene for manuell bruk</summary><pre id="toml"></pre>
 <div class="row"><button class="plain" id="downloadConfig">↓ partner.toml</button><button class="plain" id="downloadFaq">↓ faq.md</button></div>
-<p>Ved manuell bruk må du selv opprette hjemmet, legge til eventuell partner og indeksere dokumentet. Oppbevar filene privat.</p></details>
-<p>Start oppretter en egen mappe, identitet og innboks hos aamio. Vertens partnerarkiv er av. Køen beholder besvarte spørsmål lokalt, normalt i 48 timer etter ferdig behandling. Indeks og eventuelle saldoposter blir liggende.</p>
-<p id="publicWarn" class="warn" hidden>Dette åpner boten for ukjente. Modellopplysninger du deler kan leses av alle som tar kontakt.</p>
+<p data-en="For manual setup, create the home directory, add any partner and index your document yourself. Keep the files private.">Ved manuell bruk må du selv opprette hjemmet, legge til eventuell partner og indeksere dokumentet. Oppbevar filene privat.</p></details>
+<p data-en="Starting creates a separate folder, identity and aamio inbox. The host’s partner archive is off. The queue keeps answered questions locally, usually for 48 hours after completion. The index and any balance records remain.">Start oppretter en egen mappe, identitet og innboks hos aamio. Vertens partnerarkiv er av. Køen beholder besvarte spørsmål lokalt, normalt i 48 timer etter ferdig behandling. Indeks og eventuelle saldoposter blir liggende.</p>
+<p id="publicWarn" class="warn" hidden data-en="This opens the bot to strangers. Anyone who contacts it can read the model details you share.">Dette åpner boten for ukjente. Modellopplysninger du deler kan leses av alle som tar kontakt.</p>
 <button id="start">Start privat deling</button>
-<div class="actions"><button class="plain" data-back="3">Endre tilgang</button></div>
+<div class="actions"><button class="plain" data-back="3" data-en="Change access">Endre tilgang</button></div>
 </section>
 <div id="issue" class="error" role="alert" tabindex="-1" hidden></div>
 </article>
 <aside id="test">
-<div class="band"><h2>Prøv selv</h2><p>Kun på denne maskinen</p>
+<div class="band"><h2 data-en="Try it yourself">Prøv selv</h2><p data-en="On this device only">Kun på denne maskinen</p>
 <svg width="71" height="43" viewBox="0 0 71 43" aria-hidden="true" fill="none"><g stroke="currentColor" stroke-width="1.6"><path d="M6 23H19L26 9H45L54 23H66M19 23L26 36H45L54 23"/><circle cx="35.5" cy="22.5" r="6"/></g><g fill="currentColor"><circle cx="6" cy="23" r="4"/><circle cx="66" cy="23" r="4"/><circle cx="26" cy="9" r="3"/><circle cx="45" cy="36" r="3"/></g></svg>
 </div>
 <div class="body">
-<label for="question">Ditt spørsmål</label>
-<textarea id="question" rows="3" placeholder="Hva vil du spørre om?">Hva er 14 pluss 19? Svar kun med tallet.</textarea>
+<label for="question" data-en="Your question">Ditt spørsmål</label>
+<textarea id="question" rows="3" placeholder="Hva vil du spørre om?" data-en-placeholder="What would you like to ask?">Hva er 14 pluss 19? Svar kun med tallet.</textarea>
 <p class="hint" id="testTitle"></p>
 <button id="try">Prøv lokalt &nbsp; ↗</button>
 <p role="status" class="error" id="testError"></p>
 <div aria-live="polite"><div class="response" id="response" hidden>
 <h3 id="responseTitle">Svar</h3><p id="answer" dir="auto"></p><p id="testSource"></p>
 </div></div>
-<details id="infoCard" hidden><summary>Modellinfo</summary>
-<p class="strong">Valgt oppsett</p><div id="settingsTable"></div>
-<p class="strong" id="observedLabel">Hentet fra lokal Ollama</p><div id="infoTable"></div>
-<p class="strong">Oppgitt av eieren</p><div id="ownerTable"></div>
-<p class="hint">Slik kan opplysningene vises ved et svar. En signatur bekrefter avsenderens nøkkel. Den beviser ikke hvilke modellvekter som kjørte.</p></details>
-<details><summary>Hva blir lagret?</summary>
-<p>Faste svar behandles uten modell. Ved generering brukes lokal Ollama. En midlertidig søkeindeks slettes når prøven er ferdig. Lokalprøven oppretter ingen samtalehistorikk. Nettleseren og programmer på maskinen kan beholde spor.</p>
-<p>En nedlastet FAQ og et oppsett blir liggende hos deg. Hold oppsett, nøkler og indeksen private. Del bare invitasjonen.</p></details>
+<details id="infoCard" hidden><summary data-en="Model details">Modellinfo</summary>
+<p class="strong" data-en="Selected settings">Valgt oppsett</p><div id="settingsTable"></div>
+<p class="strong" id="observedLabel" data-en="From local Ollama">Hentet fra lokal Ollama</p><div id="infoTable"></div>
+<p class="strong" data-en="Provided by the owner">Oppgitt av eieren</p><div id="ownerTable"></div>
+<p class="hint" data-en="This is how the details may appear with an answer. A signature confirms the sender’s key. It cannot prove which model weights were used.">Slik kan opplysningene vises ved et svar. En signatur bekrefter avsenderens nøkkel. Den beviser ikke hvilke modellvekter som kjørte.</p></details>
+<details><summary data-en="What gets saved?">Hva blir lagret?</summary>
+<p data-en="Fixed answers use no model. Local Ollama generates other replies. The temporary search index is deleted after the test. Local tests create no chat history. Your browser and other apps may keep traces.">Faste svar behandles uten modell. Ved generering brukes lokal Ollama. En midlertidig søkeindeks slettes når prøven er ferdig. Lokalprøven oppretter ingen samtalehistorikk. Nettleseren og programmer på maskinen kan beholde spor.</p>
+<p data-en="Downloaded FAQ and configuration files stay on your device. Keep settings, keys and the index private. Share only the invitation.">En nedlastet FAQ og et oppsett blir liggende hos deg. Hold oppsett, nøkler og indeksen private. Del bare invitasjonen.</p></details>
 </div>
 </aside>
 </div>
 </div>
 </main>
-<footer><span>aamio-ollama 0.4.0</span><span>Stopp med Ctrl+C i terminalen</span></footer>
+<footer><span>aamio-ollama 0.4.1</span><span data-en="Press Ctrl+C in the terminal to stop">Stopp med Ctrl+C i terminalen</span></footer>
 <template id="faqRow"><div class="faqItem">
-<div class="label"><label>Spørsmål</label><button class="subtle remove">Fjern</button></div><input class="entryQ" autocomplete="off">
-<label>Godkjent svar<textarea class="entryA" rows="2"></textarea></label>
-<label>Andre formuleringer <small>Én per linje, valgfritt</small><textarea class="entryAliases" rows="2"></textarea></label>
+<div class="label"><label data-en="Question">Spørsmål</label><button class="subtle remove" data-en="Remove">Fjern</button></div><input class="entryQ" autocomplete="off">
+<label><span data-en="Approved answer">Godkjent svar</span><textarea class="entryA" rows="2"></textarea></label>
+<label><span data-en="Alternative wording ">Andre formuleringer </span><small data-en="One per line, optional">Én per linje, valgfritt</small><textarea class="entryAliases" rows="2"></textarea></label>
 </div></template>
 <script>
 "use strict";
@@ -252,8 +260,74 @@ const openMode=()=>document.querySelector("input[name=access]:checked").value===
 const metered=()=>!only() && !openMode() && $("meter").checked;
 const selected=()=>!only() && $("shareFacts").checked;
 const quote=JSON.stringify;
-const labels={model:"Modell",family:"Familie",architecture:"Arkitektur",parameters:"Parametre",quantization:"Kvantisering",parent:"Ollamas grunnmodell",digest:"Ollama-digest"};
-const fields={origin:"Utvikling",base:"Grunnmodell",maker:"Utvikler",changes:"Tilpasning og data",parts:"Andre komponenter",license:"Lisens og vilkår",source:"Dokumentasjon"};
+const language=$("language");
+const tr=(nb,en)=>document.documentElement.lang==="en"?en:nb;
+let labels,fields,activeState=null,modelCount=null,questionEdited=false;
+const initialQuestion=$("question").value;
+
+function localize(){
+  // Only translate explicitly marked UI nodes, never values supplied by the operator or a model.
+  document.documentElement.lang=language.value;
+  for(const root of [document,$("faqRow").content]){
+    for(const e of root.querySelectorAll("[data-en]")){
+      e.dataset.nb ??= e.textContent;
+      e.textContent=tr(e.dataset.nb,e.dataset.en);
+    }
+  }
+  for(const e of document.querySelectorAll("[data-en-placeholder]")){
+    e.dataset.nbPlaceholder ??= e.placeholder;
+    e.placeholder=tr(e.dataset.nbPlaceholder,e.dataset.enPlaceholder);
+  }
+  document.querySelector("nav").setAttribute("aria-label",tr("Oppsett","Setup"));
+  labels={
+    model:tr("Modell","Model"),family:tr("Familie","Family"),architecture:tr("Arkitektur","Architecture"),
+    parameters:tr("Parametre","Parameters"),quantization:tr("Kvantisering","Quantization"),
+    parent:tr("Ollamas grunnmodell","Ollama base model"),digest:tr("Ollama-digest","Ollama digest")
+  };
+  fields={
+    origin:tr("Utvikling","Development"),base:tr("Grunnmodell","Base model"),maker:tr("Utvikler","Developer"),
+    changes:tr("Tilpasning og data","Adaptation and data"),parts:tr("Andre komponenter","Other components"),
+    license:tr("Lisens og vilkår","Licence and terms"),source:tr("Dokumentasjon","Documentation")
+  };
+  if(!questionEdited)$("question").value=tr(initialQuestion,"What is 14 plus 19? Reply with the number only.");
+  text("badge",tr("Ingen deling aktiv","No active share"));
+  text("next3",tr("Kontroller oppsett  →","Review settings  →"));
+  text("stop",tr("Stopp deling","Stop sharing"));
+  text("try",working?tr("Prøver lokalt …","Testing locally …"):tr("Prøv lokalt  ↗","Try locally  ↗"));
+  if(facts)table("localData",Object.entries(labels).map(([k,v])=>[v,facts[k]]));
+  else text("localData",tr("Velg en lokal modell for å hente tekniske data.","Choose a local model to see its details."));
+  if(modelCount!==null)showModels();
+  else text("status",$("refresh").disabled?tr("Ser etter lokale svarmodeller …","Looking for local models …"):"");
+}
+language.onchange=()=>{
+  if(busy||$("stop").disabled){language.value=document.documentElement.lang;return}
+  localize();
+  if(!token)return missingToken();
+  if(activeState){
+    display(activeState);
+    // A stopped worker has no more scheduled polls. Fetch its notice in the selected language.
+    if(activeState.error&&!activeState.running)checkStatus();
+    return;
+  }
+  // The language determines the reply to an unmatched question. Review that new setting explicitly.
+  discardReview();
+  if(step===4)go(3);
+};
+function discardReview(){
+  ticket="";lastDraft=null;lastDetails=null;
+  $("consent").checked=false;
+  text("toml","");text("summary","");
+  changed();
+}
+function missingToken(){
+  show("wizard",false);
+  text("screen",tr("Åpne hele adressen fra aamio-ollama share, inkludert delen etter #.","Open the full address from aamio-ollama share, including everything after #."));
+}
+function showModels(){
+  text("status",modelCount===1?tr("Én lokal svarmodell funnet.","Found one local model."):
+    modelCount?modelCount+tr(" lokale svarmodeller funnet. Velg et navn fra listen."," local models found. Choose one from the list."):
+    tr("Ingen lokale svarmodeller funnet. Sjekk ollama list og installer en svarmodell.","No local chat models found. Check ollama list and install a chat model."));
+}
 let facts=null, step=1, revision=0, working=false, verified=false;
 const nodes=[...document.querySelectorAll("nav button")];
 const validKey=k=>/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(k);
@@ -272,7 +346,7 @@ function table(target,pairs){
   const list=document.createElement("dl");
   for(const [key,value] of pairs){
     const a=document.createElement("dt"),b=document.createElement("dd");
-    a.textContent=key;b.textContent=value||"Ikke oppgitt";b.dir="auto";
+    a.textContent=key;b.textContent=value||tr("Ikke oppgitt","Not specified");b.dir="auto";
     list.append(a,b);
   }
   $(target).replaceChildren(list);
@@ -282,7 +356,7 @@ function data(){
   const values={model:model()};
   for(const key of Object.keys(labels))if(observed[key])values[key]=observed[key];
   for(const key of Object.keys(fields))if($(key).value.trim())values[key]=$(key).value.trim();
-  values.lookup=faq()?"FAQ · embeddinggemma":"Av";
+  values.lookup=faq()?"FAQ · embeddinggemma":tr("Av","Off");
   return values;
 }
 function greeting(){
@@ -311,17 +385,17 @@ function disclosure(){
     return;
   }
   const d=data();
-  text("budget",bytes(greeting())+" / 1000 byte for en åpen bot");
-  table("settingsTable",[["Modell",d.model],["Dokumentsøk",d.lookup]]);
+  text("budget",bytes(greeting())+tr(" / 1000 byte for en åpen bot"," / 1000 bytes for an open bot"));
+  table("settingsTable",[[tr("Modell","Model"),d.model],[tr("Dokumentsøk","Document search"),d.lookup]]);
   const rows=Object.entries(labels).filter(([k])=>k!=="model"&&d[k]).map(([k,v])=>[v,d[k]]);
   show("observedLabel",rows.length>0);table("infoTable",rows);
   table("ownerTable",Object.entries(fields).map(([k,v])=>[v,d[k]]));
 }
 function changed(){
   revision++;verified=false;show("response",false);show("untested",true);text("testError","");text("answer","");
-  show("searchNote",!!faq());text("count",bytes($("faq").value)+" / 16 000 byte");
-  const base=model()||"Velg en modell i første steg";
-  text("testTitle",only()?"Bare godkjente svar":base+(auto()?" · Automatisk valg":"")+(faq()?" · Med dokumentsøk":""));
+  show("searchNote",!!faq());text("count",bytes($("faq").value)+tr(" / 16 000 byte"," / 16,000 bytes"));
+  const base=model()||tr("Velg en modell i første steg","Choose a model in the first step");
+  text("testTitle",only()?tr("Bare godkjente svar","Approved answers only"):base+(auto()?tr(" · Automatisk valg"," · Automatic selection"):"")+(faq()?tr(" · Med dokumentsøk"," · With document search"):""));
   disclosure();error("");
 }
 function go(n){
@@ -341,13 +415,13 @@ document.querySelectorAll("[data-back]").forEach(b=>b.onclick=()=>go(+b.dataset.
 async function call(endpoint,body){
   const ctrl=new AbortController(), timer=setTimeout(()=>ctrl.abort(),endpoint==="start"?460000:endpoint==="preview"?220000:40000);
   try{
-    const response=await fetch("/"+endpoint,{method:"POST",headers:{"Content-Type":"application/json","X-Aamio-Share":token},body:quote(body),signal:ctrl.signal,credentials:"omit",redirect:"error"});
+    const response=await fetch("/"+endpoint,{method:"POST",headers:{"Content-Type":"application/json","X-Aamio-Share":token,"X-Aamio-Language":language.value},body:quote(body),signal:ctrl.signal,credentials:"omit",redirect:"error"});
     const result=await response.json();
-    if(!response.ok)throw new Error(result.error||"Prøv på nytt.");
+    if(!response.ok)throw Object.assign(new Error(result.error||tr("Prøv på nytt.","Try again.")),{status:response.status});
     return result;
   }catch(e){
-    if(e.name==="AbortError")throw new Error("Tidsfristen gikk ut. Prøv igjen med en mindre modell.");
-    if(e instanceof TypeError)throw new Error("Ingen kontakt med veiviseren. Sjekk at aamio-ollama share kjører.");
+    if(e.name==="AbortError")throw new Error(tr("Tidsfristen gikk ut. Prøv igjen med en mindre modell.","The request timed out. Try a smaller model."));
+    if(e instanceof TypeError)throw new Error(tr("Ingen kontakt med veiviseren. Sjekk at aamio-ollama share kjører.","Could not reach the wizard. Check that aamio-ollama share is running."));
     throw e;
   }finally{clearTimeout(timer)}
 }
@@ -355,7 +429,7 @@ function action(label,onclick){
   const b=document.createElement("button");b.className="chip";b.textContent=label;b.onclick=onclick;return b;
 }
 async function refresh(){
-  $("refresh").disabled=true;text("status","Ser etter lokale svarmodeller …");
+  modelCount=null;$("refresh").disabled=true;text("status",tr("Ser etter lokale svarmodeller …","Looking for local models …"));
   $("models").replaceChildren();$("modelChoices").replaceChildren();
   try{
     const {models}=await call("models",{});
@@ -363,7 +437,7 @@ async function refresh(){
       $("models").append(new Option(name,name));
       if($("modelChoices").childElementCount<5)$("modelChoices").append(action(name,()=>{$("model").value=name;modelChanged();readFacts()}));
     }
-    text("status",models.length===1?"Én lokal svarmodell funnet.":models.length?models.length+" lokale svarmodeller funnet. Velg et navn fra listen.":"Ingen lokale svarmodeller funnet. Sjekk ollama list og installer en svarmodell.");
+    modelCount=models.length;showModels();
   }catch(e){text("status",e.message)}
   finally{$("refresh").disabled=false}
   if(validModel() && $("transparency").open)readFacts();
@@ -372,13 +446,13 @@ function modelChanged(){
   facts=null;
   for(const key of Object.keys(fields))$(key).value="";
   $("shareFacts").checked=false;$("consent").checked=false;
-  text("localData","Velg en lokal modell for å hente tekniske data.");
+  text("localData",tr("Velg en lokal modell for å hente tekniske data.","Choose a local model to see its details."));
   changed();
 }
 async function readFacts(){
   if(!validModel()||!$("transparency").open)return;
   const name=model();
-  text("localData","Leser modellinformasjon …");
+  text("localData",tr("Leser modellinformasjon …","Reading model details …"));
   try{
     const item=await call("facts",{model:name});
     if(model()!==name||step!==1||item.model!==name)return;
@@ -390,7 +464,6 @@ $("model").oninput=modelChanged;
 $("model").onchange=readFacts;
 $("refresh").onclick=refresh;
 $("shareFacts").onchange=disclosure;
-for(const key of Object.keys(fields))$(key).oninput=disclosure;
 function mode(){
   show("modelsArea",!only());show("autoFields",auto());
   show("meterLabel",!only());show("docs",!only());show("miss",only());
@@ -401,8 +474,8 @@ function mode(){
 $("only").onchange=mode;$("auto").onchange=mode;
 $("threshold").oninput=changed;$("second").oninput=changed;
 $("next1").onclick=()=>{
-  if(!only() && !validModel())return error("Velg en installert lokal svarmodell.");
-  if(auto() && (!$("second").value.trim() || $("second").value.trim()===model() || !$("threshold").value || !$("threshold").checkValidity()))return error("Velg to ulike modeller og en grense fra 1 til 4096 tegn.");
+  if(!only() && !validModel())return error(tr("Velg en installert lokal svarmodell.","Choose an installed local chat model."));
+  if(auto() && (!$("second").value.trim() || $("second").value.trim()===model() || !$("threshold").value || !$("threshold").checkValidity()))return error(tr("Velg to ulike modeller og en grense fra 1 til 4096 tegn.","Choose two different models and a threshold between 1 and 4096 characters."));
   go(2);
 };
 function addEntry(q="",a="",aka=""){
@@ -417,50 +490,50 @@ function addEntry(q="",a="",aka=""){
 }
 $("add").onclick=()=>addEntry();
 $("example").onclick=()=>{
-  const q="Hva koster et dekkskift?";
-  if(!draft().approved.some(row=>row.question===q))addEntry(q,"240 kroner per hjul. Dekk kommer i tillegg.","Hva er prisen på dekkskift?");
-  $("question").value=q;changed();
+  const q=tr("Hva koster et dekkskift?","How much is a tyre change?");
+  if(!draft().approved.some(row=>row.question===q))addEntry(q,tr("240 kroner per hjul. Dekk kommer i tillegg.","NOK 240 per wheel. Tyres cost extra."),tr("Hva er prisen på dekkskift?","What does a tyre change cost?"));
+  questionEdited=true;$("question").value=q;changed();
 };
 $("choose").onclick=()=>$("file").click();
 $("file").onchange=async()=>{
   const file=$("file").files[0];$("file").value="";
   if(!file)return;
-  if(!/\.(txt|md)$/i.test(file.name)||file.size>16000)return error("Velg en UTF-8-tekstfil i .md eller .txt på inntil 16 000 byte.");
+  if(!/\.(txt|md)$/i.test(file.name)||file.size>16000)return error(tr("Velg en UTF-8-tekstfil i .md eller .txt på inntil 16 000 byte.","Choose a UTF-8 .md or .txt file of up to 16,000 bytes."));
   try{
     const s=new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer());
     if(step!==2)return;
-    if(invalid(s))return error("Filen inneholder ugyldig tekst.");
-    if(faq()&&!confirm("Erstatte teksten med filen?"))return;
+    if(invalid(s))return error(tr("Filen inneholder ugyldig tekst.","The file contains invalid text."));
+    if(faq()&&!confirm(tr("Erstatte teksten med filen?","Replace the text with the file contents?")))return;
     $("faq").value=s;changed();
-  }catch{error("Kan ikke lese filen. Lagre som UTF-8 og prøv igjen.")}
+  }catch{error(tr("Kan ikke lese filen. Lagre som UTF-8 og prøv igjen.","Cannot read the file. Save as UTF-8 and try again."))}
 };
-$("faq").oninput=changed;$("question").oninput=changed;
+$("faq").oninput=changed;$("question").oninput=()=>{questionEdited=true;changed()};
 const validFaq=()=>!invalid($("faq").value)&&bytes($("faq").value)<=16000;
 $("next2").onclick=()=>{
-  if(!only()&&!validFaq())return error("Bruk inntil 16 000 byte i dokumentet.");
+  if(!only()&&!validFaq())return error(tr("Bruk inntil 16 000 byte i dokumentet.","Keep the document within 16,000 bytes."));
   const entries=draft().approved;
-  if(only()&&!entries.length)return error("Legg til minst ett godkjent svar.");
-  if(entries.some(x=>!x.question.trim()||!x.answer.trim()))return error("Fyll ut spørsmål og svar, eller fjern den tomme raden.");
+  if(only()&&!entries.length)return error(tr("Legg til minst ett godkjent svar.","Add at least one approved answer."));
+  if(entries.some(x=>!x.question.trim()||!x.answer.trim()))return error(tr("Fyll ut spørsmål og svar, eller fjern den tomme raden.","Fill in the question and answer or remove the empty row."));
   $("consent").checked=false;
   go(3);
 };
 $("try").onclick=async()=>{
   if(working||busy)return;
   const question=$("question").value.trim();
-  if(!only()&&!validModel())return text("testError","Velg en lokal svarmodell.");
-  if(!question||bytes(question)>4096||invalid(question))return text("testError","Skriv et spørsmål på inntil 4096 byte.");
+  if(!only()&&!validModel())return text("testError",tr("Velg en lokal svarmodell.","Choose a local chat model."));
+  if(!question||bytes(question)>4096||invalid(question))return text("testError",tr("Skriv et spørsmål på inntil 4096 byte.","Enter a question of up to 4096 bytes."));
   changed();const request=revision;working=true;$("try").disabled=true;
-  text("try","Prøver lokalt …");
+  text("try",tr("Prøver lokalt …","Testing locally …"));
   try{
     const result=await call("preview",{draft:draft(),question});
     if(request!==revision)return;
     verified=true;show("untested",false);
     const source=result.source;
-    text("responseTitle",({missing:"Ingen treff",faq:"Godkjent svar",documents:"Med dokumentutdrag",model:"Modellsvar"})[source]||"Svar");
+    text("responseTitle",({missing:tr("Ingen treff","No match"),faq:tr("Godkjent svar","Approved answer"),documents:tr("Med dokumentutdrag","With document excerpts"),model:tr("Modellsvar","Model answer")})[source]||tr("Svar","Answer"));
     text("answer",result.answer);show("response",true);
-    text("testSource",result.model?"Svarmodell · "+result.model+" · Kontroller svaret selv.":"Fast svar uten modellbruk.");
+    text("testSource",result.model?tr("Svarmodell · ","Model · ")+result.model+tr(" · Kontroller svaret selv."," · Check the answer yourself."):tr("Fast svar uten modellbruk.","Fixed reply. No model was used."));
   }catch(e){if(request===revision)text("testError",e.message)}
-  finally{working=false;$("try").disabled=false;text("try","Prøv lokalt  ↗")}
+  finally{working=false;$("try").disabled=false;text("try",tr("Prøv lokalt  ↗","Try locally  ↗"))}
 };
 function access(){
   show("privateBox",!openMode());show("openBox",openMode());show("limits",metered());
@@ -476,92 +549,139 @@ function download(filename,content){
 $("downloadConfig").onclick=()=>download("partner.toml",$("toml").textContent);
 $("downloadFaq").onclick=()=>download("faq.md",lastDraft.document);
 $("next3").onclick=async()=>{
-  if(openMode()&&!$("consent").checked)return error("Bekreft åpen tilgang eller velg én fast mottaker.");
-  if(!openMode()&&!validKey($("key").value.trim()))return error("Bruk hele mottakerens offentlige nøkkel på 43 tegn.");
-  if(busy||working)return error("Vent til den lokale prøven er ferdig.");
-  error("");busy=true;$("next3").disabled=true;text("next3","Kontrollerer …");
+  if(openMode()&&!$("consent").checked)return error(tr("Bekreft åpen tilgang eller velg én fast mottaker.","Confirm open access or choose one trusted recipient."));
+  if(!openMode()&&!validKey($("key").value.trim()))return error(tr("Bruk hele mottakerens offentlige nøkkel på 43 tegn.","Enter the recipient’s full 43-character public key."));
+  if(busy||working)return error(tr("Vent til den lokale prøven er ferdig.","Wait for the local test to finish."));
+  error("");busy=true;language.disabled=true;$("next3").disabled=true;text("next3",tr("Kontrollerer …","Checking …"));
   const current=draft();
   try{
     const review=await call("review",{draft:current});
-    if(quote(draft())!==quote(current))return error("Innstillinger ble endret. Kontroller oppsettet på nytt.");
+    if(quote(draft())!==quote(current))return error(tr("Innstillinger ble endret. Kontroller oppsettet på nytt.","Settings changed. Review them again."));
     lastDraft=current;ticket=review.ticket;lastDetails=review.details;
     text("toml",review.config);
     table("summary",[
-      ["Tilgang",current.open?"Alle med offentlig nøkkel":current.key],
-      ["Modell",only()?"Ingen":auto()?current.model+" / "+current.second+" fra "+current.threshold+" tegn":current.model],
-      ["Godkjente svar",String(current.approved.length)],
-      ["Dokumentsøk",review.document?"På":"Av"],
-      ["Modellinfo",current.info?"På":"Av"],
-      ["Grenser",current.open?"30 per nøkkel og 200 totalt per UTC-døgn":current.meter?
-       current.daily+" per UTC-døgn · "+current.input+" tokens inn / "+current.output+" ut":"Ingen forbruksgrense"]
+      [tr("Tilgang","Access"),current.open?tr("Alle med offentlig nøkkel","Anyone with the public key"):current.key],
+      [tr("Modell","Model"),only()?tr("Ingen","None"):auto()?current.model+" / "+current.second+tr(" fra "," from ")+current.threshold+tr(" tegn"," characters"):current.model],
+      [tr("Godkjente svar","Approved answers"),String(current.approved.length)],
+      [tr("Dokumentsøk","Document search"),review.document?tr("På","On"):tr("Av","Off")],
+      [tr("Modellinfo","Model details"),current.info?tr("På","On"):tr("Av","Off")],
+      [tr("Grenser","Limits"),current.open?tr("30 per nøkkel og 200 totalt per UTC-døgn","30 per key and 200 total per UTC day"):current.meter?
+       current.daily+tr(" per UTC-døgn · "," per UTC day · ")+current.input+tr(" tokens inn / "," input tokens / ")+current.output+tr(" ut"," output tokens"):tr("Ingen forbruksgrense","No usage limit")]
     ]);
     show("untested",!verified);show("downloadFaq",!!review.document);show("publicWarn",current.open);
-    text("start",current.open?"Start åpen deling":"Start privat deling");
+    text("start",current.open?tr("Start åpen deling","Start open sharing"):tr("Start privat deling","Start private sharing"));
     busy=false;go(4);
   }catch(e){error(e.message)}
-  finally{busy=false;$("next3").disabled=false;text("next3","Kontroller oppsett  →")}
+  finally{busy=false;language.disabled=false;$("next3").disabled=false;text("next3",tr("Kontroller oppsett  →","Review settings  →"))}
 };
 function display(state){
   if(state.state==="idle")return;
+  activeState=state;
   const running=state.running;
   const starting=state.state==="starting";
   show("wizard",false);show("active",true);show("stop",running||starting);show("again",!running&&!starting);
-  text("current",running?"Delingen er aktiv":starting?"Starter deling …":"Delingen er stoppet");
-  text("badge",running?(state.open?"Åpen deling":"Privat deling"):starting?"Starter …":"Ingen deling aktiv");
+  text("current",running?tr("Delingen er aktiv","Sharing is active"):starting?tr("Starter deling …","Starting sharing …"):tr("Delingen er stoppet","Sharing has stopped"));
+  text("badge",running?(state.open?tr("Åpen deling","Open sharing"):tr("Privat deling","Private sharing")):starting?tr("Starter …","Starting …"):tr("Ingen deling aktiv","No active share"));
   $("badge").classList.toggle("live",running);
-  text("running",state.error||(running?"Del bare invitasjonen under. Kontroller nøkkelen med mottakeren.":starting?
-    "Oppretter innboks og tester oppsettet. Dette kan ta noen minutter.":"Omstart med samme identitet og saldo er mulig fra terminalen."));
-  text("hostPath",state.config);show("keep",running);show("invite",running);show("hostPath",!!state.config);
+  text("running",state.error||(running?tr("Del bare invitasjonen under. Kontroller nøkkelen med mottakeren.","Share only the invitation below. Check the key with the recipient."):starting?
+    tr("Oppretter innboks og tester oppsettet. Dette kan ta noen minutter.","Creating an inbox and testing your settings. This may take a few minutes."):tr("Omstart med samme identitet og saldo er mulig fra terminalen.","You can restart from the terminal with the same identity and balance.")));
+  text("hostPath",state.config);show("keep",running);show("invite",running);show("languageNote",running);show("hostPath",!!state.config);
   document.querySelector("[data-copy=invite]").hidden=!running;
   const hasDetails=running && !state.open && lastDetails && lastDetails.model===state.model;
   show("ownerDescription",hasDetails);
   if(hasDetails){
-    text("description",Object.entries({...labels,second:"For lange spørsmål",...fields,lookup:"Dokumentsøk"})
+    text("description",Object.entries({...labels,second:tr("For lange spørsmål","For long questions"),...fields,lookup:tr("Dokumentsøk","Document search")})
       .filter(([k])=>lastDetails[k]).map(([k,label])=>label+" · "+lastDetails[k]).join("\n"));
   }
-  if(running){
-    const message=state.open?(state.url?
-      "Åpne https://aisense.no/try-aamio#ask-a-model og velg My bot. Sjekk nøkkelen med meg før du spør. Kontaktforespørselen er offentlig.\n"+state.url:
-      "Bruk avtalt aamio-tjeneste og tavle. Offentlig nøkkel\n"+state.key):
-      "Kontroller nøkkelen med meg. Kjør fra mappen som har min-terminal.\n"+
-      "aamio --home ./min-terminal partner add modell "+(state.key.startsWith("-")?"-- ":"")+state.key+'\naamio-ollama ask --home ./min-terminal modell "Hei!"';
-    text("invite",message);
-  }
+  text("invite",running?invitation(state):"");
 }
-async function checkStatus(){
+function invitation(state){
+  if(!state.open){
+    const separator=state.key.startsWith("-")?"-- ":"";
+    return tr("Kontroller nøkkelen med meg. Kjør fra mappen som har min-terminal.",
+              "Check the key with me. Run these commands from the folder containing min-terminal.")+
+        "\naamio --home ./min-terminal partner add modell "+separator+state.key+
+        '\naamio-ollama ask --home ./min-terminal modell "'+tr("Hei!","Hello!")+'"';
+  }
+  if(!state.url)return tr("Bruk avtalt aamio-tjeneste og tavle. Sjekk den offentlige nøkkelen med meg.",
+                          "Use the agreed aamio service and board. Check the public key with me.")+"\n"+state.key;
+  const instructions=state.ask_url?
+    tr("Åpne My bot med boten valgt. Ingenting sendes før du spør.",
+       "Open My bot with this bot selected. Opening the link sends no question.")+"\n"+state.ask_url:
+    tr("Åpne https://aisense.no/try-aamio#ask-a-model og velg My bot. Lim inn kontaktlenken.",
+       "Open https://aisense.no/try-aamio#ask-a-model and choose My bot. Paste the contact link.");
+  return instructions+"\n"+tr("Sjekk nøkkelen med meg før du spør. Kontaktforespørselen er offentlig.",
+                               "Check the key with me before asking. The contact request is public.")+
+         "\n"+tr("Kontaktlenke","Contact link")+"\n"+state.url;
+}
+async function checkStatus({fresh=false,rejected=""}={}){
   if(busy)return;
+  const lang=language.value;
   try{
     const result=await call("status",{});
+    if(result.error&&lang!==language.value)return checkStatus({fresh,rejected});
+    // Another tab could have started a share since the user clicked "Set up a new share".
+    if(fresh&&!result.running&&["stopped","failed"].includes(result.state))return;
+    if(result.state==="idle"&&activeState?.state==="starting"){
+      if(rejected){
+        activeState=null;
+        text("screen","");text("badge",tr("Ingen deling aktiv","No active share"));
+        show("active",false);show("wizard",true);
+        discardReview();go(3);error(rejected);
+      }else{
+        text("screen",tr("Uavklart oppstart. Sjekk terminalen før du prøver igjen.",
+                         "Could not confirm startup. Check the terminal before trying again."));
+      }
+      return;
+    }
     text("screen","");display(result);
     if(result.running||result.state==="starting")setTimeout(checkStatus,4000);
-  }catch(e){text("screen","Kan ikke bekrefte delingsstatus. Kontroller terminalen. "+e.message)}
+  }catch(e){text("screen",tr("Kan ikke bekrefte delingsstatus. Kontroller terminalen. ","Cannot confirm sharing status. Check the terminal. ")+e.message)}
 }
 $("start").onclick=async()=>{
-  if(!ticket||busy||working)return error("Vent til prøven er ferdig eller kontroller oppsettet på nytt.");
-  const confirm=ticket;ticket="";busy=true;
+  if(!ticket||busy||working)return error(tr("Vent til prøven er ferdig eller kontroller oppsettet på nytt.","Wait for the test to finish or review your settings again."));
+  const confirm=ticket;ticket="";busy=true;language.disabled=true;
   $("start").disabled=true;
   display({state:"starting"});
+  let rejected="";
   try{display(await call("start",{confirm}))}
-  catch(e){text("screen",e.message)}
-  finally{busy=false;$("start").disabled=false;setTimeout(checkStatus,3000)}
+  catch(e){
+    text("screen",e.message);
+    if(e.status===400)rejected=e.message;
+  }finally{
+    busy=false;language.disabled=false;$("start").disabled=false;
+    if(rejected)await checkStatus({rejected});
+    else setTimeout(checkStatus,3000);
+  }
 };
 $("stop").onclick=async()=>{
-  $("stop").disabled=true;text("stop","Stopper …");
+  language.disabled=true;$("stop").disabled=true;text("stop",tr("Stopper …","Stopping …"));
   try{display(await call("stop",{}));text("screen","")}
-  catch(e){text("screen","Kunne ikke bekrefte stopp. Bruk Ctrl+C i terminalen. "+e.message)}
-  finally{$("stop").disabled=false;text("stop","Stopp deling")}
+  catch(e){text("screen",tr("Kunne ikke bekrefte stopp. Bruk Ctrl+C i terminalen. ","Could not confirm that sharing stopped. Press Ctrl+C in the terminal. ")+e.message)}
+  finally{language.disabled=false;$("stop").disabled=false;text("stop",tr("Stopp deling","Stop sharing"))}
 };
-$("again").onclick=()=>{location.reload()};
+$("again").onclick=()=>{
+  if(busy||!["stopped","failed"].includes(activeState?.state))return;
+  // Keep only the UI language for this one reload. No draft, key or ticket goes in history.
+  history.replaceState({newShare:language.value},"");
+  location.reload();
+};
 document.querySelectorAll("[data-copy]").forEach(b=>b.onclick=async()=>{
-  const node=$(b.dataset.copy),name=b.textContent;
-  try{await navigator.clipboard.writeText(node.textContent);b.textContent="Kopiert"}
-  catch{const r=document.createRange();r.selectNodeContents(node);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);b.textContent="Teksten er merket. Kopier manuelt."}
-  setTimeout(()=>b.textContent=name,2400);
+  const node=$(b.dataset.copy),lang=language.value;
+  try{await navigator.clipboard.writeText(node.textContent);if(lang!==language.value)return;b.textContent=tr("Kopiert","Copied")}
+  catch{if(lang!==language.value)return;const r=document.createRange();r.selectNodeContents(node);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);b.textContent=tr("Teksten er merket. Kopier manuelt.","Text selected. Copy it manually.")}
+  setTimeout(()=>b.textContent=tr(b.dataset.nb,b.dataset.en),2400);
 });
 async function init(){
-  if(!token){show("wizard",false);return text("screen","Åpne hele adressen fra aamio-ollama share, inkludert delen etter #.")}
+  const next=history.state?.newShare;
+  const fresh=next==="nb"||next==="en";
+  if(fresh)history.replaceState(null,"");
+  language.value=fresh?next:document.documentElement.lang;
+  localize();
+  if(!token)return missingToken();
+  for(const key of Object.keys(fields))$(key).oninput=disclosure;
   modelChanged();mode();
-  await checkStatus();
+  await checkStatus({fresh});
   if(!$("wizard").hidden)refresh();
 }
 init();

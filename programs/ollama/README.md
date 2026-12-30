@@ -34,22 +34,29 @@ pip install aamio-ollama
 loaded even when idle. On a shared machine, set `keep_alive = "30m"` to
 retain the old behaviour. See [model memory and CLI overrides](#keep-a-dedicated-model-ready).
 
-Version 0.4.0 needs Python 3.11 or later and `aamio>=0.7.28,<0.8`.
+Version 0.4.1 needs Python 3.11 or later and `aamio>=0.7.28,<0.8`.
 Only the machine that answers needs to run Ollama. To upgrade from
-0.3.0, stop the worker and run `pip install --upgrade aamio-ollama`
-on both machines. Keep the same homes, configuration and queue.
-The first queue connection adds the columns for optional reply details.
+0.3.0 or 0.4.0, stop the worker and run `pip install --upgrade aamio-ollama`
+where you use this package. Keep the same homes, configuration and queue.
+When upgrading from 0.3.0 the first queue connection adds the columns for optional reply details.
 Back up the stopped home first. Use the same config to resume an existing service.
 
 ## Guided sharing
 
 ```sh
-aamio-ollama share
+aamio-ollama share --lang en
 ```
 
-The wizard is in Norwegian. A private share for one verified recipient is
-the default. The wizard lets you try questions locally before setting up
-an inbox. Choose **Bare godkjente FAQ-svar** to use fixed answers without
+Use `--lang en` for English. Norwegian Bokmål remains the default
+(`aamio-ollama share` or `--lang nb`). The browser also has a language
+selector. Switching language before you start keeps your draft and requires
+a new review. After startup you can switch the invitation language without
+changing the running bot. The language of a new share sets its fixed
+no-match reply. Your own text and approved answers stay as written.
+
+Private sharing with one verified recipient is the default. You can try
+questions locally before setting up an inbox. Choose **Approved FAQ answers only**
+to use fixed answers without
 Ollama. Otherwise pick an installed local model. Optionally choose a second
 model for longer questions, add approved replies or provide a UTF-8 document
 of up to 16,000 bytes. For search, install `embeddinggemma` locally too.
@@ -57,8 +64,8 @@ Check a known answer, a paraphrase and an unrelated question.
 
 | Where you work | Command |
 | --- | --- |
-| Terminal only, including SSH | `aamio-ollama share --terminal` |
-| Print the private loopback URL and open it yourself | `aamio-ollama share --no-browser` |
+| Terminal only, including SSH | `aamio-ollama share --terminal --lang en` |
+| Print the private loopback URL and open it yourself | `aamio-ollama share --no-browser --lang en` |
 | Existing home, including unattended operation | `aamio-ollama share --config partner.toml` |
 
 Terminal mode starts no web server. On Linux without a graphical display
@@ -74,8 +81,8 @@ that URL to an asker. There is no hosted setup page.
    Set optional starting balances and the UTC daily generation limit.
    Payment is arranged separately. For open access anyone who learns the
    bot key can ask. A public poke is visible on the board.
-2. Check the settings and start explicitly. In terminal mode type `DEL`
-   to confirm or press Enter to cancel. Each new start creates a unique
+2. Check the settings and start explicitly. In terminal mode type `SHARE`
+   in English or `DEL` in Norwegian. Press Enter to cancel. Each new start creates a unique
    directory under `~/.aamio-ollama` (or the parent set by `--directory`),
    a key and an inbox. The worker uses the configured aamio service.
    For a custom service keep the same `AAMIO_HOST` and `AAMIO_BOARD` on
@@ -83,14 +90,19 @@ that URL to an asker. There is no hosted setup page.
    documents and any balance records still remain. Keep this directory private.
 3. Give the recipient only the invitation. The private invitation includes
    commands to add the verified host key and ask from the original terminal
-   home. For an open bot on the public service, paste the complete contact
-   link in **My bot** on [Ask a model](https://aisense.no/try-aamio#ask-a-model).
+   home. For **Anyone with the contact link** on the default public service
+   the invitation includes a link to **My bot** with your bot selected.
+   Opening it sends no question. Compare the full key with the owner before
+   asking. You can also paste the complete contact link in **My bot** on
+   [Ask a model](https://aisense.no/try-aamio#ask-a-model). On a custom
+   service agree on the host and board with your recipient first.
    Ask once from the second identity to confirm delivery.
 4. Keep the terminal running. Closing a tab leaves the worker running.
-   Stop with **Stopp deling** or Ctrl+C. A forced stop after a timeout can
+   Stop with **Stop sharing** or Ctrl+C. A forced stop after a timeout can
    interrupt an answer. Resume with `aamio-ollama share --config PATH` using
    the saved file. This runs the same worker as `run --config PATH` and
-   keeps its identity and balance. Creating a new share creates a new identity.
+   keeps its identity and balance. Use `--lang` only when creating a share.
+   Creating a new share creates a new identity.
 
 ## Approved FAQ
 
@@ -104,6 +116,7 @@ model = "faq-only"
 allowed_keys = ["KEY_OF_THE_TERMINAL"]
 allow_https = true
 faq_only = true
+faq_language = "en"
 model_info = false
 
 [[faq]]
@@ -118,11 +131,19 @@ returned intact, without the router, search or generation. A route that
 cannot carry the full text fails delivery. Access and quota admission
 checks still apply. A fixed reply uses no generation allowance or model
 tokens and produces no usage receipt. Open-door requests still count.
-In FAQ-only mode, an unknown question returns `Det står ikke i dokumentene jeg har fått.`
-and no model is needed. Keep the required `model` field as in the example.
-To use a model for unmatched questions, use its actual name, omit `faq_only`
+In FAQ-only mode, the example returns `That isn't in the documents I was given.`
+for an unknown question. Omit `faq_language` or use `"nb"` for
+`Det står ikke i dokumentene jeg har fått.` The choice is fixed for this bot
+even when the question is in another language. It needs no language detector
+or model. Keep the required `model` field as in the example.
+To use a model for unmatched questions, use its actual name, omit both
+`faq_only` and `faq_language`
 and optionally set up documentation search. The FAQ itself stays outside
 the prompt. Search results can inform generated text but do not guarantee it.
+The wizard writes the corresponding no-match text into `[knowledge.docs].missing`
+for document search. To change an existing bot, stop it, edit the appropriate
+setting in the saved file and resume with `--config`. Before reverting to 0.4.0,
+remove `faq_language` from the file. That version does not know this setting.
 
 ## Optional model details
 
@@ -725,6 +746,7 @@ that every `--every` seconds.
 | `home` | needed | the aamio home that answers, the worker's own; relative to the file |
 | `model` | needed | the model, exactly as `ollama list` names it |
 | `faq_only` | `false` | use only approved answers and the fixed no-match notice |
+| `faq_language` | `"nb"` | fixed notice in Norwegian Bokmål (`"nb"`) or English (`"en"`), only with `faq_only = true` |
 | `model_info` | `false` | allow optional source and model details on replies |
 | `allowed_keys` | `[]` | the keys that may ask; each must also be a partner in the home |
 | `allow_https` | `false` | answer a partner with no transport over the aamio service |
