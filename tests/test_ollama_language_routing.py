@@ -305,6 +305,32 @@ def test_ambiguous_rescue_never_chooses_the_first_matching_collection(local):
     assert local.lookups == [("hikes", "Compare Atlas and Hikes")]
 
 
+def test_rejected_document_choice_goes_straight_to_general_fallback(local):
+    raw = settings()
+    raw["profiles"]["trail"] = dict(description="Hiking guide", knowledge="hikes", verify_intent=True)
+    raw["knowledge"]["hikes"] = dict(database="hikes.db", sources=["hikes.md"], keywords=["Hikes"])
+    local.router = routing.Router(parse(raw))
+    # The selector picked Atlas. Only Hikes matches, but rescue is for general choices.
+    assert local.ask("How many routes does Hikes cover?", "General reply") == "General reply"
+    assert [c.name for c in local.calls] == ["brief"]
+    assert local.router.counters["knowledge.skipped"] == 1 and not local.lookups
+
+
+@pytest.mark.parametrize("question,replies", [
+    ("How many routes does Hikes cover?", ()),
+    ("Translate Atlas and Hikes to French.", ("NO",)),
+])
+def test_rejected_document_choice_cannot_enter_another_document_fallback(local, question, replies):
+    raw = settings()
+    raw["profiles"]["general"]["knowledge"] = "hikes"
+    raw["knowledge"]["hikes"] = dict(database="hikes.db", sources=["hikes.md"], keywords=["Hikes"])
+    local.router = routing.Router(parse(raw))
+    with model.meter() as usage:
+        assert local.ask(question, *replies) == "No verified map."
+    assert usage.local_notice and not local.lookups
+    assert all(c.name == "guide-model" for c in local.calls)
+
+
 def test_translation_without_keyword_gate_still_uses_only_the_chosen_profile(local):
     raw = settings()
     raw["profiles"]["guide"]["verify_intent"] = False

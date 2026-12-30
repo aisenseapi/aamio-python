@@ -125,7 +125,7 @@ def test_knock_checks_the_receipt_in_a_signed_sealed_answer_and_still_cleans_up(
             usage = receipt.issue(BOT, peer, RID, SHA, USAGE)
             if changed:
                 usage["output_tokens"] += 1
-            body = {"text": "Fire.", "data": protocol.reply_data(RID)}
+            body = {"text": "Fire.", "data": protocol.reply_data(RID), "re": message["sha256"]}
             body["data"]["ollama"]["receipt"] = usage
         sealed = BOT.seal(peer, json.dumps(body).encode("utf-8"))
         signature = BOT.sign(thread_signing_input(w, sealed))

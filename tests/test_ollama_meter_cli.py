@@ -48,6 +48,18 @@ def command(path, action, *args):
     return cli.main([action, "--config", str(path), *args])
 
 
+@pytest.mark.parametrize("action", ["balance", "usage"])
+def test_empty_credit_is_visible_in_plain_text_and_json(path, action, capsys):
+    path.write_text(path.read_text(encoding="utf-8").replace("output_tokens = 300", "output_tokens = 0"), encoding="utf-8")
+    assert command(path, action) == 0
+    text = capsys.readouterr().out
+    assert "blocked" in text and "output" in text and "credit" in text
+    assert command(path, action, "--json") == 0
+    item, = json.loads(capsys.readouterr().out)["customers"]
+    assert item["blocked"] and item["blocked_reason"] == "output_exhausted"
+    assert not (path.parent / "home").exists()
+
+
 @pytest.mark.parametrize("action", ["usage", "balance", "credit"])
 def test_each_command_has_help(action, capsys):
     with pytest.raises(SystemExit) as done:
@@ -56,6 +68,26 @@ def test_each_command_has_help(action, capsys):
     help_text = capsys.readouterr().out
     for option in ["--config", "--json"] + (["--id", "--input", "--output"] if action == "credit" else ["--partner"]):
         assert option in help_text
+
+
+@pytest.mark.parametrize("action", ["balance", "usage", "credit"])
+def test_public_key_starting_with_dash_is_a_partner(path, action, capsys):
+    key = Keys(bytes([41]) * 32).public
+    assert key.startswith("-")
+    path.write_text(path.read_text(encoding="utf-8").replace(ASKER.public, key), encoding="utf-8")
+    args = [key, "--output", "1", "--id", "top-up"] if action == "credit" else ["--partner", key]
+    assert command(path, action, *args, "--json") == 0
+    item, = json.loads(capsys.readouterr().out)["customers"]
+    assert item["output_remaining"] == (301 if action == "credit" else 300)
+
+
+def test_poke_with_dash_at_start_of_key(monkeypatch):
+    key = Keys(bytes([41]) * 32).public
+    monkeypatch.setattr(cli, "ask", lambda args: (args.poke, args.partner, args.question))
+    assert cli.main(["ask", "--poke", key, "Test"]) == (True, key, "Test")
+    with pytest.raises(SystemExit) as bad:
+        cli.main(["ask", "--poke", "--unknown", "Test"])
+    assert bad.value.code == 2
 
 
 def test_cli_credit_once_and_inspect_the_same_balance(path, capsys):
@@ -152,6 +184,15 @@ def test_failed_credit_warns_about_retry_and_does_not_echo_local_data(path, monk
     assert command(path, "credit", "Lab", "--output", "9", "--id", "one", "--json") == 1
     output = capsys.readouterr()
     assert not output.out and "same --id" in output.err and "database details" not in output.err
+
+
+def test_doctor_warns_when_a_listed_key_has_no_customer_rule(path, monkeypatch, capsys):
+    config = path.read_text(encoding="utf-8")
+    path.write_text(config.replace("allowed_keys = [", f'allowed_keys = ["{PARTNER.public}", '), encoding="utf-8")
+    monkeypatch.setattr(cli.model, "installed", lambda port: ["small"])
+    monkeypatch.setattr(cli.model, "where", lambda *args, **kwargs: None)
+    assert command(path, "doctor") == 1  # no identity in this home yet
+    assert "1 allowed key(s) have no customer rule" in capsys.readouterr().out
 
 
 def test_doctor_distinguishes_metering_and_open_access(path, monkeypatch, capsys):

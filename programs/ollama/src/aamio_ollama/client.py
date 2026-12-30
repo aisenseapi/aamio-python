@@ -14,9 +14,10 @@ import ssl
 import time
 from contextlib import closing
 
+from aamio import ask as aamio_ask
 from aamio import gate as aamio_gate
 from aamio.client import DEFAULT_HOST, AamioClient, make_read_key, write_address
-from aamio.crypto import Keys, b64url, board_delete_signing_input, board_signing_input, hash_prefix, is_envelope, is_key, thread_signing_input, unb64url
+from aamio.crypto import Keys, b64url, board_delete_signing_input, board_signing_input, hash_prefix, is_envelope, is_key, sha256hex, thread_signing_input, unb64url
 from aamio.errors import code_of
 from aamio.runtime import SendFailed
 
@@ -26,6 +27,25 @@ KNOCK_TTL = 900        # seconds the inbox made for one question lives
 KNOCK_WORK = 16        # bits of proof of work it asks of who writes to it: what an open partner does by default
 ASK_ALIAS = "https://aamio.at/ask"
 ASK_TIMEOUT = 5         # seconds for the HTTPS lookup, before the wait for the partner
+
+
+class ReadFailed(RuntimeError):
+    """Reading the asking home failed after a send was attempted. The outcome remains unknown."""
+
+    def __init__(self, message, other_messages=0):
+        super().__init__(message)
+        self.other_messages = other_messages
+
+
+def _request_id(question, request_id, error=ValueError):
+    if not isinstance(question, str) or not question.strip():
+        raise error("the question is empty")
+    # An empty id from a script is not permission to ask a new, possibly metered question.
+    if request_id is None:
+        return protocol.new_id()
+    if not isinstance(request_id, str) or not protocol.ID.fullmatch(request_id):
+        raise error("an id is 32 lowercase hex characters")
+    return request_id
 
 
 def ask(rt, partner, question, request_id=None, wait=120, every=45, log=None, clock=time.monotonic, *, retry=None):
@@ -44,18 +64,20 @@ def ask(rt, partner, question, request_id=None, wait=120, every=45, log=None, cl
     # The CLI also supplies an ID on the first attempt, so it passes retry explicitly.
     if retry is None:
         retry = request_id is not None
-    request_id = request_id or protocol.new_id()
-    if not protocol.ID.fullmatch(request_id):
-        raise ValueError("an id is 32 lowercase hex characters")
+    request_id = _request_id(question, request_id)
     fields = protocol.ask_data(request_id, retry=protocol.new_retry() if retry else None)
     deadline = clock() + wait
-    next_ask = clock()
+    next_ask = None
     asked = []
     unsettled = False
     refused = False
     others = 0
     while True:
-        if not refused and clock() >= next_ask:
+        now = clock()
+        # A zero wait still sends once. A read that took the rest of the wait must not trigger a repeat.
+        if next_ask is not None and now >= deadline:
+            return None
+        if not refused and (next_ask is None or now >= next_ask):
             try:
                 sent = rt.send(found["key"], question, data=fields)
                 asked.append(sent.get("sha256"))
@@ -75,19 +97,23 @@ def ask(rt, partner, question, request_id=None, wait=120, every=45, log=None, cl
         left = deadline - clock()
         if left <= 0:
             return None
-        for entry in rt.read(wait=max(1, min(5, int(left)))):
+        try:
+            entries = rt.read(wait=max(1, min(5, int(left))))
+        except (RuntimeError, OSError) as error:
+            raise ReadFailed("could not read the asking home (%s)" % code_of(error), others) from None
+        # The runtime advanced the cursor for the whole batch, even for messages after the answer.
+        others += len(entries)
+        for entry in entries:
             reply = protocol.parse_reply(entry, found["key"], request_id,
                                          peer=getattr(getattr(rt, "keys", None), "public", None), question=question)
             # A delayed failure from a previous invocation can precede the new
             # result. A saved successful answer remains valid across attempts.
             if (retry and reply is not None and reply["kind"] == "error"
                     and reply["code"] in ("unreachable", "no_model") and reply["re"] not in asked):
-                others += 1
                 continue
             if reply is not None:
-                reply.update(asked=len(asked), asked_as=asked, other_messages=others)
+                reply.update(asked=len(asked), asked_as=asked, other_messages=others - 1)
                 return reply
-            others += 1
 
 
 class KnockFailed(ValueError):
@@ -113,10 +139,12 @@ def _ask_link():
         raise KnockFailed("could not look up %s (%s)" % (ASK_ALIAS, type(error).__name__)) from None
 
 
-def poke_key(target):
+def poke_key(target, *, host=None):
     """A key and a full contact link are local. Only the exact public alias makes an HTTPS request."""
     alias = target in (ASK_ALIAS, ASK_ALIAS + "/")
     if alias:
+        if (host or os.environ.get("AAMIO_HOST") or DEFAULT_HOST).rstrip("/") != DEFAULT_HOST:
+            raise KnockFailed(ASK_ALIAS + " names a partner on the public service; with another service, name the partner by its key or link")
         target = _ask_link()
     if not alias and isinstance(target, str) and re.fullmatch(r"[A-Za-z0-9_-]{43}", target):
         key = target
@@ -147,10 +175,8 @@ def knock(partner_key, question, host=None, board=None, wait=120, request_id=Non
     """
     log = log or (lambda line: None)
     notes = notes if notes is not None else []
-    partner_key = poke_key(partner_key)
-    request_id = request_id or protocol.new_id()
-    if not protocol.ID.fullmatch(request_id):
-        raise KnockFailed("an id is 32 lowercase hex characters")
+    request_id = _request_id(question, request_id, KnockFailed)
+    partner_key = poke_key(partner_key, host=getattr(client, "host", host))
     if client is None:
         service = (host or os.environ.get("AAMIO_HOST") or DEFAULT_HOST).rstrip("/")
         if not board and not os.environ.get("AAMIO_BOARD") and service != DEFAULT_HOST:
@@ -194,10 +220,6 @@ def knock(partner_key, question, host=None, board=None, wait=120, request_id=Non
                 time.sleep(min(0.5 if status == 200 else 2, max(0, deadline - clock())))
         return None, None
 
-    def kind_of(body):
-        spec = (body.get("data") or {}).get("ollama") if isinstance(body.get("data"), dict) else None
-        return spec if isinstance(spec, dict) and spec.get("v") == protocol.VERSION else {}
-
     try:
         status, described = client.board_descriptor()
         if status != 200:
@@ -223,32 +245,34 @@ def knock(partner_key, question, host=None, board=None, wait=120, request_id=Non
         log("poked %s as %s, a key made for this question" % (hash_prefix(partner_key), keys.public))
         # The greeting to this poke, and no other: the inbox is named on a public post, so the partner can be made to
         # write a greeting here for a post that is somebody else's.
-        _, greeting = read(lambda body: kind_of(body).get("kind") == protocol.HELLO and body.get("post") == post_id
-                           and isinstance(body.get("reply_to"), str) and protocol.ADDRESS.fullmatch(body["reply_to"]))
+        _, greeting = read(lambda body: aamio_ask.greets(body, post_id))
         if greeting is None:
             return None
         door = greeting["reply_to"]
         log("greeted: %s" % protocol.shown(str(greeting.get("text") or "")[:200]))
         envelope = keys.seal(partner_key, json.dumps({"text": question, "reply_to": inbox, "data": protocol.ask_data(request_id)}, ensure_ascii=False,
                                                      separators=(",", ":")).encode("utf-8"))
-        status, gate, left = client.gate_timed(door)
-        tries = 0
-        while status not in (200, 404, 410) and tries < 3 and clock() + 2 < deadline:
+        for attempt in range(4):
+            checked = client.gate_timed(door)
+            status, gate, left = checked
+            if status in (404, 410):
+                raise KnockFailed("the door the greeting named is gone (%s): run the command again" % status)
+            if status == 200 and isinstance(gate, dict):
+                break
+            if attempt == 3 or clock() + 2 >= deadline:
+                raise KnockFailed("the gate of the door could not be read (%s), so the question was not sent" % status)
             # A gate that could not be read is not a door without one: the question is not sent on a guess.
             time.sleep(2)
-            status, gate, left = client.gate_timed(door)
-            tries += 1
-        if status in (404, 410):
-            raise KnockFailed("the door the greeting named is gone (%s): run the command again" % status)
-        if status != 200:
-            raise KnockFailed("the gate of the door could not be read (%s), so the question was not sent" % status)
-        plan = aamio_gate.plan(gate if isinstance(gate, dict) else {}, door, client.host, left)
+        plan = aamio_gate.plan(gate, door, client.host, left)
         work = None
         if plan.get("bits"):
             work = aamio_gate.solve(door, keys.public, envelope, plan["bits"], deadline=time.monotonic() + max(1, deadline - clock()))
             if work is None:
                 raise KnockFailed("the door asks for %d bits of proof of work, which was not found in the time left" % plan["bits"])
-        status, said = client.post(door, envelope, keys.public, keys.sign(thread_signing_input(door, envelope)), "application/json", work)
+        status, said = client.post(door, envelope, keys.public, keys.sign(thread_signing_input(door, envelope)), "application/json", work,
+                                   expect=getattr(checked, "instance", None) or "open")
+        if status in (404, 410, 412):
+            raise KnockFailed("the door the greeting named is gone (%s): run the command again" % status)
         if status == 0 or 500 <= status < 600:
             # It went out, and may be at the door: the answer is waited for all the same, and whoever asked is told.
             notes.append("it is not known whether the question arrived at the door (%s)" % ("no answer" if status == 0 else status))
@@ -257,10 +281,11 @@ def knock(partner_key, question, host=None, board=None, wait=120, request_id=Non
             raise KnockFailed("the question was not taken at the door (%s): %s" % (status, (said or {}).get("error") if isinstance(said, dict) else said))
         else:
             log("asked at the door %s as %s" % (door, request_id))
-        message, answer = read(lambda body: kind_of(body).get("id") == request_id and kind_of(body).get("kind") in ("answer", "error"))
+        envelope_sha = sha256hex(envelope)
+        message, answer = read(lambda body: aamio_ask.answers(body, request_id, envelope_sha))
         if answer is None:
             return None
-        spec = kind_of(answer)
+        spec = aamio_ask.spec_of(answer)
         reply = {"id": request_id, "kind": spec["kind"], "code": spec.get("code"), "text": answer.get("text"), "re": answer.get("re"),
                  "sha256": message.get("sha256"), "via": "door", "asked": 1, "asked_as": [], "other_messages": 0}
         try:

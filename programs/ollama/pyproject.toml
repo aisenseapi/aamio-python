@@ -17,10 +17,8 @@ requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "AI SENSE AS" }]
-# 0.7.4 is the first core whose answer to a send over a transport says why a message ended: a receipt of kind 3 or 4
-# (contract 3, A7.1). The worker resends after kind 3 and holds after kind 4. The open mode of 0.2.0 was built and
-# tried on 0.7.6.
-dependencies = ["aamio>=0.7.6,<0.8"]
+# The open door binds each write to the inbox instance reported by gate_timed.
+dependencies = ["aamio>=0.7.28,<0.8"]
 keywords = ["aamio", "agents", "ollama", "llm", "local", "offline"]
 
 [project.urls]
@@ -36,3 +34,6 @@ version = { attr = "aamio_ollama.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+aamio_ollama = ["share.html"]

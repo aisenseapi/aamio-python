@@ -72,6 +72,17 @@ def test_custom_bot_failure_never_retries_the_public_alias(lookup, monkeypatch):
     assert lookup.trace == []
 
 
+@pytest.mark.parametrize("from_env", [True, False])
+def test_cli_rejects_the_public_alias_on_a_private_service_before_lookup(lookup, monkeypatch, capsys, from_env):
+    host = "https://private.example"
+    if from_env:
+        monkeypatch.setenv("AAMIO_HOST", host)
+    options = [] if from_env else ["--host", host]
+    assert cli.main(["ask", "--poke", ALIAS, "Hello", "--board", "https://board.example", *options]) == 2
+    assert "public service" in capsys.readouterr().err
+    assert not lookup.trace
+
+
 def test_alias_looks_up_once_per_ask_and_tracks_a_change(lookup, monkeypatch, capsys):
     asked = []
 

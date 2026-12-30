@@ -23,7 +23,11 @@ def _check_guard(guard, port):
 
 
 def decide(router, profiles, question, deadline, keep_alive, guard=None):
-    """Use only a local /v1/systemone model. No history, system prompt, peer or address."""
+    """Use an explicit length rule or a local /v1/systemone model. No history or peer identity."""
+    if router.long_question_chars:
+        if len(question.strip()) < router.long_question_chars:
+            return router.fallback
+        return next(p.name for p in profiles if p.name != router.fallback)
     port = router.ollama_port
 
     def budget():
@@ -104,6 +108,10 @@ class Router:
         if self.load:
             self.load.current()
         begin = time.monotonic()
+        if self.settings.long_question_chars:
+            name = decide(self.settings, self.config.profiles, question, begin, self.config.keep_alive)
+            self.count("choice." + name, begin)
+            return self.profiles[name]
         wait = min(self.settings.timeout_ms / 1000, self.config.model_timeout / 2)
         if not self.classifiers.acquire(timeout=wait):
             self.count("router.busy", begin)
@@ -196,12 +204,11 @@ class Router:
             raise model.ModelError(exc.code, "Local language processing failed", False,
                                    max_answer_bytes=self._limit(profile)) from None
 
-    def _select(self, question, chat, deadline):
-        first = self.choose(question)
+    def _verify_choice(self, first, question, chat, deadline):
         if first.knowledge and first is not self.fallback and not knowledge.matches(self.collections[first.knowledge], question):
             self.count("knowledge.skipped")
-            first = self.fallback
-        # An explicit document choice never crosses into another collection.
+            # Only an original general choice can trigger a search for a better profile.
+            return self.fallback
         if first.knowledge:
             if not first.verify_intent or not language.TRANSFORM.match(question):
                 return first
@@ -229,7 +236,12 @@ class Router:
 
     def answer(self, question, chat):
         deadline = time.monotonic() + self.config.model_timeout
-        first = self._select(question, chat, deadline)
+        chosen = self.choose(question)
+        first = self._verify_choice(chosen, question, chat, deadline)
+        if chosen.knowledge and first.knowledge and first.knowledge != chosen.knowledge:
+            # A documentation fallback must not search a different collection after a rejection.
+            self.count("knowledge.miss")
+            return self._missing(chosen)
         if not first.knowledge and first is not self.fallback:
             result = self._generate(first, question, chat, deadline)
             if result is not None:
@@ -248,7 +260,11 @@ class Router:
             if cut:
                 self.count("language.trimmed" if translated else "trimmed." + profile.name)
                 model.reject_metered_cut()
-        return result
+        return model.generated(result, profile.model, documents=bool(profile.knowledge))
+
+    def _missing(self, profile):
+        kb = self.collections[profile.knowledge]
+        return model.knowledge_miss(protocol.fit(kb.missing, self._limit(profile) or self.config.max_answer_bytes)[0])
 
     def _document(self, profile, question, chat, deadline):
         kb = self.collections[profile.knowledge]
@@ -275,12 +291,9 @@ class Router:
             system, _ = profile.generation(self.config)
             return self._generate(profile, message, chat, deadline, system=system + "\n\n" + rules)
 
-        def missing():
-            return model.knowledge_miss(protocol.fit(kb.missing, limit or self.config.max_answer_bytes)[0])
-
         if not knowledge.matches(kb, question):
             self.count("knowledge.miss")
-            return missing()
+            return self._missing(profile)
         if pivot != "off":
             with self._language_errors(profile):
                 source = language.detect(run, question)
@@ -291,13 +304,13 @@ class Router:
                         raise model.ModelError("invalid", "Unusable translated question", False)
                     answer = lookup(query)
                     if answer is None:
-                        return missing()
+                        return self._missing(profile)
                     result = language.translate(run, "reply", answer, pivot, source, profile.num_predict)
                     self.count("language.completed")
                     return self._fit(profile, result, translated=True)
                 self.count("language.direct" if source else "language.unknown")
         result = lookup(question)
-        return missing() if result is None else self._fit(profile, result)
+        return self._missing(profile) if result is None else self._fit(profile, result)
 
     def _generate(self, profile, question, chat, deadline, *, system=None, tokens=None, stage=None):
         """Return None only if an ordinary profile ran out of slots before sending."""

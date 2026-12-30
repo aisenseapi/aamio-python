@@ -65,6 +65,27 @@ def test_unreported_counters_stay_unknown(local):
     assert usage.input_tokens is usage.output_tokens is None
 
 
+@pytest.mark.parametrize("name,reported", [
+    ("test", "test:latest"), ("test:latest", "test"), ("private:5000/org/test", "private:5000/org/test:latest"),
+    ("org/test:1b", "org/test:1b"),
+])
+def test_chat_accepts_the_default_tag_and_keeps_the_configured_name(local, name, reported):
+    local.models = [name]
+    local.raw = response(model=reported)
+    with model.meter((name,)) as usage:
+        assert ask(local.port, name) == "Answer"
+    assert usage.model == name and usage.calls == 1
+
+
+@pytest.mark.parametrize("reported", ["other:1b", "test", "test:latest", "org/test:1b", "test:1B", "", None, 1])
+def test_chat_rejects_a_contradictory_model_before_recording_counts(local, reported):
+    local.raw = response(model=reported)
+    with model.meter() as usage, pytest.raises(model.ModelError) as exc:
+        ask(local.port)
+    assert exc.value.code == "invalid" and not exc.value.retryable
+    assert usage.model is None and usage.calls == 0
+
+
 def test_remaining_output_limits_main_generation_only(local):
     local.raw = response()
     with model.meter(output_limit=6):

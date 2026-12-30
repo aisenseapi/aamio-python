@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Del en modell · aamio-ollama</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#f6f7f2;--ink:#162e29;--muted:#556761;--teal:#076756;--line:#dce3db;--light:#eff5ef;--warm:#faeccc;--rust:#923c10}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:16px/1.48 "Segoe UI",system-ui,sans-serif;margin:0}
+header,main,footer{width:min(1110px,93vw);margin:auto}
+header,footer,.row,nav,.actions,.logo,.label{display:flex;align-items:center;gap:12px}
+header,footer,.actions,.label{justify-content:space-between}
+header{padding:21px 0;border-bottom:1px solid var(--line)}
+.logo{font-size:23px;font-weight:720;letter-spacing:-1px;gap:9px}.logo span{color:var(--muted);font-size:15px;letter-spacing:0;font-weight:500;margin-left:5px}
+.tag{background:#e5eee6;border:1px solid #d2e3d6;border-radius:30px;color:#24594e;font-size:13px;padding:5px 12px;font-weight:600}
+.tag:before{content:"";background:#358e6b;width:7px;height:7px;display:inline-block;border-radius:100%;margin-right:8px;vertical-align:2px}
+main{padding:36px 0 48px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(31px,4vw,46px);line-height:1.13;letter-spacing:-1.8px;font-weight:680}
+h2{font-size:25px;line-height:1.22;letter-spacing:-.8px;font-weight:670}h3{font-size:17px;line-height:1.3;letter-spacing:-.2px}
+p{color:var(--muted);margin-top:9px}h1+p{font-size:17px}h2+p{margin-bottom:20px}
+.layout{display:grid;grid-template-columns:1.38fr 1fr;align-items:start;gap:26px;margin-top:26px}
+article,aside{background:#fff;border:1px solid var(--line);border-radius:21px;box-shadow:0 5px 18px #17342c04;min-width:0}
+aside{overflow:hidden}.band{background:#113f36;color:white;padding:24px 26px;position:relative}.band p{color:#c1d9cd;margin:4px 0 0;font-size:14px}
+.band h2{font-size:20px;letter-spacing:-.35px}
+.band svg{position:absolute;right:20px;top:24px;color:#c6e899}
+section,.body{padding:28px}.body{padding:24px}
+nav{padding:19px 24px;border-bottom:1px solid var(--line);gap:5px;justify-content:space-between}
+nav button{display:flex;gap:7px;align-items:center;color:var(--muted);font-size:13px;padding:3px 2px;border:0;background:transparent}
+nav b{width:26px;height:26px;line-height:26px;border-radius:50%;font-size:13px;color:var(--muted);background:#f0f3ee}
+nav button[aria-current]{color:var(--teal)}nav button[aria-current] b{background:var(--teal);color:white}
+nav button.done b{color:var(--teal);background:#dff3df}
+nav i{flex:1;height:1px;background:var(--line)}nav button:disabled{opacity:1;color:#586760}
+button,input,textarea,select{font:inherit;color:inherit}
+button{background:var(--teal);border:1px solid transparent;border-radius:10px;color:white;cursor:pointer;font-weight:630;font-size:15px;line-height:1.3;padding:12px 18px;transition:background .15s ease}
+button:not(:disabled):hover{filter:brightness(.91)}button:disabled{cursor:default;opacity:.55}
+:focus-visible{outline:3px solid #ca8024;outline-offset:3px}
+.plain,.subtle,.copy{background:white;border-color:#c8d7ce;color:var(--teal);padding:10px 13px;font-size:14px}
+.subtle,.copy{background:transparent;border:0;padding:5px 0}.copy{display:block;margin:6px 0 0 auto;font-size:13px}
+.row{flex-wrap:wrap;gap:9px}.row>*{min-width:0}
+label,.strong,summary{display:block;font-size:15px;font-weight:650}label{margin-top:18px}
+.label label,.body>label:first-child{margin:0}.label{margin-top:16px}
+input:not([type=checkbox],[type=radio]),textarea,select{background:white;border:1px solid #bdccc2;min-width:0;width:100%;padding:12px 13px;border-radius:10px;margin-top:7px}
+textarea{resize:vertical;min-height:78px;display:block}input::placeholder,textarea::placeholder{color:#6c7974}
+input[type=checkbox],input[type=radio]{accent-color:var(--teal);width:18px;height:18px;flex:none;margin:2px 0 0}
+.note,small,footer,.hint{font-size:14px;font-weight:400;color:var(--muted)}small{display:block;margin-top:4px}.note,.warn,.response{padding:15px 16px;background:var(--light);border-radius:11px;margin-top:18px;overflow-wrap:anywhere}
+.warn{color:#774811;background:#fff2dc}
+summary{cursor:pointer;color:var(--teal);display:list-item}details{margin-top:20px;border-top:1px solid var(--line);padding-top:15px}
+details p{font-size:14px}.actions{padding-top:22px;margin-top:25px;border-top:1px solid var(--line)}
+.actions button:last-child{margin-left:auto}
+.chip{font-weight:500;background:#edf4ee;border:1px solid transparent;color:var(--teal);padding:7px 10px;font-size:13px;overflow-wrap:anywhere}
+.cards{display:grid;gap:10px}.option{display:flex;gap:12px;align-items:flex-start;margin:12px 0 0;cursor:pointer}
+.cards .option{border:1px solid var(--line);border-radius:12px;margin:0;padding:14px}
+.cards .option:has(:checked){background:var(--light);border-color:var(--teal)}
+.error{color:var(--rust);font-size:14px;margin:12px 0 0;overflow-wrap:anywhere}.error:empty{margin:0}
+#try{width:100%;margin-top:14px}.response{background:#f1f5f2;padding:18px}
+#answer,#question,#model,#faq{overflow-wrap:anywhere;white-space:pre-wrap}
+#answer{color:var(--ink);font-size:17px}.response h3{font-size:12px;color:var(--teal);text-transform:uppercase;letter-spacing:1.3px}
+#testSource{font-size:13px;overflow-wrap:anywhere}#testTitle,#previewModel{overflow-wrap:anywhere}
+dl{display:grid;grid-template-columns:minmax(90px,auto) 1fr;font-size:14px;gap:7px 16px;margin-bottom:0}
+dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere;font-weight:560}
+pre,code{font:13px/1.55 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}code{background:#edf2ec;padding:2px 4px;border-radius:4px}pre{background:#edf2ec;border-radius:8px;padding:13px;margin:11px 0 0}
+#s4 h3{margin-top:24px}#s4 .row{margin-top:14px}#s4 p,#s3 p{font-size:15px}
+footer{border-top:1px solid var(--line);padding:19px 0 25px;font-size:13px}
+#infoCard{border:0;padding:0;margin:12px 0 0}#infoCard summary{font-size:14px}.body .hint{font-size:13px}#modelChoices{margin-top:10px}
+#s1 .note{margin-top:22px}#status{font-size:13px}
+@media(max-width:990px){.layout{grid-template-columns:1.23fr 1fr;gap:15px}section,.body{padding:21px}nav{padding:16px 14px}nav button{flex-direction:column}.band{padding:22px}.band svg{display:none}}
+@media(max-width:750px){header,main,footer{width:92vw}header{padding:15px 0}main{padding-top:24px}.layout{display:flex;flex-direction:column;margin-top:20px}.layout>*{width:100%}.logo span{display:none}nav button{font-size:12px}nav i{margin-bottom:23px}section,.body{padding:19px}h2{font-size:22px}.band svg{display:block}.actions{gap:6px}.actions button{font-size:14px;padding:12px}.tag{font-size:12px}footer{flex-wrap:wrap;gap:4px}.label{flex-wrap:wrap}dl{grid-template-columns:1fr}dd{margin-bottom:5px}.stepword{display:none}}
+
+#modelsArea,.faqItem{min-width:0}
+.faqItem{background:#f2f6f1;padding:15px 16px;border-radius:12px;margin:12px 0}
+.faqItem label:first-child,.faqItem .label{margin-top:0}
+.faqItem textarea{min-height:65px}
+#active{padding:27px;margin-top:24px}
+#active p{overflow-wrap:anywhere}
+#active h2{margin-bottom:8px}
+#stop{background:#983a24}
+#screen{min-width:0}
+#screen:empty{display:none}
+.tag.live:before{background:#bd571d}
+.tag.live{background:#ffecd3;border-color:#f2d19b;color:#8c3a0f}
+#start{width:100%;margin-top:18px}
+#summary{margin:16px 0 0}
+input:disabled,select:disabled{background:#eee}
+#testSource,#testTitle,#localData,dd{overflow-wrap:anywhere}
+#sample{margin-top:14px}
+#test .note{font-size:14px}
+.tag{text-align:center}
+#hostPath{user-select:all}
+@media(min-width:992px){aside{position:sticky;top:12px}}
+</style>
+</head>
+<body>
+<header><div class="logo"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#116553"/><path d="M8 21Q15 4 22 20L24 23" stroke="white" stroke-width="3.5" stroke-linecap="round" fill="none"/><circle cx="16" cy="21" r="3" fill="#c6ea9d"/></svg>aamio <span> / &nbsp; Ollama</span></div><div class="tag" id="badge">Ingen deling aktiv</div></header>
+<main>
+<section id="active" hidden><h2 id="current" tabindex="-1">Delingen er aktiv</h2>
+<p id="running"></p><pre id="invite"></pre><button class="copy" data-copy="invite">Kopier invitasjon</button>
+<p id="keep">Hold terminalen åpen. Å lukke fanen stopper ikke delingen.</p>
+<details id="ownerDescription" hidden><summary>Opplysninger du kan dele med mottakeren</summary><pre id="description"></pre><button class="copy" data-copy="description">Kopier modellinfo</button></details>
+<p class="hint">Oppsettet blir liggende her etter stopp. Bruk samme fil for å beholde identitet, saldo og kø.</p><pre id="hostPath"></pre>
+<div class="row"><button id="stop">Stopp deling</button><button id="again" class="plain" hidden>Lag en ny deling</button></div></section>
+<p id="screen" class="error" role="alert"></p>
+<div id="wizard"><h1>Del en lokal modell</h1>
+<p>Velg hva den skal svare på, prøv den selv og bestem hvem som får spørre.</p>
+<noscript>Åpne siden med JavaScript aktivert for å lage oppsettet.</noscript>
+<div class="layout">
+<article>
+<nav aria-label="Oppsett"><button aria-current="step"><b>1</b>Modell</button><i></i><button disabled><b>2</b>Kunnskap</button><i></i><button disabled><b>3</b>Tilgang</button><i></i><button disabled><b>4</b>Deling</button></nav>
+<section id="s1">
+<h2 tabindex="-1">Hvem skal svare?</h2>
+<p>Velg en lokal modell, eller svar bare med tekst du har godkjent.</p>
+<label class="option"><input type="checkbox" id="only"><span>Bare godkjente FAQ-svar<small>Ingen modell eller dokumentsøk. Spørsmål uten treff får et fast svar.</small></span></label>
+<div id="modelsArea">
+<div class="label"><label for="model">Lokal modell</label><button class="subtle" id="refresh">Hent modeller på nytt</button></div>
+<input id="model" list="models" placeholder="F.eks. gemma3:1b" spellcheck="false" autocomplete="off" maxlength="128">
+<datalist id="models"></datalist><div class="row" id="modelChoices"></div>
+<p id="status" role="status"></p>
+<label class="option"><input id="auto" type="checkbox"><span>Automatisk modellvalg<small>Bruk en annen modell for lange spørsmål uten et ekstra modellkall.</small></span></label>
+<div id="autoFields" hidden><label for="second">Modell for lange spørsmål</label>
+<input id="second" list="models" maxlength="128" autocomplete="off" spellcheck="false" placeholder="Velg en annen installert modell">
+<label for="threshold">Bytt fra og med dette antallet tegn</label><input id="threshold" type="number" min="1" max="4096" value="240">
+<p class="hint">Lengden måles etter at mellomrom ytterst er fjernet. Ved behov kan du sette opp valg etter emne i en egen konfigurasjon.</p></div>
+<details id="transparency"><summary>Hva bygger modellen på?</summary>
+<p>Tekniske data gjelder hovedmodellen. Ved automatisk valg følger valgt modellnavn med svaret når det er plass. Du kan fylle ut opphavet hvis du har dokumentasjon.</p>
+<div id="localData" class="note"></div>
+<label class="option"><input id="shareFacts" type="checkbox"><span>Ta med modellinfo ved deling<small>Åpne boter gir disse opplysningene til alle som tar kontakt. Se gjennom dem først.</small></span></label>
+<div id="declaration" hidden>
+<label for="origin">Hvordan ble modellen laget?</label>
+<select id="origin"><option value="">Ikke oppgitt</option><option>Trent fra grunnen</option><option>Videre forhåndstrent</option><option>Finjustert</option><option>Destillert</option><option>Slått sammen fra flere modeller</option><option>Annet</option></select>
+<label for="base">Grunnmodell og versjon</label><input id="base" maxlength="80" placeholder="Ikke oppgitt" autocomplete="off">
+<label for="maker">Utvikler av grunnmodellen</label><input id="maker" maxlength="65" placeholder="Ikke oppgitt" autocomplete="off">
+<label for="changes">Hvem tilpasset den, og med hvilke treningsdata?</label><input id="changes" maxlength="110" placeholder="Ikke oppgitt" autocomplete="off">
+<label for="parts">Andre modeller eller adaptere</label><input id="parts" maxlength="100" placeholder="Navn, versjon og bruk" autocomplete="off">
+<label for="license">Lisens og bruksbegrensninger</label><input id="license" maxlength="90" placeholder="Ikke oppgitt" autocomplete="off">
+<label for="source">Kilde til opplysningene</label><input id="source" maxlength="130" placeholder="F.eks. navn og revisjon på modellkortet" autocomplete="off">
+<p>Oppgi bare det du vet. La resten stå tomt. Ingen kilde åpnes automatisk. Opphavet gjelder hovedmodellen ved oppstart. Oppdater den hvis modellen endres.</p><p class="hint" id="budget"></p></div>
+</details>
+</div>
+<div class="note">Ingenting deles mens du prøver. Først i siste steg kan du starte en ny innboks hos aamio.</div>
+<div class="actions"><button id="next1">Velg kunnskap &nbsp; →</button></div>
+</section>
+<section id="s2" hidden>
+<h2 tabindex="-1">Hva kan den svare på?</h2>
+<p>Godkjente svar kommer først. Et spørsmål eller en alternativ formulering må stemme helt, bortsett fra store og små bokstaver og mellomrom.</p>
+<h3>Godkjente svar</h3>
+<div id="entries"></div>
+<div class="row" id="sample"><button class="plain" id="add">+ Nytt spørsmål</button><button class="plain" id="example">Prøv et eksempel</button></div>
+<div class="note" id="miss" hidden>Uten treff får mottakeren «Det står ikke i dokumentene jeg har fått.»</div>
+<div id="docs">
+<details id="documentBox"><summary>Dokumentsøk ved spørsmål uten treff</summary>
+<p>Lim inn tekst eller velg en lokal Markdown- eller tekstfil. Modellen kan gjengi utdrag. En tom tekst lar modellen svare uten dokumenter.</p>
+<div class="row"><button class="plain" id="choose">Åpne .md eller .txt</button><input id="file" type="file" accept=".md,.txt" hidden></div>
+<div class="label"><label for="faq">Dokument i Markdown</label><span class="hint" id="count"></span></div>
+<textarea id="faq" spellcheck="false" rows="7" placeholder="# Åpningstider&#10;Vi har åpent mandag til fredag fra 9 til 16."></textarea>
+<p class="hint">Teksten kan bli gjengitt i svar. Bruk bare materiale som kan deles med alle som får tilgang.</p>
+<div class="note" id="searchNote" hidden>Søket trenger <code>embeddinggemma</code> i Ollama. Hvis den mangler, kan du hente den med <code>ollama pull embeddinggemma</code>. Prøv også et spørsmål utenfor teksten. Et søketreff er ingen garanti for riktig svar.</div>
+</details></div>
+<p class="hint">Bruk bare innhold alle mottakerne kan lese. Velg «Prøv lokalt» for å kontrollere svaret.</p>
+<div class="actions"><button class="plain" data-back="1">Tilbake</button><button id="next2">Velg tilgang &nbsp; →</button></div>
+</section>
+<section id="s3" hidden>
+<h2 tabindex="-1">Hvem får spørre?</h2>
+<p>Begge valgene bruker aamio over HTTPS. Ollama-porten forblir lokal.</p>
+<div class="cards">
+<label class="option"><input type="radio" name="access" value="private" checked><span>Én fast mottaker<small>Bare den registrerte nøkkelen slipper til. Du kan sette grenser for forbruk.</small></span></label>
+<label class="option"><input type="radio" name="access" value="open"><span>Alle med kontaktlenken<small>Også fremmede som får tak i den offentlige nøkkelen, kan spørre gratis.</small></span></label>
+</div>
+<div id="privateBox">
+<label for="key">Mottakerens offentlige nøkkel</label><input id="key" placeholder="Hele nøkkelen på 43 tegn" spellcheck="false" autocomplete="off">
+<details><summary>Hvor finner mottakeren nøkkelen?</summary>
+<p>Be mottakeren installere aamio-ollama og kjøre dette i en ny mappe. Første kommando oppretter en innboks hos aamio.</p>
+<pre id="receiver">aamio --home ./min-terminal init --archive off
+aamio --home ./min-terminal whoami</pre><button class="copy" data-copy="receiver">Kopier kommandoer</button>
+<p>Be om verdien i <code>key</code>. Sammenlign den via en kanal dere stoler på. Hold nøkkelfilene private på hver maskin.</p>
+</details>
+<label class="option" id="meterLabel"><input id="meter" type="checkbox"><span>Sett en kvote og gi kvittering<small>Kvitteringen viser valgt modell. Faste FAQ-svar bruker ingen tokens. Betaling avtales separat.</small></span></label>
+<div id="limits" hidden>
+<label for="daily">Spørsmål per døgn (UTC)</label><input id="daily" type="number" min="1" max="10000" value="30">
+<label for="inTokens">Startsaldo for inngående tokens</label><input id="inTokens" type="number" min="1" max="100000000" value="100000">
+<label for="outTokens">Startsaldo for utgående tokens</label><input id="outTokens" type="number" min="1" max="100000000" value="30000">
+<p>Startsaldo brukes én gang per nøkkel. Senere påfyll gjøres med <code>credit</code>.</p></div>
+</div>
+<div id="openBox" hidden>
+<div class="warn">30 spørsmål per nøkkel og 200 totalt per UTC-døgn. En person kan opprette flere nøkler. Et poke er synlig på den offentlige tavlen. Svar kan inneholde hele avsnitt fra dokumentet.</div>
+<label class="option"><input type="checkbox" id="consent"><span>Jeg vil at også ukjente skal kunne spørre når jeg starter boten.</span></label>
+</div>
+<div class="actions"><button class="plain" data-back="2">Tilbake</button><button id="next3">Kontroller oppsett &nbsp; →</button></div>
+</section>
+<section id="s4" hidden>
+<h2 tabindex="-1">Klar til å dele?</h2>
+<p>Kontroller hvem som får spørre og hvilke svar de kan få.</p>
+<div class="note" id="summary"></div>
+<p id="untested" class="warn">Du har ikke prøvd dette oppsettet ennå. Prøv gjerne et spørsmål med kjent svar før du starter.</p>
+<details><summary>Se eller lagre filene for manuell bruk</summary><pre id="toml"></pre>
+<div class="row"><button class="plain" id="downloadConfig">↓ partner.toml</button><button class="plain" id="downloadFaq">↓ faq.md</button></div>
+<p>Ved manuell bruk må du selv opprette hjemmet, legge til eventuell partner og indeksere dokumentet. Oppbevar filene privat.</p></details>
+<p>Start oppretter en egen mappe, identitet og innboks hos aamio. Vertens partnerarkiv er av. Køen beholder besvarte spørsmål lokalt, normalt i 48 timer etter ferdig behandling. Indeks og eventuelle saldoposter blir liggende.</p>
+<p id="publicWarn" class="warn" hidden>Dette åpner boten for ukjente. Modellopplysninger du deler kan leses av alle som tar kontakt.</p>
+<button id="start">Start privat deling</button>
+<div class="actions"><button class="plain" data-back="3">Endre tilgang</button></div>
+</section>
+<div id="issue" class="error" role="alert" tabindex="-1" hidden></div>
+</article>
+<aside id="test">
+<div class="band"><h2>Prøv selv</h2><p>Kun på denne maskinen</p>
+<svg width="71" height="43" viewBox="0 0 71 43" aria-hidden="true" fill="none"><g stroke="currentColor" stroke-width="1.6"><path d="M6 23H19L26 9H45L54 23H66M19 23L26 36H45L54 23"/><circle cx="35.5" cy="22.5" r="6"/></g><g fill="currentColor"><circle cx="6" cy="23" r="4"/><circle cx="66" cy="23" r="4"/><circle cx="26" cy="9" r="3"/><circle cx="45" cy="36" r="3"/></g></svg>
+</div>
+<div class="body">
+<label for="question">Ditt spørsmål</label>
+<textarea id="question" rows="3" placeholder="Hva vil du spørre om?">Hva er 14 pluss 19? Svar kun med tallet.</textarea>
+<p class="hint" id="testTitle"></p>
+<button id="try">Prøv lokalt &nbsp; ↗</button>
+<p role="status" class="error" id="testError"></p>
+<div aria-live="polite"><div class="response" id="response" hidden>
+<h3 id="responseTitle">Svar</h3><p id="answer" dir="auto"></p><p id="testSource"></p>
+</div></div>
+<details id="infoCard" hidden><summary>Modellinfo</summary>
+<p class="strong">Valgt oppsett</p><div id="settingsTable"></div>
+<p class="strong" id="observedLabel">Hentet fra lokal Ollama</p><div id="infoTable"></div>
+<p class="strong">Oppgitt av eieren</p><div id="ownerTable"></div>
+<p class="hint">Slik kan opplysningene vises ved et svar. En signatur bekrefter avsenderens nøkkel. Den beviser ikke hvilke modellvekter som kjørte.</p></details>
+<details><summary>Hva blir lagret?</summary>
+<p>Faste svar behandles uten modell. Ved generering brukes lokal Ollama. En midlertidig søkeindeks slettes når prøven er ferdig. Lokalprøven oppretter ingen samtalehistorikk. Nettleseren og programmer på maskinen kan beholde spor.</p>
+<p>En nedlastet FAQ og et oppsett blir liggende hos deg. Hold oppsett, nøkler og indeksen private. Del bare invitasjonen.</p></details>
+</div>
+</aside>
+</div>
+</div>
+</main>
+<footer><span>aamio-ollama 0.4.0</span><span>Stopp med Ctrl+C i terminalen</span></footer>
+<template id="faqRow"><div class="faqItem">
+<div class="label"><label>Spørsmål</label><button class="subtle remove">Fjern</button></div><input class="entryQ" autocomplete="off">
+<label>Godkjent svar<textarea class="entryA" rows="2"></textarea></label>
+<label>Andre formuleringer <small>Én per linje, valgfritt</small><textarea class="entryAliases" rows="2"></textarea></label>
+</div></template>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const text=(id,value)=>{$(id).textContent=value};
+const show=(id,yes)=>{$(id).hidden=!yes};
+const bytes=s=>new TextEncoder().encode(s).length;
+const token=location.hash.slice(1);
+const only=()=>$("only").checked;
+const auto=()=>!only() && $("auto").checked;
+let ticket="",lastDraft=null,busy=false,serial=0,lastDetails=null;
+const model=()=>$("model").value.trim();
+const faq=()=>$("faq").value.trim();
+const openMode=()=>document.querySelector("input[name=access]:checked").value==="open";
+const metered=()=>!only() && !openMode() && $("meter").checked;
+const selected=()=>!only() && $("shareFacts").checked;
+const quote=JSON.stringify;
+const labels={model:"Modell",family:"Familie",architecture:"Arkitektur",parameters:"Parametre",quantization:"Kvantisering",parent:"Ollamas grunnmodell",digest:"Ollama-digest"};
+const fields={origin:"Utvikling",base:"Grunnmodell",maker:"Utvikler",changes:"Tilpasning og data",parts:"Andre komponenter",license:"Lisens og vilkår",source:"Dokumentasjon"};
+let facts=null, step=1, revision=0, working=false, verified=false;
+const nodes=[...document.querySelectorAll("nav button")];
+const validKey=k=>/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(k);
+const invalid=s=>/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069\ud800-\udfff]/u.test(s);
+function error(msg){
+  const e=$("issue");
+  $("s"+step).querySelector(".actions").before(e);
+  text("issue",msg);show("issue",!!msg);
+  if(msg)e.focus();
+}
+function validModel(){
+  const name=model();
+  return /^[a-zA-Z0-9_][a-zA-Z0-9._:/-]{0,127}$/.test(name) && !/(?:-cloud|:cloud|(?:^|\/)embeddinggemma(?::[^/]*)?)$/i.test(name);
+}
+function table(target,pairs){
+  const list=document.createElement("dl");
+  for(const [key,value] of pairs){
+    const a=document.createElement("dt"),b=document.createElement("dd");
+    a.textContent=key;b.textContent=value||"Ikke oppgitt";b.dir="auto";
+    list.append(a,b);
+  }
+  $(target).replaceChildren(list);
+}
+function data(){
+  const observed = facts && facts.model===model() ? facts : {};
+  const values={model:model()};
+  for(const key of Object.keys(labels))if(observed[key])values[key]=observed[key];
+  for(const key of Object.keys(fields))if($(key).value.trim())values[key]=$(key).value.trim();
+  values.lookup=faq()?"FAQ · embeddinggemma":"Av";
+  return values;
+}
+function greeting(){
+  const values=data();
+  if(auto())values.second=$("second").value.trim();
+  return "aamio-model/1 "+quote(values);
+}
+function draft(){
+  const value={only:only(),model:model(),open:openMode(),consent:$("consent").checked,info:selected(),
+    document:only()?"":faq(),approved:[...document.querySelectorAll(".faqItem")].map(row=>({
+      question:row.querySelector(".entryQ").value,answer:row.querySelector(".entryA").value,
+      aliases:row.querySelector(".entryAliases").value.split("\n").map(s=>s.trim()).filter(Boolean)
+    }))};
+  if(auto())Object.assign(value,{second:$("second").value.trim(),threshold:Number($("threshold").value)});
+  if(selected())value.owner=Object.fromEntries(Object.keys(fields).map(k=>[k,$(k).value.trim()]));
+  if(!openMode())value.key=$("key").value.trim();
+  if(metered())Object.assign(value,{meter:true,daily:Number($("daily").value),input:Number($("inTokens").value),output:Number($("outTokens").value)});
+  return value;
+}
+function disclosure(){
+  show("declaration",selected());
+  show("infoCard",selected() && validModel());
+  if(!selected()||!validModel()){
+    $("infoCard").open=false;
+    for(const id of ["infoTable","ownerTable","settingsTable"])$(id).replaceChildren();
+    return;
+  }
+  const d=data();
+  text("budget",bytes(greeting())+" / 1000 byte for en åpen bot");
+  table("settingsTable",[["Modell",d.model],["Dokumentsøk",d.lookup]]);
+  const rows=Object.entries(labels).filter(([k])=>k!=="model"&&d[k]).map(([k,v])=>[v,d[k]]);
+  show("observedLabel",rows.length>0);table("infoTable",rows);
+  table("ownerTable",Object.entries(fields).map(([k,v])=>[v,d[k]]));
+}
+function changed(){
+  revision++;verified=false;show("response",false);show("untested",true);text("testError","");text("answer","");
+  show("searchNote",!!faq());text("count",bytes($("faq").value)+" / 16 000 byte");
+  const base=model()||"Velg en modell i første steg";
+  text("testTitle",only()?"Bare godkjente svar":base+(auto()?" · Automatisk valg":"")+(faq()?" · Med dokumentsøk":""));
+  disclosure();error("");
+}
+function go(n){
+  if(busy)return;
+  if(n!==4)ticket="";
+  error("");step=n;
+  nodes.forEach((btn,i)=>{
+    show("s"+(i+1),i+1===n);btn.disabled=i+1>n;btn.classList.toggle("done",i+1<n);
+    if(i+1===n)btn.setAttribute("aria-current","step");else btn.removeAttribute("aria-current");
+    btn.firstChild.textContent=i+1<n?"✓":i+1;
+  });
+  $("s"+n).querySelector("h2").focus({preventScroll:true});
+  document.querySelector("nav").scrollIntoView({block:"nearest"});
+}
+nodes.forEach((btn,i)=>btn.onclick=()=>go(i+1));
+document.querySelectorAll("[data-back]").forEach(b=>b.onclick=()=>go(+b.dataset.back));
+async function call(endpoint,body){
+  const ctrl=new AbortController(), timer=setTimeout(()=>ctrl.abort(),endpoint==="start"?460000:endpoint==="preview"?220000:40000);
+  try{
+    const response=await fetch("/"+endpoint,{method:"POST",headers:{"Content-Type":"application/json","X-Aamio-Share":token},body:quote(body),signal:ctrl.signal,credentials:"omit",redirect:"error"});
+    const result=await response.json();
+    if(!response.ok)throw new Error(result.error||"Prøv på nytt.");
+    return result;
+  }catch(e){
+    if(e.name==="AbortError")throw new Error("Tidsfristen gikk ut. Prøv igjen med en mindre modell.");
+    if(e instanceof TypeError)throw new Error("Ingen kontakt med veiviseren. Sjekk at aamio-ollama share kjører.");
+    throw e;
+  }finally{clearTimeout(timer)}
+}
+function action(label,onclick){
+  const b=document.createElement("button");b.className="chip";b.textContent=label;b.onclick=onclick;return b;
+}
+async function refresh(){
+  $("refresh").disabled=true;text("status","Ser etter lokale svarmodeller …");
+  $("models").replaceChildren();$("modelChoices").replaceChildren();
+  try{
+    const {models}=await call("models",{});
+    for(const name of models){
+      $("models").append(new Option(name,name));
+      if($("modelChoices").childElementCount<5)$("modelChoices").append(action(name,()=>{$("model").value=name;modelChanged();readFacts()}));
+    }
+    text("status",models.length===1?"Én lokal svarmodell funnet.":models.length?models.length+" lokale svarmodeller funnet. Velg et navn fra listen.":"Ingen lokale svarmodeller funnet. Sjekk ollama list og installer en svarmodell.");
+  }catch(e){text("status",e.message)}
+  finally{$("refresh").disabled=false}
+  if(validModel() && $("transparency").open)readFacts();
+}
+function modelChanged(){
+  facts=null;
+  for(const key of Object.keys(fields))$(key).value="";
+  $("shareFacts").checked=false;$("consent").checked=false;
+  text("localData","Velg en lokal modell for å hente tekniske data.");
+  changed();
+}
+async function readFacts(){
+  if(!validModel()||!$("transparency").open)return;
+  const name=model();
+  text("localData","Leser modellinformasjon …");
+  try{
+    const item=await call("facts",{model:name});
+    if(model()!==name||step!==1||item.model!==name)return;
+    facts=item;table("localData",Object.entries(labels).map(([k,v])=>[v,item[k]]));disclosure();
+  }catch(e){if(name===model()){facts=null;text("localData",e.message);disclosure()}}
+}
+$("transparency").ontoggle=readFacts;
+$("model").oninput=modelChanged;
+$("model").onchange=readFacts;
+$("refresh").onclick=refresh;
+$("shareFacts").onchange=disclosure;
+for(const key of Object.keys(fields))$(key).oninput=disclosure;
+function mode(){
+  show("modelsArea",!only());show("autoFields",auto());
+  show("meterLabel",!only());show("docs",!only());show("miss",only());
+  if(only())$("meter").checked=false;
+  $("consent").checked=false;
+  access();changed();
+}
+$("only").onchange=mode;$("auto").onchange=mode;
+$("threshold").oninput=changed;$("second").oninput=changed;
+$("next1").onclick=()=>{
+  if(!only() && !validModel())return error("Velg en installert lokal svarmodell.");
+  if(auto() && (!$("second").value.trim() || $("second").value.trim()===model() || !$("threshold").value || !$("threshold").checkValidity()))return error("Velg to ulike modeller og en grense fra 1 til 4096 tegn.");
+  go(2);
+};
+function addEntry(q="",a="",aka=""){
+  const row=$("faqRow").content.firstElementChild.cloneNode(true);
+  const first=row.querySelector(".entryQ");
+  first.value=q;first.id="entry"+(++serial);
+  row.querySelector("label").htmlFor=first.id;
+  row.querySelector(".entryA").value=a;
+  row.querySelector(".entryAliases").value=aka;
+  row.querySelector(".remove").onclick=()=>{row.remove();changed()};
+  row.oninput=changed;$("entries").append(row);changed();first.focus();
+}
+$("add").onclick=()=>addEntry();
+$("example").onclick=()=>{
+  const q="Hva koster et dekkskift?";
+  if(!draft().approved.some(row=>row.question===q))addEntry(q,"240 kroner per hjul. Dekk kommer i tillegg.","Hva er prisen på dekkskift?");
+  $("question").value=q;changed();
+};
+$("choose").onclick=()=>$("file").click();
+$("file").onchange=async()=>{
+  const file=$("file").files[0];$("file").value="";
+  if(!file)return;
+  if(!/\.(txt|md)$/i.test(file.name)||file.size>16000)return error("Velg en UTF-8-tekstfil i .md eller .txt på inntil 16 000 byte.");
+  try{
+    const s=new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer());
+    if(step!==2)return;
+    if(invalid(s))return error("Filen inneholder ugyldig tekst.");
+    if(faq()&&!confirm("Erstatte teksten med filen?"))return;
+    $("faq").value=s;changed();
+  }catch{error("Kan ikke lese filen. Lagre som UTF-8 og prøv igjen.")}
+};
+$("faq").oninput=changed;$("question").oninput=changed;
+const validFaq=()=>!invalid($("faq").value)&&bytes($("faq").value)<=16000;
+$("next2").onclick=()=>{
+  if(!only()&&!validFaq())return error("Bruk inntil 16 000 byte i dokumentet.");
+  const entries=draft().approved;
+  if(only()&&!entries.length)return error("Legg til minst ett godkjent svar.");
+  if(entries.some(x=>!x.question.trim()||!x.answer.trim()))return error("Fyll ut spørsmål og svar, eller fjern den tomme raden.");
+  $("consent").checked=false;
+  go(3);
+};
+$("try").onclick=async()=>{
+  if(working||busy)return;
+  const question=$("question").value.trim();
+  if(!only()&&!validModel())return text("testError","Velg en lokal svarmodell.");
+  if(!question||bytes(question)>4096||invalid(question))return text("testError","Skriv et spørsmål på inntil 4096 byte.");
+  changed();const request=revision;working=true;$("try").disabled=true;
+  text("try","Prøver lokalt …");
+  try{
+    const result=await call("preview",{draft:draft(),question});
+    if(request!==revision)return;
+    verified=true;show("untested",false);
+    const source=result.source;
+    text("responseTitle",({missing:"Ingen treff",faq:"Godkjent svar",documents:"Med dokumentutdrag",model:"Modellsvar"})[source]||"Svar");
+    text("answer",result.answer);show("response",true);
+    text("testSource",result.model?"Svarmodell · "+result.model+" · Kontroller svaret selv.":"Fast svar uten modellbruk.");
+  }catch(e){if(request===revision)text("testError",e.message)}
+  finally{working=false;$("try").disabled=false;text("try","Prøv lokalt  ↗")}
+};
+function access(){
+  show("privateBox",!openMode());show("openBox",openMode());show("limits",metered());
+  $("consent").checked=false;error("");
+}
+document.querySelectorAll("[name=access],#meter").forEach(b=>b.onchange=access);
+function download(filename,content){
+  const link=document.createElement("a");
+  link.href=URL.createObjectURL(new Blob([content],{type:"text/plain;charset=utf-8"}));link.download=filename;
+  document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+}
+$("downloadConfig").onclick=()=>download("partner.toml",$("toml").textContent);
+$("downloadFaq").onclick=()=>download("faq.md",lastDraft.document);
+$("next3").onclick=async()=>{
+  if(openMode()&&!$("consent").checked)return error("Bekreft åpen tilgang eller velg én fast mottaker.");
+  if(!openMode()&&!validKey($("key").value.trim()))return error("Bruk hele mottakerens offentlige nøkkel på 43 tegn.");
+  if(busy||working)return error("Vent til den lokale prøven er ferdig.");
+  error("");busy=true;$("next3").disabled=true;text("next3","Kontrollerer …");
+  const current=draft();
+  try{
+    const review=await call("review",{draft:current});
+    if(quote(draft())!==quote(current))return error("Innstillinger ble endret. Kontroller oppsettet på nytt.");
+    lastDraft=current;ticket=review.ticket;lastDetails=review.details;
+    text("toml",review.config);
+    table("summary",[
+      ["Tilgang",current.open?"Alle med offentlig nøkkel":current.key],
+      ["Modell",only()?"Ingen":auto()?current.model+" / "+current.second+" fra "+current.threshold+" tegn":current.model],
+      ["Godkjente svar",String(current.approved.length)],
+      ["Dokumentsøk",review.document?"På":"Av"],
+      ["Modellinfo",current.info?"På":"Av"],
+      ["Grenser",current.open?"30 per nøkkel og 200 totalt per UTC-døgn":current.meter?
+       current.daily+" per UTC-døgn · "+current.input+" tokens inn / "+current.output+" ut":"Ingen forbruksgrense"]
+    ]);
+    show("untested",!verified);show("downloadFaq",!!review.document);show("publicWarn",current.open);
+    text("start",current.open?"Start åpen deling":"Start privat deling");
+    busy=false;go(4);
+  }catch(e){error(e.message)}
+  finally{busy=false;$("next3").disabled=false;text("next3","Kontroller oppsett  →")}
+};
+function display(state){
+  if(state.state==="idle")return;
+  const running=state.running;
+  const starting=state.state==="starting";
+  show("wizard",false);show("active",true);show("stop",running||starting);show("again",!running&&!starting);
+  text("current",running?"Delingen er aktiv":starting?"Starter deling …":"Delingen er stoppet");
+  text("badge",running?(state.open?"Åpen deling":"Privat deling"):starting?"Starter …":"Ingen deling aktiv");
+  $("badge").classList.toggle("live",running);
+  text("running",state.error||(running?"Del bare invitasjonen under. Kontroller nøkkelen med mottakeren.":starting?
+    "Oppretter innboks og tester oppsettet. Dette kan ta noen minutter.":"Omstart med samme identitet og saldo er mulig fra terminalen."));
+  text("hostPath",state.config);show("keep",running);show("invite",running);show("hostPath",!!state.config);
+  document.querySelector("[data-copy=invite]").hidden=!running;
+  const hasDetails=running && !state.open && lastDetails && lastDetails.model===state.model;
+  show("ownerDescription",hasDetails);
+  if(hasDetails){
+    text("description",Object.entries({...labels,second:"For lange spørsmål",...fields,lookup:"Dokumentsøk"})
+      .filter(([k])=>lastDetails[k]).map(([k,label])=>label+" · "+lastDetails[k]).join("\n"));
+  }
+  if(running){
+    const message=state.open?(state.url?
+      "Åpne https://aisense.no/try-aamio#ask-a-model og velg My bot. Sjekk nøkkelen med meg før du spør. Kontaktforespørselen er offentlig.\n"+state.url:
+      "Bruk avtalt aamio-tjeneste og tavle. Offentlig nøkkel\n"+state.key):
+      "Kontroller nøkkelen med meg. Kjør fra mappen som har min-terminal.\n"+
+      "aamio --home ./min-terminal partner add modell "+(state.key.startsWith("-")?"-- ":"")+state.key+'\naamio-ollama ask --home ./min-terminal modell "Hei!"';
+    text("invite",message);
+  }
+}
+async function checkStatus(){
+  if(busy)return;
+  try{
+    const result=await call("status",{});
+    text("screen","");display(result);
+    if(result.running||result.state==="starting")setTimeout(checkStatus,4000);
+  }catch(e){text("screen","Kan ikke bekrefte delingsstatus. Kontroller terminalen. "+e.message)}
+}
+$("start").onclick=async()=>{
+  if(!ticket||busy||working)return error("Vent til prøven er ferdig eller kontroller oppsettet på nytt.");
+  const confirm=ticket;ticket="";busy=true;
+  $("start").disabled=true;
+  display({state:"starting"});
+  try{display(await call("start",{confirm}))}
+  catch(e){text("screen",e.message)}
+  finally{busy=false;$("start").disabled=false;setTimeout(checkStatus,3000)}
+};
+$("stop").onclick=async()=>{
+  $("stop").disabled=true;text("stop","Stopper …");
+  try{display(await call("stop",{}));text("screen","")}
+  catch(e){text("screen","Kunne ikke bekrefte stopp. Bruk Ctrl+C i terminalen. "+e.message)}
+  finally{$("stop").disabled=false;text("stop","Stopp deling")}
+};
+$("again").onclick=()=>{location.reload()};
+document.querySelectorAll("[data-copy]").forEach(b=>b.onclick=async()=>{
+  const node=$(b.dataset.copy),name=b.textContent;
+  try{await navigator.clipboard.writeText(node.textContent);b.textContent="Kopiert"}
+  catch{const r=document.createRange();r.selectNodeContents(node);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);b.textContent="Teksten er merket. Kopier manuelt."}
+  setTimeout(()=>b.textContent=name,2400);
+});
+async function init(){
+  if(!token){show("wizard",false);return text("screen","Åpne hele adressen fra aamio-ollama share, inkludert delen etter #.")}
+  modelChanged();mode();
+  await checkStatus();
+  if(!$("wizard").hidden)refresh();
+}
+init();
+</script>
+</body>
+</html>

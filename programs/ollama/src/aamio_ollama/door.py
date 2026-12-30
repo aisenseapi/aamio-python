@@ -295,13 +295,14 @@ class Door:
             # point outside the group that sealing works in. Whoever makes such a key gets no answer, and no more
             # comes of it: asked of nothing, it is refused here.
             return "refused", "seal: the message could not be sealed to this key (%s)" % error.__class__.__name__
-        status, gate, left = client.gate_timed(to)
+        checked = client.gate_timed(to)
+        status, gate, left = checked
         if status in (404, 410):
             return "gone", "there is no inbox at the address (%d)" % status
-        if status != 200:
+        if status != 200 or not isinstance(gate, dict):
             return "later", "the gate of the address could not be read (%s)" % status
         try:
-            plan = aamio_gate.plan(gate if isinstance(gate, dict) else {}, to, client.host, left)
+            plan = aamio_gate.plan(gate, to, client.host, left)
             bits = int(plan.get("bits") or 0)
         except aamio_gate.GateStop as stop:
             return "refused", "gate: %s" % stop
@@ -320,7 +321,8 @@ class Door:
             if work is None:
                 return "refused", "work: %d bits of proof of work were not found in %d seconds" % (bits, WORK_SECONDS)
         try:
-            status, data = client.post(to, envelope, self.keys.public, self.keys.sign(thread_signing_input(to, envelope)), "application/json", work)
+            status, data = client.post(to, envelope, self.keys.public, self.keys.sign(thread_signing_input(to, envelope)), "application/json", work,
+                                       expect=getattr(checked, "instance", None) or "open")
         except Exception as error:
             # From here on the message may have gone, whatever went wrong on the way back.
             return "unknown", "the send failed with %s after the message may have gone" % error.__class__.__name__
@@ -331,8 +333,8 @@ class Door:
             # The message went out. A 5xx may be the service's own, from before it took anything, or a gateway's, from
             # after the service took the message: the two look the same from here.
             return "unknown", "%s after the message went out, so it may have arrived" % ("no answer came" if status == 0 else "the service answered %d" % status)
-        if status in (404, 410):
-            return "gone", "there is no inbox at the address (%d)" % status
+        if status in (404, 410, 412):
+            return "gone", "the inbox whose gate was read is gone (%d)" % status
         if status == 429:
             # Too many requests is the service's own refusal, made before it takes anything.
             return "later", "the service answered 429 and took nothing"
