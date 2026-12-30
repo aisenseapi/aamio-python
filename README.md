@@ -34,6 +34,9 @@ underscores, with a letter or a digit first, so it is one word in every shell
 and the same on the command line, over MCP and in a pairing. A name that is in
 your address book already stays as it is.
 
+An address book holds at most 100 partners, since an inbox can name at most 100.
+One more is refused, and the answer says how to take one out.
+
 The inbox follows the address book. If the inbox open at that moment does not
 name the key, a new one that does is opened at once, presence points to it, and
 the answer says which address the partner can write to; the old address is

@@ -680,9 +680,17 @@ PARTNER_NAME = re.compile(r"[^\x00-\x1f\x7f]{1,64}")
 PARTNER_NAME_NEW = re.compile(r"[^\W_][\w.-]{0,31}")
 NEW_PARTNER_NAME = ("a new partner's name is 1 to 32 letters, digits, dots, dashes and underscores, starting with a letter or a digit. "
                     "A name that is in the address book already stays as it is, and is given exactly to replace its key")
+# The most partners an address book takes. The inbox names every one of them to the service, which takes a hundred keys
+# in one list. With one more the next inbox could not be opened, and nobody reached this home once the old one was over.
+MAX_PARTNERS = 100
 
 CHANNEL_TTL_MIN = 30
 CHANNEL_TTL_MAX = 3600
+
+
+def book_is_full(held, so):
+    """Why nobody more goes into the address book, and what to do about it. held is how many it has, so what did not happen."""
+    return "the address book holds %d partners, and an inbox names at most %d, so %s. Take out one you no longer need with aamio partner remove NAME, then do this again" % (held, MAX_PARTNERS, so)
 
 
 def check_partner(name, key):
@@ -2121,6 +2129,9 @@ class Runtime:
                 "%s is in the address book with another key, and %s differs from it only in upper and lower case, which would make a send by name a guess. "
                 "Give %s exactly to replace its key, or choose another name." % (near[0]["name"], name, near[0]["name"])
             )
+        # A new key for a name in the book, or a new name for a key, adds nobody and always goes.
+        if len(self.partners) >= MAX_PARTNERS and all(p["name"] != name and p["key"] != key for p in self.partners):
+            raise CodedValueError("partners_full", book_is_full(len(self.partners), "%s was not added" % name))
         # The new book counts only once partners.json holds it. Put in place
         # first, a write that failed left this process sealing to the new key
         # and opening its inbox to it, and the next start back on the old one
@@ -2684,9 +2695,10 @@ class Runtime:
         address it was given. That is this runtime's delivery stopping, not a
         revocation: the service takes the write until the thread expires.
 
-        A rotation that fails leaves the old inbox in use, and says so.
+        A rotation that fails leaves the old inbox in use while it lives, and says so.
         """
         old = self.channels.get("inbox")
+        held = old is not None and not old.gone and old.expire_at > time.time()
         wanted = self._wanted_allow()
         if wanted is None and old is not None and old.allow:
             # The last partner is gone. An inbox open to anyone would take
@@ -2695,7 +2707,12 @@ class Runtime:
             wanted = ["*"]
         status, data, read_key, w = self.client.open_thread(INBOX_TTL, wanted)
         if status != 201:
-            what = "the inbox could not be opened again after %s: %s %s. The old inbox stays in use with its old list." % (reason, status, data)
+            why = "%s %s" % (status, data)
+            if status == 400 and wanted and len(wanted) > MAX_PARTNERS:
+                # A book from before the limit, or filled by another program: the service's own words name a list the owner has not seen.
+                why = "the address book holds %d partners, and an inbox names at most %d. Take out those you no longer need with aamio partner remove NAME" % (len(wanted), MAX_PARTNERS)
+            what = ("the inbox could not be opened again after %s: %s. The old inbox stays in use with its old list." % (reason, why) if held
+                    else "the inbox could not be opened: %s. There is none until it can be." % why)
             self._note_trouble("inbox", "rotation_failed", what, w=old.w if old else None)
             return {"rotated": False, "inbox": old.w if old else None, "allow": self._allow_names(old.allow if old else []), "error": what}
         inbox = Channel("inbox", read_key, w, data["expire_at"], wanted)
@@ -2740,7 +2757,7 @@ class Runtime:
                     channel.label, channel.muted = label, was_muted
                 self.attention = noted
             what = "the inbox opened again after %s could not be written down (%s), so it is not used: a partner would write where this home cannot read after a restart. %s" % (
-                reason, errno.errorcode.get(error.errno, error.__class__.__name__), "The old inbox stays in use with its old list." if old is not None else "There is no inbox until state.json can be written.")
+                reason, errno.errorcode.get(error.errno, error.__class__.__name__), "The old inbox stays in use with its old list." if held else "There is no inbox until state.json can be written.")
             self._note_trouble("inbox", "rotation_failed", what, w=old.w if old else None)
             return {"rotated": False, "inbox": old.w if old else None, "allow": self._allow_names(old.allow if old else []), "error": what}
         self.log("inbox %s until %d, %s%s" % (w, inbox.expire_at, reason, " (allowlist %d keys)" % len(inbox.allow) if inbox.allow else ""))
@@ -7202,6 +7219,9 @@ class Runtime:
         yes had gone (a review of 12 December 2026)."""
         key = record["key"]
         known = self.partner_by_key(key)
+        if known is None and len(self.partners) >= MAX_PARTNERS:
+            # Said before the yes goes: after it the other side would have written its partner, and this one could not.
+            raise CodedValueError("partners_full", book_is_full(len(self.partners), "there is no room for this one and nothing was sent"))
         if name is None:
             name = known["name"] if known is not None else record.get("name")
             if not isinstance(name, str) or not name:

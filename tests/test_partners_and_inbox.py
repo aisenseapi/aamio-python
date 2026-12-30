@@ -17,9 +17,12 @@ import sys
 import threading
 import time
 
+import pytest
+
 sys.path.insert(0, "src")
 
-from aamio.runtime import Channel, Runtime
+from aamio.errors import CodedValueError
+from aamio.runtime import MAX_PARTNERS, Channel, Runtime
 
 
 def key(n):
@@ -41,6 +44,8 @@ class Service:
     def open_thread(self, ttl, allow_keys=None, gate=None):
         if self.refuse_opens:
             return 503, {"error": "the fake is full", "fix": "later"}, None, None
+        if allow_keys and len(allow_keys) > 100:
+            return 400, {"error": "allow lists at most 100 keys", "fix": "The message above names the header or argument at fault and the values it accepts."}, None, None
         self.count += 1
         w = ("w%d" % self.count).ljust(20, "x")
         allow = list(allow_keys or [])
@@ -241,3 +246,77 @@ def test_muted_travels_with_the_state():
     channel.muted = True
     again = Channel.from_state(channel.to_state())
     assert again.muted is True and Channel.from_state({"label": "inbox", "read_key": "r", "w": "y" * 20, "expire_at": 1}).muted is False
+
+
+# ------------------------------------------------------- a full address book --
+#
+# The inbox names every partner, and the service takes a hundred keys in one
+# list. With partner 21, while it took twenty, partner add answered that the
+# partner was added, and an hour later there was no inbox any more: the next
+# could not be opened (found on 30 December 2026). So a full book says no.
+
+def book_of(many):
+    return [{"name": "p%d" % n, "key": key(n + 10)} for n in range(many)]
+
+
+def full(service, many=MAX_PARTNERS):
+    book = book_of(many)
+    return build(service, book, inbox_allow=[p["key"] for p in book][:MAX_PARTNERS])
+
+
+def test_a_full_address_book_takes_nobody_more_and_changes_nothing():
+    service = Service()
+    runtime = full(service, MAX_PARTNERS - 1)
+    assert runtime.partner_add("b", B)["rotated"] is True and len(runtime.partners) == MAX_PARTNERS == 100
+    inbox = runtime.channels["inbox"]
+    assert service.write(inbox.w, B) == 201, "the inbox names the hundredth partner"
+    book, saved, opened = [dict(p) for p in runtime.partners], list(runtime.saved), service.count
+
+    with pytest.raises(CodedValueError) as refused:
+        runtime.partner_add("c", C)
+
+    assert refused.value.error_code == "partners_full"
+    assert str(refused.value) == ("the address book holds 100 partners, and an inbox names at most 100, so c was not added. "
+                                  "Take out one you no longer need with aamio partner remove NAME, then do this again")
+    assert (runtime.partners, runtime.saved, service.count) == (book, saved, opened) and runtime.channels["inbox"] is inbox and notes(runtime) == set()
+
+    runtime.partner_remove("p0")
+    assert runtime.partner_add("c", C)["rotated"] is True and service.write(runtime.channels["inbox"].w, C) == 201, "with one taken out there is room for one"
+
+
+def test_a_new_key_for_a_name_and_a_new_name_for_a_key_add_nobody_and_always_go():
+    service = Service()
+    runtime = full(service)
+
+    assert runtime.partner_add("p0", C)["rotated"] is True and runtime.partner_by_key(C)["name"] == "p0"
+    assert runtime.partner_add("carol", C)["rotated"] is False and runtime.partner_by_key(C)["name"] == "carol"
+    assert len(runtime.partners) == MAX_PARTNERS and service.write(runtime.channels["inbox"].w, C) == 201
+
+
+def test_a_book_from_before_the_limit_says_what_to_take_out_and_is_well_again_at_a_hundred():
+    service = Service()
+    runtime = full(service, MAX_PARTNERS + 2)
+    old = runtime.channels["inbox"]
+    what = "the address book holds %d partners, and an inbox names at most 100. Take out those you no longer need with aamio partner remove NAME. "
+    kept = what + "The old inbox stays in use with its old list."
+
+    # Its key can be replaced, and the answer says why the inbox does not follow.
+    outcome = runtime.partner_add("p0", C)
+    assert outcome["rotated"] is False and outcome["inbox"] == old.w and outcome["error"].endswith(kept % 102), outcome
+    assert runtime.partner_remove("p1")["error"].endswith(kept % 101) and notes(runtime) == {"rotation_failed"}
+    # Once the old inbox is over there is none, and that says the same.
+    old.expire_at = time.time() - 1
+    with pytest.raises(RuntimeError) as none:
+        runtime.ensure_inbox()
+    assert str(none.value) == "could not open inbox: the inbox could not be opened: " + what % 101 + "There is none until it can be."
+    assert runtime.partner_remove("p2")["rotated"] is True and service.write(runtime.channels["inbox"].w, C) == 201
+
+
+def test_a_first_inbox_that_cannot_be_opened_is_not_said_to_leave_an_old_one():
+    service = Service()
+    service.refuse_opens = True
+    runtime = build(service, [], with_inbox=False)
+
+    with pytest.raises(RuntimeError) as none:
+        runtime.ensure_inbox()
+    assert "503" in str(none.value) and str(none.value).endswith(". There is none until it can be.") and "old inbox" not in str(none.value)

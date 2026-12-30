@@ -4,6 +4,18 @@ Dates are the day the version was committed; this project tags on release and
 the two are the same day. Every entry says what changed for somebody using it,
 not what moved in the source.
 
+## 0.7.29 - 2026-12-30
+
+- An address book holds at most 100 partners, since an inbox can name at most 100. One more is refused with
+  `partners_full`, nothing is changed, and the error says how to take one out. A new key for a partner in the book and a
+  new name for a key in it go as before. `aamio_partner_add` says it before the user is asked for a key, and a pairing
+  says it before your yes is sent.
+- The service at aamio.at lets an inbox name 100 keys from 0.7.110, where it was 20. Until then `partner add` took
+  partner 21 and said that the inbox could not be opened again. When the inbox ran out, within the hour, there was none:
+  the home could not read, and nobody could write to it. A home with 21 to 100 partners works again without this version.
+- When an inbox cannot be opened and there is no old one, the answer says that there is none until it can be. It said
+  that the old inbox stays in use.
+
 ## 0.7.28 - 2026-12-29
 
 - A message is stored in the inbox whose gate was read for it, or nowhere. The runtime asks every inbox whether it is open

@@ -25,7 +25,7 @@ from aamio.contact import CONTACT_FIELDS  # noqa: E402
 from aamio.crypto import Keys, thread_signing_input  # noqa: E402
 from aamio.errors import CodedLookupError, CodedRuntimeError, CodedValueError  # noqa: E402
 from aamio.pair import PAIR_FIELDS, PAIR_TEXT, pair_code, pair_commitment  # noqa: E402
-from aamio.runtime import SendFailed, outbox_outcome  # noqa: E402
+from aamio.runtime import MAX_PARTNERS, SendFailed, outbox_outcome  # noqa: E402
 import test_poke_contact as pokes  # noqa: E402
 from test_poke_contact import Pair, restarted, runtime_for  # noqa: E402
 from test_contacts import Clock, notes, on_disk  # noqa: E402
@@ -261,6 +261,43 @@ def test_the_name_of_the_partner_is_the_owners_and_never_takes_another_partners(
     assert kept(answerer, post_id)["said"] is None and steps(pair.sender) == [], "none of them was a yes"
     assert answerer.poke_pair(post_id, code=code, name="K\u00e5re.2")["contact"]["pair"]["name"] == "K\u00e5re.2", "letters are letters in every alphabet"
     assert {p["name"]: p["key"] for p in answerer.partners} == {"ola": other}, "and nobody is added by one yes"
+
+
+def fill(runtime):
+    """The address book as full as it may be, of partners who are nobody here."""
+    runtime.partners = [{"name": "p%d" % n, "key": Keys.generate().public} for n in range(MAX_PARTNERS)]
+
+
+def test_a_full_address_book_is_said_before_the_yes_goes():
+    pair, clock, post_id, code = to_the_code()
+    answerer = pair.receiver
+    fill(answerer)
+    with pytest.raises(CodedValueError) as refused:
+        answerer.poke_pair(post_id, code=code, name="ola")
+    assert refused.value.error_code == "partners_full"
+    assert str(refused.value) == ("the address book holds 100 partners, and an inbox names at most 100, so there is no room for this one and nothing was sent. "
+                                  "Take out one you no longer need with aamio partner remove NAME, then do this again")
+    assert refusal(answerer.poke_pair_name, post_id, "ola") == "partners_full", "an app that asks the user for the digits hears it before it asks"
+    assert kept(answerer, post_id)["said"] is None and steps(pair.sender) == [], "so the other side writes no partner this one could not"
+    # The key the contact is with is in the book already: the pairing adds nobody.
+    answerer.partners[0] = {"name": "naboen", "key": pair.sender.keys.public}
+    assert answerer.poke_pair(post_id, code=code)["contact"]["pair"]["name"] == "naboen"
+    pair.sender.poke_pair(post_id, code=code, name="kari")
+    assert taken(answerer) == ["agreed"] and kept(answerer, post_id)["state"] == "done" and len(answerer.partners) == 100
+
+
+def test_an_address_book_that_filled_up_after_the_yes_is_said_and_the_partner_written_when_there_is_room():
+    pair, clock, post_id, code = to_the_code()
+    pair.receiver.poke_pair(post_id, code=code, name="ola")
+    fill(pair.receiver)
+    pair.sender.poke_pair(post_id, code=code, name="kari")
+    assert taken(pair.receiver) == ["agreed"] and pair.receiver.partner_by_name("ola") is None
+    (told,) = notes(pair.receiver, "pair_not_finished")
+    assert told["what"] == ("Both of you have said yes in the pairing with the contact %s, and the partner could not be written: the address book holds 100 partners, and an inbox names at most 100, "
+                            "so ola was not added. Take out one you no longer need with aamio partner remove NAME, then do this again. aamio poke pair %s tries again while the contact lives; "
+                            "aamio partner add NAME KEY adds them by hand." % (post_id, post_id))
+    pair.receiver.partner_remove("p0")
+    assert pair.receiver.poke_pair(post_id)["contact"]["pair"]["state"] == "done" and pair.receiver.partner_by_name("ola")["key"] == pair.sender.keys.public
 
 
 def carded(via=None, card_name="stue-tv", once=False):

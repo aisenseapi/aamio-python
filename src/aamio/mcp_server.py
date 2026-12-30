@@ -22,7 +22,7 @@ from . import __version__, addons, contact_link
 from .crypto import is_key
 from .gate import GateStop
 from .errors import CodedValueError, code_of
-from .runtime import Runtime, SendFailed, send_advice, outbox_outcome, OUTBOX_NOTES, BOARD_TTL, SEND_TRY_LATER, check_gate, handover_unsettled, unfit_json, unfit_text, _not_json, _quietly
+from .runtime import MAX_PARTNERS, Runtime, SendFailed, send_advice, outbox_outcome, OUTBOX_NOTES, BOARD_TTL, SEND_TRY_LATER, check_gate, handover_unsettled, unfit_json, unfit_text, _not_json, _quietly
 
 SUPPORTED = ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"]
 
@@ -539,6 +539,18 @@ def add_partner(runtime, arguments, ask):
     # The book's own spelling, so the key replaces the entry the user is told about.
     if held is not None:
         name = held["name"]
+
+    # Before the user is asked for a key that could not be added.
+    if held is None and len(runtime.partners) >= MAX_PARTNERS:
+        taking_out = _by_hand(runtime, "partner remove NAME")
+        return result_of({
+            "added": False,
+            "partner": name,
+            "error": "the address book holds %d partners, and an inbox names at most %d, so %s was not added" % (len(runtime.partners), MAX_PARTNERS, name),
+            "error_code": "partners_full",
+            "fix": "The user chooses a partner they no longer need: stop this server, run the command in by_hand in %s with that partner's name in place of NAME, and start the server again. Then call aamio_partner_add again." % taking_out["shell"],
+            "by_hand": taking_out,
+        }, True)
 
     manual = by_hand(runtime, name)
     instead = "stop this server, run the command in by_hand in %s with the key %s gave them in place of KEY, and start the server again" % (manual["shell"], name)

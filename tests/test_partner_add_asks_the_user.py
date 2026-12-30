@@ -23,11 +23,14 @@ import shutil
 import sys
 import time
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 sys.path.insert(0, os.path.dirname(__file__))
 
 from aamio import mcp_server
 from aamio.crypto import Keys, key_hash
+from aamio.errors import CodedValueError
 from test_conversation_trace import HOMES, pair
 
 MODERN = "2026-07-28"
@@ -105,6 +108,46 @@ def test_the_first_call_is_the_question_and_the_second_adds_the_key_the_user_gav
     # The inbox names the new key at once, as the command line's add does.
     assert CAROL in service.threads[a.channels["inbox"].w]["allow"] and said(added)["rotated"] is True
     assert "aamio_whoami" in said(added)["next"]
+
+
+def test_a_full_address_book_is_said_before_the_user_is_asked():
+    service, a, b = pair()
+    a.partners = a.partners + [{"name": "p%d" % n, "key": Keys.generate().public} for n in range(mcp_server.MAX_PARTNERS - len(a.partners))]
+
+    refused = first_call(a)
+
+    assert refused["result"]["isError"] is True and "inputRequests" not in refused["result"], refused
+    answer = said(refused)
+    assert answer["added"] is False and answer["error_code"] == "partners_full"
+    assert answer["error"] == "the address book holds 100 partners, and an inbox names at most 100, so carol was not added"
+    assert answer["by_hand"]["command"].endswith("partner remove NAME") and str(a.home) in answer["by_hand"]["command"] and "by_hand in %s" % answer["by_hand"]["shell"] in answer["fix"]
+    # A new key for a partner in the book adds nobody, and is asked for as before.
+    asked = first_call(a, name="p0")
+    assert asked["result"]["resultType"] == "input_required"
+    assert said(again(a, asked, accept(CAROL), name="p0"))["added"] is True and book(a)["p0"] == CAROL and len(book(a)) == 100
+
+
+def test_a_book_that_fills_up_while_the_user_is_asked_takes_nobody_more():
+    service, a, b = pair()
+
+    def filled():
+        a.partners = a.partners + [{"name": "p%d" % n, "key": Keys.generate().public} for n in range(mcp_server.MAX_PARTNERS - len(a.partners))]
+
+    # The call made again with the answer finds it full, and so does one that waited for the answer.
+    asked = first_call(a)
+    filled()
+    late = again(a, asked, accept(CAROL))
+    assert late["result"]["isError"] is True and said(late)["error_code"] == "partners_full" and said(late)["error"].endswith("so carol was not added"), late
+
+    a.partners = a.partners[:1]
+
+    def ask(question, name, held=None, again=False):
+        filled()
+        return accept(CAROL), held
+    with pytest.raises(CodedValueError) as refused:
+        mcp_server.add_partner(a, {"name": "carol"}, ask)
+    assert refused.value.error_code == "partners_full" and "so carol was not added. Take out one you no longer need" in str(refused.value)
+    assert "carol" not in book(a) and len(book(a)) == 100
 
 
 def test_an_answer_is_taken_once():
