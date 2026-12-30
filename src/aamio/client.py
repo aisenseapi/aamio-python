@@ -21,7 +21,8 @@ from .crypto import b64url, check_message, sha256hex
 # service. Change them here to move every default at once. AamioClient takes
 # other hosts as arguments and otherwise reads AAMIO_HOST, AAMIO_BOARD and
 # AAMIO_VERIFYUM, so the runtime, the command line and the MCP server follow.
-# No other line of code names a host. The prefixes in the signing strings,
+# No other line of code names a host but guide.py, which checks the guide at
+# aamio.at wherever the rest points. The prefixes in the signing strings,
 # aamio-v1 and the rest, are protocol and not place, so they stay, or this
 # client stops understanding the others.
 DEFAULT_HOST = "https://aamio.at"

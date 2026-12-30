@@ -25,6 +25,9 @@
                                    become partners with a contact, on six digits both sides show
     aamio contact show             this home's contact link, made from its key file alone
     aamio contact inspect          check a link or a key someone gave you, read from standard input
+    aamio guide verify [--all] [--json]
+                                   whether the guide at https://aamio.at/llms.txt is the signed one;
+                                   no home, account or key is needed, and --json is for agents
     aamio addon list               the add-ons installed beside aamio, and which of them run here
     aamio addon enable NAME        let an installed add-on run here; disable takes it out again
     aamio addon NAME ...           an add-on's commands: aamio addon domain --help with Domain Keys
@@ -568,6 +571,21 @@ def contact_command(args, home, host):
         return 1
 
 
+def guide_command(args, home, host):
+    """aamio guide verify: for a person in a few lines, or with --json for an agent. No home is opened or made."""
+    from . import guide
+    from .runtime import home_dir
+    if host is not None:
+        print("aamio: guide verify reads %s and no other host, so it takes no --host" % (guide.ORIGIN + guide.GUIDE), file=sys.stderr)
+        return 2
+    answer = guide.verify(home or home_dir(), everything=args.all)
+    if args.json:
+        out(answer)
+    else:
+        print(guide.told(answer, terminal=bool(sys.stdout) and sys.stdout.isatty()))
+    return guide.EXITS[answer["status"]]
+
+
 def main(argv=None):
     # The answers are JSON, and JSON is UTF-8. A pipe on Windows was written in
     # the locale's code page: a name outside ASCII came out as bytes no reader
@@ -801,6 +819,15 @@ def main(argv=None):
     ci = cts.add_parser("inspect", help=inspect_said, description=inspect_said + ". As in: printf '%s' LINK | aamio contact inspect")
     # Taken so that a contact given as an argument is told where it goes, in words that do not repeat it.
     ci.add_argument("contact_words", nargs="*", help=argparse.SUPPRESS)
+    guide_said = ("whether the guide at https://aamio.at/llms.txt is the one AI SENSE AS signed. No home, account, inbox or key of yours is "
+                  "used, and a verified guide gives nobody permission to act")
+    gs = sub.add_parser("guide", help=guide_said, description=guide_said).add_subparsers(dest="guide_command", required=True)
+    verify_said = ("check the guide against the three keys this aamio carries: two of them signed it, aamio.at and at least two of the four other "
+                   "domains name the same keys in DNS, Verifyum's signed record says when, and it is no older than one verified here before, "
+                   "which is remembered beside the home. The exit code is 0 for verified, 1 for invalid, 3 for expired and 4 when it could not be checked")
+    gv = gs.add_parser("verify", help=verify_said, description=verify_said)
+    gv.add_argument("--all", action="store_true", help="the three files the guide names as well, six in all")
+    gv.add_argument("--json", action="store_true", help="the answer as JSON, for agents: status is verified, invalid, expired or unavailable")
     p = sub.add_parser("scope")
     ss = p.add_subparsers(dest="scope_command", required=True)
     sn = ss.add_parser("new")
@@ -893,6 +920,9 @@ def main(argv=None):
         args = parser.parse_args(argv)
         args.contact_words = _given_back(getattr(args, "contact_words", None))
         return contact_command(args, known.home, known.host)
+    # Asked before there is a home, and by an agent that has none: whether the guide it is about to read is the signed one.
+    if rest[:1] == ["guide"]:
+        return guide_command(parser.parse_args(argv), known.home, known.host)
     # What is installed beyond the core, each under its short name. An add-on
     # that cannot be used stops here with the reason: a broken install is not a
     # quiet absence.

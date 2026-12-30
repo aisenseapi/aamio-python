@@ -1,0 +1,1795 @@
+{
+ "about": "Made by tests/make_guide_vectors.py in aamio-python. Every key and guide past released is made up.",
+ "released": {
+  "keys": {
+   "k1": "cApYt8TZwMtJcK_6sbFjIAE5vu9aF1cihhnOtAO79M5qH_oLVYvxqoG6rSjxYKx-j9d2A8DhV9YA",
+   "k2": "LwYG8kNI0wPevkJH1PnCGd3rupSR_IB0bYgKq_OafkQ82UdBjPphzdNSwpXmhVaptvr5N8Rck28A",
+   "k3": "A6JuroptN7IT436WFlPdf5thSzCCceH0hjNrq21iWvMlYrbGnIAemMOQyQlk9CqT86wOqmJGQ6kA"
+  },
+  "newest": [
+   2026123003,
+   "17bc2a2496a6ce785eb86f183e44ea976fc99bbeabbf47ed45d307deb6e9f671"
+  ]
+ },
+ "keys": {
+  "k1": "WiVctkxOU8CpJ1dmw4KtJI-edmd7mKxCY7oOMGyoH6iVlSTRp2uVKc5craex0XFqlVQdTQEzD3mA",
+  "k2": "7B2lrfjGye1vCZ2LXDAGLD85mcOw2vBXFnkBZLF2HFcO7Nk6w5io2xBxpEDhZdoHzftP82tHVicA",
+  "k3": "s3Q7yNX0sRq6dU5x1CCx4hNIMZO4lyN61di7UVT2R6-U1Wcvna8r0msRoV5k8y4nTqhTo1AEx0OA"
+ },
+ "newest": [
+  5,
+  "0000000000000000000000000000000000000000000000000000000000000000"
+ ],
+ "clock": 1800003600,
+ "files": {
+  "https://aamio.at/llms.txt": "# aamio\n\nAamio-Guide-Mirrors: aamio.at aamio.no aamio.pl aamio.org aamio.la\nAamio-Guide-Mode: single-production-v1\n\nWords, and æ in one of them.\n\nAamio-Guide-SHA256: 1acc1471a4d40a8742c572ebbe8304e7f9c5c6287012d5931cfbfea7bc557e18 /llms-verify.md\nAamio-Guide-SHA256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\nAamio-Guide-SHA256: 16317e7db19bcb502e2be5df88225931d7320873b4299b5f8c04d4702fb6a20d /llms-full.txt\n\nLast line.\n",
+  "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"aoHgsPMNPdr1wnjzhCXJPEakSAWdwiQ9qWg-UPuxeCJAqhqm4eSvXLUGTsC1HcrD6xzaTmQFu38AVAIXcLWIWpY9oyv0F_XEAGRX-1sHXSRmleU_UqY-i1HTIhhmYoNcpx4FBynmeljDE-fq4MvaXhUA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"CijSdzZe3F5o8X-JSc52jpWv_fZTUQyqGv3snGrckZP-08bSLkWpMGIshgOfxvUZGHw-bK8HIjqA1co4XIKAinMLgPSQp7ZbyRpIEJ-9a3KLXFsn0A7M8RiHgDOz5lbrpDfR9bVMuCRM2dVQrpT5DQQA\"}]}",
+  "https://aamio.at/llms.txt.jws.verifyum.json": "{\"nonce\":\"sInI_hlUCl_BKDoICtLH2pGWdwwRz8B3OFdF6JStUCI\",\"proof_id\":\"70123456789abcdefghjkmnpqr\"}\n",
+  "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"lrpUTa0X7_mGsWdUfYi_KG8eo4lC6tQ-XuHDuR58tWSX6-bnQ3b4vIMBh1IFGKwhlkjDa9w-YkJkCZF9Fd4SCg\"}}",
+  "https://verifyum.com/.well-known/verifyum-service-keys.json": "{\"schema\":\"https://verifyum.com/schema/service-key-registry-v1.json\",\"updated_at\":\"2027-01-15T08:00:00Z\",\"keys\":[{\"algorithm\":\"ed25519\",\"key_id\":\"test-0\",\"network\":\"devnet\",\"public_key\":\"n1fBkI9zUw8c1TdtLgTfCvIO6aYOF2u3dr-V7sEtWGY\",\"status\":\"retired\",\"created_at\":\"2027-01-14T08:00:00Z\"},{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"network\":\"mainnet-beta\",\"public_key\":\"Ss524UAs38R2hiJk-MxIP_yH0S6MAZd3NwvYYf1eHR4\",\"status\":\"active\",\"created_at\":\"2027-01-14T08:00:00Z\"}]}",
+  "https://aamio.at/llms-verify.md": "# /llms-verify.md\n\nA file the guide names.\n",
+  "https://aamio.at/api.md": "# /api.md\n\nA file the guide names.\n",
+  "https://aamio.at/llms-full.txt": "# /llms-full.txt\n\nA file the guide names.\n"
+ },
+ "dns": {
+  "_aamio-sign.aamio.at": [
+   "v=aamio1; alg=Ed448; threshold=2; keys=3"
+  ],
+  "k1._aamio-sign.aamio.at": [
+   "v=aamio1; pk=WiVctkxOU8CpJ1dmw4KtJI-edmd7mKxCY7oOMGyoH6iVlSTRp2uVKc5craex0XFqlVQdTQEzD3mA"
+  ],
+  "k2._aamio-sign.aamio.at": [
+   "v=aamio1; pk=7B2lrfjGye1vCZ2LXDAGLD85mcOw2vBXFnkBZLF2HFcO7Nk6w5io2xBxpEDhZdoHzftP82tHVicA"
+  ],
+  "k3._aamio-sign.aamio.at": [
+   "v=aamio1; pk=s3Q7yNX0sRq6dU5x1CCx4hNIMZO4lyN61di7UVT2R6-U1Wcvna8r0msRoV5k8y4nTqhTo1AEx0OA"
+  ],
+  "_aamio-sign.aamio.no": [
+   "v=aamio1; alg=Ed448; threshold=2; keys=3"
+  ],
+  "k1._aamio-sign.aamio.no": [
+   "v=aamio1; pk=WiVctkxOU8CpJ1dmw4KtJI-edmd7mKxCY7oOMGyoH6iVlSTRp2uVKc5craex0XFqlVQdTQEzD3mA"
+  ],
+  "k2._aamio-sign.aamio.no": [
+   "v=aamio1; pk=7B2lrfjGye1vCZ2LXDAGLD85mcOw2vBXFnkBZLF2HFcO7Nk6w5io2xBxpEDhZdoHzftP82tHVicA"
+  ],
+  "k3._aamio-sign.aamio.no": [
+   "v=aamio1; pk=s3Q7yNX0sRq6dU5x1CCx4hNIMZO4lyN61di7UVT2R6-U1Wcvna8r0msRoV5k8y4nTqhTo1AEx0OA"
+  ],
+  "_aamio-sign.aamio.pl": [
+   "v=aamio1; alg=Ed448; threshold=2; keys=3"
+  ],
+  "k1._aamio-sign.aamio.pl": [
+   "v=aamio1; pk=WiVctkxOU8CpJ1dmw4KtJI-edmd7mKxCY7oOMGyoH6iVlSTRp2uVKc5craex0XFqlVQdTQEzD3mA"
+  ],
+  "k2._aamio-sign.aamio.pl": [
+   "v=aamio1; pk=7B2lrfjGye1vCZ2LXDAGLD85mcOw2vBXFnkBZLF2HFcO7Nk6w5io2xBxpEDhZdoHzftP82tHVicA"
+  ],
+  "k3._aamio-sign.aamio.pl": [
+   "v=aamio1; pk=s3Q7yNX0sRq6dU5x1CCx4hNIMZO4lyN61di7UVT2R6-U1Wcvna8r0msRoV5k8y4nTqhTo1AEx0OA"
+  ],
+  "_aamio-sign.aamio.org": [
+   "v=aamio1; alg=Ed448; threshold=2; keys=3"
+  ],
+  "k1._aamio-sign.aamio.org": [
+   "v=aamio1; pk=WiVctkxOU8CpJ1dmw4KtJI-edmd7mKxCY7oOMGyoH6iVlSTRp2uVKc5craex0XFqlVQdTQEzD3mA"
+  ],
+  "k2._aamio-sign.aamio.org": [
+   "v=aamio1; pk=7B2lrfjGye1vCZ2LXDAGLD85mcOw2vBXFnkBZLF2HFcO7Nk6w5io2xBxpEDhZdoHzftP82tHVicA"
+  ],
+  "k3._aamio-sign.aamio.org": [
+   "v=aamio1; pk=s3Q7yNX0sRq6dU5x1CCx4hNIMZO4lyN61di7UVT2R6-U1Wcvna8r0msRoV5k8y4nTqhTo1AEx0OA"
+  ],
+  "_aamio-sign.aamio.la": [
+   "v=aamio1; alg=Ed448; threshold=2; keys=3"
+  ],
+  "k1._aamio-sign.aamio.la": [
+   "v=aamio1; pk=WiVctkxOU8CpJ1dmw4KtJI-edmd7mKxCY7oOMGyoH6iVlSTRp2uVKc5craex0XFqlVQdTQEzD3mA"
+  ],
+  "k2._aamio-sign.aamio.la": [
+   "v=aamio1; pk=7B2lrfjGye1vCZ2LXDAGLD85mcOw2vBXFnkBZLF2HFcO7Nk6w5io2xBxpEDhZdoHzftP82tHVicA"
+  ],
+  "k3._aamio-sign.aamio.la": [
+   "v=aamio1; pk=s3Q7yNX0sRq6dU5x1CCx4hNIMZO4lyN61di7UVT2R6-U1Wcvna8r0msRoV5k8y4nTqhTo1AEx0OA"
+  ]
+ },
+ "cases": [
+  {
+   "name": "the guide, its signatures and its proof",
+   "status": "verified"
+  },
+  {
+   "name": "with the three files it names",
+   "status": "verified",
+   "all": true,
+   "expect_files": {
+    "/llms.txt": "verified",
+    "/llms.txt.jws": "verified",
+    "/llms.txt.jws.verifyum.json": "verified",
+    "/llms-verify.md": "verified",
+    "/api.md": "verified",
+    "/llms-full.txt": "verified"
+   }
+  },
+  {
+   "name": "signed by k2 and k1",
+   "status": "verified",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"CijSdzZe3F5o8X-JSc52jpWv_fZTUQyqGv3snGrckZP-08bSLkWpMGIshgOfxvUZGHw-bK8HIjqA1co4XIKAinMLgPSQp7ZbyRpIEJ-9a3KLXFsn0A7M8RiHgDOz5lbrpDfR9bVMuCRM2dVQrpT5DQQA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"aoHgsPMNPdr1wnjzhCXJPEakSAWdwiQ9qWg-UPuxeCJAqhqm4eSvXLUGTsC1HcrD6xzaTmQFu38AVAIXcLWIWpY9oyv0F_XEAGRX-1sHXSRmleU_UqY-i1HTIhhmYoNcpx4FBynmeljDE-fq4MvaXhUA\"}]}",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:cc91a98fc5b11950452e0d1514f9ae60d15c32966d6fcab175c1c7382e74b812\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=cc91a98fc5b11950452e0d1514f9ae60d15c32966d6fcab175c1c7382e74b812\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"GiqKsRxW2PJocBq-awnGHX0z1UYQwUHnbt1Ht92DLswvoPu5HJGgui5JwuWIeTwn_EiJyaDu5-B5ZzQMC5RqAQ\"}}"
+   }
+  },
+  {
+   "name": "signed by k1 and k3",
+   "status": "verified",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"aoHgsPMNPdr1wnjzhCXJPEakSAWdwiQ9qWg-UPuxeCJAqhqm4eSvXLUGTsC1HcrD6xzaTmQFu38AVAIXcLWIWpY9oyv0F_XEAGRX-1sHXSRmleU_UqY-i1HTIhhmYoNcpx4FBynmeljDE-fq4MvaXhUA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImszIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"Da_PO9LzUf7neIQwne_UDUNssqWGfYjw8thVRQiraHxZ3jnicr6-4RpfxKCjDwSqgFEeGgd-W6oA0qRScc_hqFDxfEGNPG01lRzS4sE1Gj3HcyzYbRCvScAAcT7jZBDGeQG0uBXyrU3NYzwQk4W5DyEA\"}]}",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:1935e87b624abe5b969205d94b04e65b623c2411906f62b347e05daa7404f061\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=1935e87b624abe5b969205d94b04e65b623c2411906f62b347e05daa7404f061\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"k-TizCEHTk3zz8Och22jz7pLd1pF5yjaawQuxQNux4FruEIDxIkj-N31yGtYJy-vklgNIM7ZNOBkbp2FjL3KAw\"}}"
+   }
+  },
+  {
+   "name": "signed by k3 and k2",
+   "status": "verified",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImszIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"Da_PO9LzUf7neIQwne_UDUNssqWGfYjw8thVRQiraHxZ3jnicr6-4RpfxKCjDwSqgFEeGgd-W6oA0qRScc_hqFDxfEGNPG01lRzS4sE1Gj3HcyzYbRCvScAAcT7jZBDGeQG0uBXyrU3NYzwQk4W5DyEA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"CijSdzZe3F5o8X-JSc52jpWv_fZTUQyqGv3snGrckZP-08bSLkWpMGIshgOfxvUZGHw-bK8HIjqA1co4XIKAinMLgPSQp7ZbyRpIEJ-9a3KLXFsn0A7M8RiHgDOz5lbrpDfR9bVMuCRM2dVQrpT5DQQA\"}]}",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:7ed816cac1f5df5fb2dfbffbb7df739f9519b332d0521183fbe897327f1134ba\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=7ed816cac1f5df5fb2dfbffbb7df739f9519b332d0521183fbe897327f1134ba\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"rkbCB1vhr3lvQ8YKL0pxfKiz9DtMoBJPfvTWguAcmKpMLnpKopc7xzzbUBjTsKdp19APx7OyiyKd1X1tohgPCQ\"}}"
+   }
+  },
+  {
+   "name": "the signatures in another layout, which is the same JSON",
+   "status": "verified",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\n  \"payload\": \"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\n  \"signatures\": [\n    {\n      \"protected\": \"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\n      \"signature\": \"aoHgsPMNPdr1wnjzhCXJPEakSAWdwiQ9qWg-UPuxeCJAqhqm4eSvXLUGTsC1HcrD6xzaTmQFu38AVAIXcLWIWpY9oyv0F_XEAGRX-1sHXSRmleU_UqY-i1HTIhhmYoNcpx4FBynmeljDE-fq4MvaXhUA\"\n    },\n    {\n      \"protected\": \"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\n      \"signature\": \"CijSdzZe3F5o8X-JSc52jpWv_fZTUQyqGv3snGrckZP-08bSLkWpMGIshgOfxvUZGHw-bK8HIjqA1co4XIKAinMLgPSQp7ZbyRpIEJ-9a3KLXFsn0A7M8RiHgDOz5lbrpDfR9bVMuCRM2dVQrpT5DQQA\"\n    }\n  ]\n}\r\n\t ",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:8bd273ceb636def84635c203091bb7b35666da6114179285d0d2bd48c34c672c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=8bd273ceb636def84635c203091bb7b35666da6114179285d0d2bd48c34c672c\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"7o7FM_tIfjeQT5KNnHAUwrCcP999ilmTgSsk1U3OL6JXwbj2jdigD2Vfdbn7JFflz69QqDfx-ZitpLQDh4caDw\"}}"
+   }
+  },
+  {
+   "name": "known here already",
+   "status": "verified",
+   "known": [
+    "7-00d6fdb8f5000ea4777b47a53d79b0c3649bd1714ac50fe757a973586c1598d2"
+   ]
+  },
+  {
+   "name": "newer than the one known here",
+   "status": "verified",
+   "known": [
+    "6-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "README"
+   ]
+  },
+  {
+   "name": "the very guide aamio was released with",
+   "status": "verified",
+   "newest": [
+    7,
+    "00d6fdb8f5000ea4777b47a53d79b0c3649bd1714ac50fe757a973586c1598d2"
+   ]
+  },
+  {
+   "name": "a higher revision ends an old conflict",
+   "status": "verified",
+   "known": [
+    "6-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "6-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+   ]
+  },
+  {
+   "name": "in the second it is anchored",
+   "status": "verified",
+   "clock": 1800000137
+  },
+  {
+   "name": "in its last second",
+   "status": "verified",
+   "clock": 1834559999
+  },
+  {
+   "name": "anchored in the second it was signed",
+   "status": "verified",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:00:00Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"ywE8OwueMyusL6pAtSCaSIiKX3_FNOs0NLGxcjNCQ5PIK2Da63zDy85aGpUcLVOeNpgukBmUCRY98tPKcxFXBQ\"}}"
+   }
+  },
+  {
+   "name": "anchored after 300 seconds",
+   "status": "verified",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:05:00Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"ZpIoll6f3bSiIHYwWToXj7TgSDER34xf6rqvOcpgJD-ZebaQaT0kSER4mIUP4usPrZo-kJAKWDNW3kR3UDxZBA\"}}"
+   }
+  },
+  {
+   "name": "a proof by a retired key of Verifyum's",
+   "status": "verified",
+   "files": {
+    "https://verifyum.com/.well-known/verifyum-service-keys.json": "{\"schema\":\"https://verifyum.com/schema/service-key-registry-v1.json\",\"updated_at\":\"2027-01-15T08:00:00Z\",\"keys\":[{\"algorithm\":\"ed25519\",\"key_id\":\"test-0\",\"network\":\"devnet\",\"public_key\":\"n1fBkI9zUw8c1TdtLgTfCvIO6aYOF2u3dr-V7sEtWGY\",\"status\":\"retired\",\"created_at\":\"2027-01-14T08:00:00Z\"},{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"network\":\"mainnet-beta\",\"public_key\":\"Ss524UAs38R2hiJk-MxIP_yH0S6MAZd3NwvYYf1eHR4\",\"status\":\"retired\",\"created_at\":\"2027-01-14T08:00:00Z\"}]}"
+   }
+  },
+  {
+   "name": "signatures: one signature",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"aoHgsPMNPdr1wnjzhCXJPEakSAWdwiQ9qWg-UPuxeCJAqhqm4eSvXLUGTsC1HcrD6xzaTmQFu38AVAIXcLWIWpY9oyv0F_XEAGRX-1sHXSRmleU_UqY-i1HTIhhmYoNcpx4FBynmeljDE-fq4MvaXhUA\"}]}"
+   }
+  },
+  {
+   "name": "signatures: three signatures",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"aoHgsPMNPdr1wnjzhCXJPEakSAWdwiQ9qWg-UPuxeCJAqhqm4eSvXLUGTsC1HcrD6xzaTmQFu38AVAIXcLWIWpY9oyv0F_XEAGRX-1sHXSRmleU_UqY-i1HTIhhmYoNcpx4FBynmeljDE-fq4MvaXhUA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"CijSdzZe3F5o8X-JSc52jpWv_fZTUQyqGv3snGrckZP-08bSLkWpMGIshgOfxvUZGHw-bK8HIjqA1co4XIKAinMLgPSQp7ZbyRpIEJ-9a3KLXFsn0A7M8RiHgDOz5lbrpDfR9bVMuCRM2dVQrpT5DQQA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImszIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"Da_PO9LzUf7neIQwne_UDUNssqWGfYjw8thVRQiraHxZ3jnicr6-4RpfxKCjDwSqgFEeGgd-W6oA0qRScc_hqFDxfEGNPG01lRzS4sE1Gj3HcyzYbRCvScAAcT7jZBDGeQG0uBXyrU3NYzwQk4W5DyEA\"}]}"
+   }
+  },
+  {
+   "name": "signatures: the same key twice",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"aoHgsPMNPdr1wnjzhCXJPEakSAWdwiQ9qWg-UPuxeCJAqhqm4eSvXLUGTsC1HcrD6xzaTmQFu38AVAIXcLWIWpY9oyv0F_XEAGRX-1sHXSRmleU_UqY-i1HTIhhmYoNcpx4FBynmeljDE-fq4MvaXhUA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"aoHgsPMNPdr1wnjzhCXJPEakSAWdwiQ9qWg-UPuxeCJAqhqm4eSvXLUGTsC1HcrD6xzaTmQFu38AVAIXcLWIWpY9oyv0F_XEAGRX-1sHXSRmleU_UqY-i1HTIhhmYoNcpx4FBynmeljDE-fq4MvaXhUA\"}]}"
+   }
+  },
+  {
+   "name": "signatures: a key past the three",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"aoHgsPMNPdr1wnjzhCXJPEakSAWdwiQ9qWg-UPuxeCJAqhqm4eSvXLUGTsC1HcrD6xzaTmQFu38AVAIXcLWIWpY9oyv0F_XEAGRX-1sHXSRmleU_UqY-i1HTIhhmYoNcpx4FBynmeljDE-fq4MvaXhUA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6Ims0IiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"CTXs6yGX3FCt0abgG6ClP7093vFQOFn5FfJyZ3sXvd-z9IVUaYtCUXmF6-bcvGtaZOYVIKIngNqAyP03u6CfWClJl4fcUjptSZQtpovHdS9kPoK-DTz5V1ObSNffSc_T442-256s1_0pgLnOvigo2SIA\"}]}"
+   }
+  },
+  {
+   "name": "signatures: another algorithm named",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"aoHgsPMNPdr1wnjzhCXJPEakSAWdwiQ9qWg-UPuxeCJAqhqm4eSvXLUGTsC1HcrD6xzaTmQFu38AVAIXcLWIWpY9oyv0F_XEAGRX-1sHXSRmleU_UqY-i1HTIhhmYoNcpx4FBynmeljDE-fq4MvaXhUA\"},{\"protected\":\"eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiazIiLCJ0eXAiOiJhYW1pby1kb2MrandzIn0\",\"signature\":\"VLPOsa3HbSH8bNBUtt-65x6rHzmHFOi4w5nry8sc5d6GuHL4pKv5cI5Owqwql-W4YWdnUv1HAv4A65aNACLr9bgtS5XH2kkQjNN0u97rDlSJI0v346gJdpqRcyKxktlCSeVqsp5U31sWMNceIqKJcioA\"}]}"
+   }
+  },
+  {
+   "name": "signatures: a header with its fields in another order",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"aoHgsPMNPdr1wnjzhCXJPEakSAWdwiQ9qWg-UPuxeCJAqhqm4eSvXLUGTsC1HcrD6xzaTmQFu38AVAIXcLWIWpY9oyv0F_XEAGRX-1sHXSRmleU_UqY-i1HTIhhmYoNcpx4FBynmeljDE-fq4MvaXhUA\"},{\"protected\":\"eyJraWQiOiJrMiIsImFsZyI6IkVkNDQ4IiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"cIOmi1icHB_JVabZ_LtwdTRuRe5oKhMhjXyHSV8bp5q9YL2aEqAP-GJUNqcbIe_CqvhSK1zAM3wAWphiJ37MS7WgJJ2b4gMZfTBD38hK5anjP99JpH7vjAmeEZ12IScRGbDebzPuDoUfOGrgiekUlzMA\"}]}"
+   }
+  },
+  {
+   "name": "signatures: a header with one more field",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"aoHgsPMNPdr1wnjzhCXJPEakSAWdwiQ9qWg-UPuxeCJAqhqm4eSvXLUGTsC1HcrD6xzaTmQFu38AVAIXcLWIWpY9oyv0F_XEAGRX-1sHXSRmleU_UqY-i1HTIhhmYoNcpx4FBynmeljDE-fq4MvaXhUA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyIsImNyaXQiOltdfQ\",\"signature\":\"Qp8mM_jAhNSdsP8VpqIcbnSTIerKyYCjqk37Tm1anfuMLztHiGLDBLccvt1u2aoPjLBVFAqeOQIAcwvya_c8Kadw_C24zxbXKeIidwfycjt8eZmG6Ioqd8kq9C66vOjhkmPQu6hWTkousL7-MnQ4dgwA\"}]}"
+   }
+  },
+  {
+   "name": "signatures: an unprotected header",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"aoHgsPMNPdr1wnjzhCXJPEakSAWdwiQ9qWg-UPuxeCJAqhqm4eSvXLUGTsC1HcrD6xzaTmQFu38AVAIXcLWIWpY9oyv0F_XEAGRX-1sHXSRmleU_UqY-i1HTIhhmYoNcpx4FBynmeljDE-fq4MvaXhUA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"CijSdzZe3F5o8X-JSc52jpWv_fZTUQyqGv3snGrckZP-08bSLkWpMGIshgOfxvUZGHw-bK8HIjqA1co4XIKAinMLgPSQp7ZbyRpIEJ-9a3KLXFsn0A7M8RiHgDOz5lbrpDfR9bVMuCRM2dVQrpT5DQQA\",\"header\":{\"kid\":\"k3\"}}]}"
+   }
+  },
+  {
+   "name": "signatures: one more field",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"aoHgsPMNPdr1wnjzhCXJPEakSAWdwiQ9qWg-UPuxeCJAqhqm4eSvXLUGTsC1HcrD6xzaTmQFu38AVAIXcLWIWpY9oyv0F_XEAGRX-1sHXSRmleU_UqY-i1HTIhhmYoNcpx4FBynmeljDE-fq4MvaXhUA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"CijSdzZe3F5o8X-JSc52jpWv_fZTUQyqGv3snGrckZP-08bSLkWpMGIshgOfxvUZGHw-bK8HIjqA1co4XIKAinMLgPSQp7ZbyRpIEJ-9a3KLXFsn0A7M8RiHgDOz5lbrpDfR9bVMuCRM2dVQrpT5DQQA\"}],\"by\":\"me\"}"
+   }
+  },
+  {
+   "name": "signatures: a payload named twice",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"e30\",\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"aoHgsPMNPdr1wnjzhCXJPEakSAWdwiQ9qWg-UPuxeCJAqhqm4eSvXLUGTsC1HcrD6xzaTmQFu38AVAIXcLWIWpY9oyv0F_XEAGRX-1sHXSRmleU_UqY-i1HTIhhmYoNcpx4FBynmeljDE-fq4MvaXhUA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"CijSdzZe3F5o8X-JSc52jpWv_fZTUQyqGv3snGrckZP-08bSLkWpMGIshgOfxvUZGHw-bK8HIjqA1co4XIKAinMLgPSQp7ZbyRpIEJ-9a3KLXFsn0A7M8RiHgDOz5lbrpDfR9bVMuCRM2dVQrpT5DQQA\"}]}"
+   }
+  },
+  {
+   "name": "signatures: something after the JSON",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"aoHgsPMNPdr1wnjzhCXJPEakSAWdwiQ9qWg-UPuxeCJAqhqm4eSvXLUGTsC1HcrD6xzaTmQFu38AVAIXcLWIWpY9oyv0F_XEAGRX-1sHXSRmleU_UqY-i1HTIhhmYoNcpx4FBynmeljDE-fq4MvaXhUA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"CijSdzZe3F5o8X-JSc52jpWv_fZTUQyqGv3snGrckZP-08bSLkWpMGIshgOfxvUZGHw-bK8HIjqA1co4XIKAinMLgPSQp7ZbyRpIEJ-9a3KLXFsn0A7M8RiHgDOz5lbrpDfR9bVMuCRM2dVQrpT5DQQA\"}]}{}"
+   }
+  },
+  {
+   "name": "signatures: a byte order mark before it",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "﻿{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"aoHgsPMNPdr1wnjzhCXJPEakSAWdwiQ9qWg-UPuxeCJAqhqm4eSvXLUGTsC1HcrD6xzaTmQFu38AVAIXcLWIWpY9oyv0F_XEAGRX-1sHXSRmleU_UqY-i1HTIhhmYoNcpx4FBynmeljDE-fq4MvaXhUA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"CijSdzZe3F5o8X-JSc52jpWv_fZTUQyqGv3snGrckZP-08bSLkWpMGIshgOfxvUZGHw-bK8HIjqA1co4XIKAinMLgPSQp7ZbyRpIEJ-9a3KLXFsn0A7M8RiHgDOz5lbrpDfR9bVMuCRM2dVQrpT5DQQA\"}]}"
+   }
+  },
+  {
+   "name": "signatures: a signature with padding",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"aoHgsPMNPdr1wnjzhCXJPEakSAWdwiQ9qWg-UPuxeCJAqhqm4eSvXLUGTsC1HcrD6xzaTmQFu38AVAIXcLWIWpY9oyv0F_XEAGRX-1sHXSRmleU_UqY-i1HTIhhmYoNcpx4FBynmeljDE-fq4MvaXhUA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"CijSdzZe3F5o8X-JSc52jpWv_fZTUQyqGv3snGrckZP-08bSLkWpMGIshgOfxvUZGHw-bK8HIjqA1co4XIKAinMLgPSQp7ZbyRpIEJ-9a3KLXFsn0A7M8RiHgDOz5lbrpDfR9bVMuCRM2dVQrpT5DQQA=\"}]}"
+   }
+  },
+  {
+   "name": "signatures: a signature a byte short",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"aoHgsPMNPdr1wnjzhCXJPEakSAWdwiQ9qWg-UPuxeCJAqhqm4eSvXLUGTsC1HcrD6xzaTmQFu38AVAIXcLWIWpY9oyv0F_XEAGRX-1sHXSRmleU_UqY-i1HTIhhmYoNcpx4FBynmeljDE-fq4MvaXhUA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"CijSdzZe3F5o8X-JSc52jpWv_fZTUQyqGv3snGrckZP-08bSLkWpMGIshgOfxvUZGHw-bK8HIjqA1co4XIKAinMLgPSQp7ZbyRpIEJ-9a3KLXFsn0A7M8RiHgDOz5lbrpDfR9bVMuCRM2dVQrpT5DQQ\"}]}"
+   }
+  },
+  {
+   "name": "signatures: a page instead",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "<!doctype html><title>404</title>"
+   }
+  },
+  {
+   "name": "signatures: nothing in it",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{}"
+   }
+  },
+  {
+   "name": "signatures: a bit changed in the second",
+   "status": "invalid",
+   "error_code": "guide_signature",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"aoHgsPMNPdr1wnjzhCXJPEakSAWdwiQ9qWg-UPuxeCJAqhqm4eSvXLUGTsC1HcrD6xzaTmQFu38AVAIXcLWIWpY9oyv0F_XEAGRX-1sHXSRmleU_UqY-i1HTIhhmYoNcpx4FBynmeljDE-fq4MvaXhUA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"CijSdjZe3F5o8X-JSc52jpWv_fZTUQyqGv3snGrckZP-08bSLkWpMGIshgOfxvUZGHw-bK8HIjqA1co4XIKAinMLgPSQp7ZbyRpIEJ-9a3KLXFsn0A7M8RiHgDOz5lbrpDfR9bVMuCRM2dVQrpT5DQQA\"}]}"
+   }
+  },
+  {
+   "name": "signatures: the two changed about",
+   "status": "invalid",
+   "error_code": "guide_signature",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"CijSdzZe3F5o8X-JSc52jpWv_fZTUQyqGv3snGrckZP-08bSLkWpMGIshgOfxvUZGHw-bK8HIjqA1co4XIKAinMLgPSQp7ZbyRpIEJ-9a3KLXFsn0A7M8RiHgDOz5lbrpDfR9bVMuCRM2dVQrpT5DQQA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"aoHgsPMNPdr1wnjzhCXJPEakSAWdwiQ9qWg-UPuxeCJAqhqm4eSvXLUGTsC1HcrD6xzaTmQFu38AVAIXcLWIWpY9oyv0F_XEAGRX-1sHXSRmleU_UqY-i1HTIhhmYoNcpx4FBynmeljDE-fq4MvaXhUA\"}]}"
+   }
+  },
+  {
+   "name": "signatures: a stranger's key under the name k1",
+   "status": "invalid",
+   "error_code": "guide_signature",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"3nTmMBPO83R5ZgkOBw_SJsfaW51ezbRUcYtIBkF-3YvegEtvWORB4TRUMt6f-Uqad97WCu797EsAhPS-z9mftb2yV_7OvXoyqolrQhgoTzKojLzpyygMi4L3HL0hez967S4vmo9F1T3EV6MfUGQt2T0A\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"CijSdzZe3F5o8X-JSc52jpWv_fZTUQyqGv3snGrckZP-08bSLkWpMGIshgOfxvUZGHw-bK8HIjqA1co4XIKAinMLgPSQp7ZbyRpIEJ-9a3KLXFsn0A7M8RiHgDOz5lbrpDfR9bVMuCRM2dVQrpT5DQQA\"}]}"
+   }
+  },
+  {
+   "name": "signatures: a higher revision written in afterwards",
+   "status": "invalid",
+   "error_code": "guide_signature",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo4LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"aoHgsPMNPdr1wnjzhCXJPEakSAWdwiQ9qWg-UPuxeCJAqhqm4eSvXLUGTsC1HcrD6xzaTmQFu38AVAIXcLWIWpY9oyv0F_XEAGRX-1sHXSRmleU_UqY-i1HTIhhmYoNcpx4FBynmeljDE-fq4MvaXhUA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"CijSdzZe3F5o8X-JSc52jpWv_fZTUQyqGv3snGrckZP-08bSLkWpMGIshgOfxvUZGHw-bK8HIjqA1co4XIKAinMLgPSQp7ZbyRpIEJ-9a3KLXFsn0A7M8RiHgDOz5lbrpDfR9bVMuCRM2dVQrpT5DQQA\"}]}"
+   }
+  },
+  {
+   "name": "payload: for another address",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmxhL2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"crTQlLc-BUmAdy3-ihS1Alcj6wVoiQ7jbO0aE23KZ3G6BRyxxXQic83pXgE7g5dO41d6XFcZ7E0Ax0ian0nxZU7ybgOiz1WjsMn75tCA9xPh7DeMWL57_aLQwZ8n_ZAjnGCdsvzOvhqOUFImOZHNGykA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"C3wKsx-mAFj5B7IR_E_FnqCMucejQN8MpL1LXG4o51sqngp1YYFl46ZiNOBoYVyd5FbKtnvpGFUA4EDIDEqUg2nw-S6zUIxHac1K8ZUB44L-_e7E6HXw4NrI5za4Z6Fzgp8aRlM_ELJj8Wv1iD1sdjUA\"}]}"
+   }
+  },
+  {
+   "name": "payload: in a second version",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoyLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"HWl_M-WmiO3-PMKZkMyxN9ZwrbZ_s0ZgCOfzJb0Ol9F5Y5KNNTj4XTCyRYkEoa71Brr8cT9sLH8AN8ue2buY6FAQEwsQcKRngRUU0o1C_RRGrqMiL2oJ4jmqby5q3BKdx1eK-KFkP8-4V6Ph1caOxAoA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"noTM5agfBc7SID92KUCLdLQ4C_FOs593JH3YnFOghGMkrGWA6NjgRbztkYaWEkJ9njbxW8V7fgkAY3YI_wEkZ0ECEfRHzx1ngWP5pZeJVIRuJIkWqWw25iVsf-pdrAXoMV0aT2AidEhc-eUQC2EEizMA\"}]}"
+   }
+  },
+  {
+   "name": "payload: revision 0",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjowLCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"PMMq_iASGRVJkd_fuEMYpfkcEBLKzXMBTbRNHiVGFt4YCPAuVj15SA4nC1PxkjBfeEJZiVpxeIUASUCz4U-tJ7h3S3apnK8Hxi46XOY4cvhDlBadLtP206DMXaBpoclKoboANJnVCQaEaiLAHBUUsjEA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"7Jz5sOMw_vVz3JNy8uWKLAMwKq-GmZj939jPwa72JJ5AAmWosstAgkZ6AzmeqYQH2bixpcRo_PQAgS-0C7VjYoh9eMG6SF7mOulH1LLrWKIbHfN6tG_kY_5L-rNbuo1wDY_TaDcHSjWWp-6A2Paw6RIA\"}]}"
+   }
+  },
+  {
+   "name": "payload: a revision with a zero before it",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjowNywiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MzQ1NjAwMDAsInNpemUiOjQ1Mywic2hha2UyNTYiOiJkYzljNmYxNDBmNDhkOTY2MTBhZDJkZmU4ZDg3OGYxMjE5MzQ3MTIyOGEyYTY3NWYyZTJlN2IzN2ExNDUxZWNmIn0\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"FD7yJnhdhPtEAC2we5YG6pfxY_neWcyg2l5_2MFyR-2gfHg7vvTOK4RoN2_-vN91P7KcD5Fl0zAAVzpgNC6sC-NYYMOoUc-LffAY2B9MYjAoHV4hgNeR-BairzQqiXEi6BHydkCF4CbUrmF1ZO8Q7CQA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"dWsgyfAgpq0YVH6B1nCKg3Ot4Crl6RNVlHLBBswhxvaLjWs7gvLZfP3OwkLIHqMJARAv1TReHBeA4vGQYiPIT_sVbmJFBtvho5lcelbAS-fOcNPL_RmzGsLyoS9G5067gK4u53VyxPZ-XpYmsptx4Q4A\"}]}"
+   }
+  },
+  {
+   "name": "payload: a revision in quotes",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjoiNyIsImlhdCI6MTgwMDAwMDAwMCwiZXhwIjoxODM0NTYwMDAwLCJzaXplIjo0NTMsInNoYWtlMjU2IjoiZGM5YzZmMTQwZjQ4ZDk2NjEwYWQyZGZlOGQ4NzhmMTIxOTM0NzEyMjhhMmE2NzVmMmUyZTdiMzdhMTQ1MWVjZiJ9\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"uhy-hkLNCl5DXcVxHkfKVnH-kGKsKtgfi8rpotyCRg7AlzsqxUKNDNeqrs3NxAjy3aW4H2VPDVuAItateu1kAwQGaQsiSKReMOEvy0mJE1ojjB-rGYYloe8lHTag7X4zrER0PlyQQ4-wzCA5Q_hjNigA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"vIUKfwnyFalnBUvGpfDuHvGqbRXxwIlhw3Xea5-uIJD5p7Bwp4wHXlSRkqj3cDgUdFyUXXTMWO4A9oJxOn8B8CQiIL5uoxouJcF76Z1bQfPpVhG8DwEkBZ9j5iSfWGRJX8_sgxZmirnwhYS0Mf3RXiIA\"}]}"
+   }
+  },
+  {
+   "name": "payload: a revision past 2147483647",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjoyMTQ3NDgzNjQ4LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"zzgA3iSHZWZZh38vOMm_UyXYxXXrYvvUUs70D76-7iGZNjJeVCG76Oz4wJNHNvTtXF2MDfYcS74AnDicvk_N5f8t2anJOe0OAhEzIz_yprAknQdxB4aFjeob3LBmP40XaIcndsYytmQE05CTM0PBSgYA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"BeaBeAI0xGyVxATvO2RZfTa-htzT9c7zcF7Qcd0lvx8sjivMwiUmImoYuqBcxF6kc4oqD4yyj70AdbI88ZG2X_RwGtAv3SvYWlNcpq4O4N4SiWlPoZ4t4o_OYQZh4_EEE3UtSMdkJlvTYuTzaGRiaAkA\"}]}"
+   }
+  },
+  {
+   "name": "payload: a revision as a decimal",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LjAsImlhdCI6MTgwMDAwMDAwMCwiZXhwIjoxODM0NTYwMDAwLCJzaXplIjo0NTMsInNoYWtlMjU2IjoiZGM5YzZmMTQwZjQ4ZDk2NjEwYWQyZGZlOGQ4NzhmMTIxOTM0NzEyMjhhMmE2NzVmMmUyZTdiMzdhMTQ1MWVjZiJ9\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"Tmsjo5XGlL_amWZHwqCqspwR0NuW3aTZnBR4rhOf7QdJs83zJVWhibKSPhAXm0BQjBB8Vv9O5RYA6Mj80purDS_Q25Jrqxb0uLA3LgTZMgev1POUq_RdWzYeM0Stbm1tEzDGy__Y_TwwWssSBxHi-DAA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"_3460yQELv2QExwl4AhS8zcrie5NTLlH8B5fZHJQDi04ZMfRPX0lfuRoUhDK-jM8FA2uBGBVB2OALYmRrqlOwDMjmRYIKKQJ6N7PEsX7B9fO1cyX_X4J5tIbu6kNY-Z0lb-1kGJKLBSBxucWhi_eYiEA\"}]}"
+   }
+  },
+  {
+   "name": "payload: one field more",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YiLCJub3RlIjoiIn0\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"xd0CFjFNXQan3nNOr3MWIuNGwjZ0_kyExukafsdjjHXeIdFX3TJ6Mnfs09O9vN-J00kxG6ytb68ATFoKw_rgzwcl9N9aM79zl-G5UQyqHjASyGzEUrAykSw_3OlAcQJrAuFlwC29xr03cerkxb0SJh0A\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"IPssowyWmCKRPi6EQbpwETDuFRWc09TzNn0l1txSFWwgJUGcWDewSSTZzjgdNuLZ3FxQIoEubXoAgDQto-zdwhXy4ob4vAlpdyYHbF16CajcmhbPfnij4rgbKQ8jAKDuaqFiadY4TaktSHW8wHcJoygA\"}]}"
+   }
+  },
+  {
+   "name": "payload: one field twice",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJzZXEiOjcsImlhdCI6MTgwMDAwMDAwMCwiZXhwIjoxODM0NTYwMDAwLCJzaXplIjo0NTMsInNoYWtlMjU2IjoiZGM5YzZmMTQwZjQ4ZDk2NjEwYWQyZGZlOGQ4NzhmMTIxOTM0NzEyMjhhMmE2NzVmMmUyZTdiMzdhMTQ1MWVjZiJ9\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"2Womg3NEvc5knDmPgUG54otEr-m52dFHQYb9npb5WmcIMMtAwyoGVe-79xsYEgXCJYzBseLD72iAotBCU6gSKNz1v6bO-_Ro_FiyoyPtxOcGtoNLpPfFAakGHkRgnY1B3Xqiiuhk9nGf80pK67EtZDkA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"ZEMjqKY3HnjiPQaWJrKCjAYnxzTIzTxMuh4I_lyNwb58uJEre9zllKdQHS7FtyKO72LKNc3FSFIAR3CdtSdtri6rVF5-76yki-n5IQmYbCas15ivNUcw_VVfZYevI8RNwOnOUIxu0jsH38OL4AC_ZwcA\"}]}"
+   }
+  },
+  {
+   "name": "payload: with spaces",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCAidXJsIjoiaHR0cHM6Ly9hYW1pby5hdC9sbG1zLnR4dCIsICJzZXEiOjcsICJpYXQiOjE4MDAwMDAwMDAsICJleHAiOjE4MzQ1NjAwMDAsICJzaXplIjo0NTMsICJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"sjiJF05Y2Eh1h9UBQ3b74YjvUKDa2uIgUvJ7Ss6iU6-aftF0Clb4Y26k0yvQO0wC3CAn3DWNcC2AhRl6EzpKJhWhxtNo5aZ1ThwuS1clAdxpTjF1vf4jqcq4EDU4AqvCWwaWrqMZd-g58aQQYAQnKzMA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"9FnAZdiCSypNik51Bx3TNw4B5nNE9M6Ek_EFhJfU_hMktqgt7XTOZ4mfXM8Snvn7uygMcLfBJUkArCoCyk53aoDjEOk4cuJ63In4i4_4zL4x--ccVu7K-vrjWR6id9Fwdg6wzLZxC1SgixGxU_KUfCgA\"}]}"
+   }
+  },
+  {
+   "name": "payload: a digest in capitals",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6IkRDOUM2RjE0MEY0OEQ5NjYxMEFEMkRGRThEODc4RjEyMTkzNDcxMjI4QTJBNjc1RjJFMkU3QjM3QTE0NTFFQ0YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"S7bDIfPJmNyoGpT7m2aHexR-Q5h3Z0WX8TxOQJbvr2CpPWF2m0bUvpsbW9OF00UhNRQpOD-mjMaA5joYP1xzTLmNdbEeawxSp_QPQAmMzFYkNJmKHcmODNpdm_XjIO0ga2ZOijlAP3l2h0N3e922vy8A\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"lY7I2SLSckatL61p_INkHPBHr1AeKk7px7gLKmGouKpLMX7mACCpeFssBAWA3SOisSfVWB1hY_oAYQVoGNwFZoUcVn3NzVCrw9MxAOHpYhtwKX41H0cAIzEk5F8DZJn2ft1P3ONY9zRgZa7svIMewSAA\"}]}"
+   }
+  },
+  {
+   "name": "payload: with a line after it",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQo\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"fImUH0-JpHJjIHyX3mlwCTr0thU4KdBYaEPB4sLsrMATPfypTN6hplxIZJbuV9rIIADxDLwXO0IArAnNU0-8XdqmefZSZ8pYWE4jiYoXnoWg_YHmsPnoatU5OoZlNE4kODA3QvbbLZKis8FLBVWPYy8A\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"PAWnsnngTKZRIdpeGYFDLYLQoeOHXgr0nWf-SIsv9X10TMXqSVj_1lBG6sNl-ULxDd6Eqfdj0ogA2nHWTmXHYkePRA0PUF3CXKNrRfgrp_jh09czVaRZBtj7g95Ahg1S5QRNXQy1S8omCkqOcz7BhCYA\"}]}"
+   }
+  },
+  {
+   "name": "payload: the same bytes in another spelling",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifR\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"Z-VI51C-V3waglLRaIrQALN6e1VGw4KX7cEreOg_o2qvN43Alen7yYtb2S9bm8IePHCrd5-u6iuA6PAXyF5CkrNRatLo34Hdp2qUwixDd3gsYiEf-6zmP0MZjEjCPnjQK-iUAQAFdy5MHXQP_vDFLRkA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"2Q6VNCWOk62BL6mRkfD1PRJOgUAk2V7vfH7lUAs_e4w7hkmlWr-H-N7NEULlRrvQI1N-SC1vyjWAkiLb9NIIioyizKmwvt7eKStEblPzBsG-oPIVoo9Zp9fvEj0N2SNRtjSazDixk_o4r8VyjFH87iQA\"}]}"
+   }
+  },
+  {
+   "name": "the text changed, and as long as before",
+   "status": "invalid",
+   "error_code": "guide_changed",
+   "files": {
+    "https://aamio.at/llms.txt": "# aamio\n\nAamio-Guide-Mirrors: aamio.at aamio.no aamio.pl aamio.org aamio.la\nAamio-Guide-Mode: single-production-v1\n\nWords, and æ in one of them.\n\nAamio-Guide-SHA256: 1acc1471a4d40a8742c572ebbe8304e7f9c5c6287012d5931cfbfea7bc557e18 /llms-verify.md\nAamio-Guide-SHA256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\nAamio-Guide-SHA256: 16317e7db19bcb502e2be5df88225931d7320873b4299b5f8c04d4702fb6a20d /llms-full.txt\n\nLost line.\n"
+   }
+  },
+  {
+   "name": "the text a byte longer",
+   "status": "invalid",
+   "error_code": "guide_changed",
+   "files": {
+    "https://aamio.at/llms.txt": "# aamio\n\nAamio-Guide-Mirrors: aamio.at aamio.no aamio.pl aamio.org aamio.la\nAamio-Guide-Mode: single-production-v1\n\nWords, and æ in one of them.\n\nAamio-Guide-SHA256: 1acc1471a4d40a8742c572ebbe8304e7f9c5c6287012d5931cfbfea7bc557e18 /llms-verify.md\nAamio-Guide-SHA256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\nAamio-Guide-SHA256: 16317e7db19bcb502e2be5df88225931d7320873b4299b5f8c04d4702fb6a20d /llms-full.txt\n\nLast line.\n\n"
+   }
+  },
+  {
+   "name": "the text without its last byte",
+   "status": "invalid",
+   "error_code": "guide_changed",
+   "files": {
+    "https://aamio.at/llms.txt": "# aamio\n\nAamio-Guide-Mirrors: aamio.at aamio.no aamio.pl aamio.org aamio.la\nAamio-Guide-Mode: single-production-v1\n\nWords, and æ in one of them.\n\nAamio-Guide-SHA256: 1acc1471a4d40a8742c572ebbe8304e7f9c5c6287012d5931cfbfea7bc557e18 /llms-verify.md\nAamio-Guide-SHA256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\nAamio-Guide-SHA256: 16317e7db19bcb502e2be5df88225931d7320873b4299b5f8c04d4702fb6a20d /llms-full.txt\n\nLast line."
+   }
+  },
+  {
+   "name": "the text with other line ends",
+   "status": "invalid",
+   "error_code": "guide_changed",
+   "files": {
+    "https://aamio.at/llms.txt": "# aamio\r\n\r\nAamio-Guide-Mirrors: aamio.at aamio.no aamio.pl aamio.org aamio.la\r\nAamio-Guide-Mode: single-production-v1\r\n\r\nWords, and æ in one of them.\r\n\r\nAamio-Guide-SHA256: 1acc1471a4d40a8742c572ebbe8304e7f9c5c6287012d5931cfbfea7bc557e18 /llms-verify.md\r\nAamio-Guide-SHA256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\r\nAamio-Guide-SHA256: 16317e7db19bcb502e2be5df88225931d7320873b4299b5f8c04d4702fb6a20d /llms-full.txt\r\n\r\nLast line.\r\n"
+   }
+  },
+  {
+   "name": "signed for 400 days and 1 seconds",
+   "status": "invalid",
+   "error_code": "guide_policy",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMSwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"SeHxJLY5Gbtyeqbc8QbQB4cll-C7i4ZlDsaya_H-Dxl7nn0LwB6PG5PldHJguygOl5K-QW1ZxxMAC_mPs-kqUyQnjqX-ncRf8rYeK0TWArxcCC0kwYEWTdXEfuo7d-QSQQLt7poCIusZLpDbRYJiQh8A\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"n32dhnhEp2_bCZKZcvzA7yMhsnmP97BT5M9crhvKRtSwiXBZ41_ZWmhoTQqSmYAadaSk_eUgs3YAsEeC-Q_pdngqDJDOIt39f8H8j1R1KYW3LIfSJL5-3Xpx37U8tzO9cYD6fDP0EU5gd_jApuSIhRkA\"}]}",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:a93b291781ce8ab83ea7c0e6dd7bcbd467aacba8701f39168d624dc9f11104b4\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=a93b291781ce8ab83ea7c0e6dd7bcbd467aacba8701f39168d624dc9f11104b4\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"DCHtBVYAYLyt8JQMglWK91N8OgRzifo_JFb-epuWFGckxPnaViKj1ZEP3sNNlA3IiQp4GFGbajyNmfr0hVIWDg\"}}"
+   }
+  },
+  {
+   "name": "signed for 400 days and -1 seconds",
+   "status": "invalid",
+   "error_code": "guide_policy",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU1OTk5OSwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"AODogjEj8ztYWQYO4EXgCrC4U0KVy9728w2JyzUzZTe2I1UnaTRW0ivPWfn6RNVwc8wv6IY-1WgAiKHtppT61nnctAsLnHKEQId0gFHORCi9dlhk0fC4lqzOWpMBX_EJ0GsF4RlxtRmCxxWOoz0OvjkA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"CrBZo9Ypq2TVLV0fNJ76lYzrttPOYKrUkbOt9ymohv7i_IbW4iCQHAGkfsxH2ZX0SaXjYMW05beAohGX5jBsOmNAe6vEONv79C_QtcauESjY5G_9ogujuQ7DPwscB0sbVztWsrQbWC6fUkkd3A5XoBMA\"}]}",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:0ecee1bdffc165a1e9974c3e8d4eac72adbdb4a2fabf144b925dfb1ae9fd3c43\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=0ecee1bdffc165a1e9974c3e8d4eac72adbdb4a2fabf144b925dfb1ae9fd3c43\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"2xWVpbmqdNcCekfD-SUUDDN8BisuZ5RS2vMJCIEcrsWzQdnvZMdhB_2ergQeeBahwGVlrLIqyGSC3uAhdHh7AQ\"}}"
+   }
+  },
+  {
+   "name": "signed for 399 days and 0 seconds",
+   "status": "invalid",
+   "error_code": "guide_policy",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDQ3MzYwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"3z4AJQylnBuk6IyiphLS3PfMifTsQi8b6PhY25Qnxd8OCDuhbaud4xVuMZKen7dd9LSzu1JT3CEA0d2RxivyY6kwolZ3OgbdetP7_GJcnI51dJy7zk3qon9Un-yv2U8D0VO2iWNMiREOnJtUf3fhSA8A\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"iKM-T6sau4vsryIgFcyMvRCe79-s7DlGGwYXXsgtm3NX_M2CAKXET7JydsvIYAzq2NtKr-sthmEA6eebMHp6X8CwgiFXJ2uMGOUdMKL7Y_mM7ahOUzaztPAVHPtZM5ruZoe4YvKvErG-2R-5RdjxFyUA\"}]}",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:46adc876262faf04fb54f5ed016042da7e2dd9606aabd14f28c363896c3ca27e\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=46adc876262faf04fb54f5ed016042da7e2dd9606aabd14f28c363896c3ca27e\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"t9lR5BcMYo87PgMonRQc50evuNRBBiSS35nBB5JVBjdngBiC0ThGH7pM7zvzDNeuoli5ZiwhkE6HCarugvmiDQ\"}}"
+   }
+  },
+  {
+   "name": "signed for 800 days and 0 seconds",
+   "status": "invalid",
+   "error_code": "guide_policy",
+   "files": {
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTg2OTEyMDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6ImRjOWM2ZjE0MGY0OGQ5NjYxMGFkMmRmZThkODc4ZjEyMTkzNDcxMjI4YTJhNjc1ZjJlMmU3YjM3YTE0NTFlY2YifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"9Hc9rdHJkwqLYtpbiB42b5fxqhecz09VU9NeaDMNz-C_eJVJOSrCuT0RareiephunX_Z3IdT4u0AFtouGHzH8PQk9cfMeS3z_wDIBFF5lrFhCADBhlNryeWQNVkrV4RRTUI7a0uPBRFIAqiNgJrjfgcA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"ZxMbd_mViNmy7--xOKdXtGw4tF-vpyZxdHdzKEWuusI0f8PPEey_urWljYKl2UWjJk16kVpG058ARWfuREBL1dCQm-lw8BTsmY9NbJxkeOtP4f1NJGQ2fEXO-Ks0nHaRXLFAGmwDmXP8Nsxr6VsWNykA\"}]}",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:e7249de5e3ceb5f544f681a92d5f6ca1bce3fb805beb87893bcf09ffd354aad5\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=e7249de5e3ceb5f544f681a92d5f6ca1bce3fb805beb87893bcf09ffd354aad5\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"PCPPoc4OiBQWjoJIvKnIA2Y3cBKKawxVshjPiWQx0RmF7dsvez4oFXUnQvcXqbFLImxshXwq2fLNlAr_G3apDQ\"}}"
+   }
+  },
+  {
+   "name": "hosts: no line about the hosts",
+   "status": "invalid",
+   "error_code": "guide_policy",
+   "files": {
+    "https://aamio.at/llms.txt": "# aamio\n\nAamio-Guide-Mode: single-production-v1\n\nWords, and æ in one of them.\n\nAamio-Guide-SHA256: 1acc1471a4d40a8742c572ebbe8304e7f9c5c6287012d5931cfbfea7bc557e18 /llms-verify.md\nAamio-Guide-SHA256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\nAamio-Guide-SHA256: 16317e7db19bcb502e2be5df88225931d7320873b4299b5f8c04d4702fb6a20d /llms-full.txt\n\nLast line.\n",
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6Mzg2LCJzaGFrZTI1NiI6IjlhZWZlZDU3MWU2ZDhmZTE3YzEyNzA2ZDliYjYwODcwMmNiNjM3YzFlNjczYWJkYTJlYWFjYzA3YzY2OGYyNGEifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"K8zHliZiBip5k7--Kin0q7NVHJ0sZuQjsfxZ-tZHI3SsHljyAXYvFzUDPboRyORgc49fHByCNzAAo9mCmW_BvO9KRWMNFW0zxeykywCtIj1Py2I7kpD9cz1gI6m79I-UjiFu0futntnBvQMLs7WP5D0A\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"MF1yD8Q7PMXF1ixyfcDwK0B71if3euTMR0zDx7d-3-3li4UoZnMeq8RJCpOZ5GGkhggjeUAC0h0A7qEWrmRZm7beP1cl4rYU6ppq9z3ZqSUSmQ_URCqe6zfGf0D24jq8htuiuRkAGw8BH6OhO9vquicA\"}]}",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:c7b37236e4a06908917e16fb6fff6d17f85eb7f2dbbe4ed10a1416a504b4aa08\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=c7b37236e4a06908917e16fb6fff6d17f85eb7f2dbbe4ed10a1416a504b4aa08\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"CvmwbLbGjtQFEgrMq-TsjsVJ7duJkpEwX_8peY7IixKCCGE4TFbq3VcOHjsZW-RYZab5Ac5xOsoaesB2Cc23Cg\"}}"
+   }
+  },
+  {
+   "name": "hosts: no line about the mode",
+   "status": "invalid",
+   "error_code": "guide_policy",
+   "files": {
+    "https://aamio.at/llms.txt": "# aamio\n\nAamio-Guide-Mirrors: aamio.at aamio.no aamio.pl aamio.org aamio.la\n\nWords, and æ in one of them.\n\nAamio-Guide-SHA256: 1acc1471a4d40a8742c572ebbe8304e7f9c5c6287012d5931cfbfea7bc557e18 /llms-verify.md\nAamio-Guide-SHA256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\nAamio-Guide-SHA256: 16317e7db19bcb502e2be5df88225931d7320873b4299b5f8c04d4702fb6a20d /llms-full.txt\n\nLast line.\n",
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDE0LCJzaGFrZTI1NiI6IjlhNWFhZTZkMDM2NWQ0ZjdiZmI1YmE4YzBlNWYzZWM2MGQ5NTMyYzExNjlkOWE3MTZiNWU5ZDY5YmQ1ZTFkNDQifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"S0OYXR5pS8u31v8DT19k6t3NW_5FJXQYKRAPSsw8Oe1tuh4RDnRb7IWWFULV_94ulePfeoZPn7IA9A7l0ueLyAvUVvUFXDcTIz0hc9bFMTyuAJv3rEHjWdALo3acUTkev9YkMbGZi46wPCMsv3M2FBMA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"Q09wjrk8hAqRvgNHrd1nTMico7gaFJtoumL9MUTux_6Fo8yga-urwXbvUbpkrYnqv6lApis2J7EAjsOj5Yo607u3caEvWpmX-fvk0cy8g18MIFwgSdxLAhXo0-p2EDoecC1isfz7CRPh2Ich2WLtCwYA\"}]}",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:4847f70ec3bd8425b0ee23cc22f3b905afd7bfee3120f4f598eab76281beee70\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=4847f70ec3bd8425b0ee23cc22f3b905afd7bfee3120f4f598eab76281beee70\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"BBuIXDNiavSlTnIP-J2Q9crgPSxlr6MwsQ-UvzrET8wtRAD1fu9sLN33hWvNOGoUEg1FYZVNh-upJwR5XQDgAA\"}}"
+   }
+  },
+  {
+   "name": "hosts: another set of hosts",
+   "status": "invalid",
+   "error_code": "guide_policy",
+   "files": {
+    "https://aamio.at/llms.txt": "# aamio\n\nAamio-Guide-Mirrors: aamio.at aamio.no aamio.pl aamio.org\nAamio-Guide-Mode: single-production-v1\n\nWords, and æ in one of them.\n\nAamio-Guide-SHA256: 1acc1471a4d40a8742c572ebbe8304e7f9c5c6287012d5931cfbfea7bc557e18 /llms-verify.md\nAamio-Guide-SHA256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\nAamio-Guide-SHA256: 16317e7db19bcb502e2be5df88225931d7320873b4299b5f8c04d4702fb6a20d /llms-full.txt\n\nLast line.\n",
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDQ0LCJzaGFrZTI1NiI6ImZkMjVmNjljZDU5OGQ5NDYxODJmOWU2NmUzYTFjYTY1YzZmOWZlN2RjMmZmMjE2NTFhYTIyNDBkYWNkYzk1ZWQifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"mkrIqq-BE3abRmezXnQWkInZ2moRZVyUuBHhoY5bC-mIM1OBhR7g2EcdmX88DyoYw9PWfaN8_KwANIyRv-Rr-EkHcmRcI4-sPUL_gLuKUiDbR12rwj8EKYs-BVPN1FidCYl4uhSGY9LwmM-NKyReIhwA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"vSjOqHsYsIpfBiuvHhq2tjT13fSQOJ334xAC0byokvxtockoE8mBlmaYnJX2-LpihQ28Yv5x9DcAd-gXqnsUPz_O-g-E3LqKOytxOzJLMLdF9FBBKk1pSyHRK1DmQATGQXFqhfOSlM-FxW3OQm5iYg8A\"}]}",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:5e6e790e494688de3487ac536885c0a2a5692a780e3040fc0246e50ea7db4ffa\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=5e6e790e494688de3487ac536885c0a2a5692a780e3040fc0246e50ea7db4ffa\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"8mJpls9U3_NGSeLdyKXXio4s6bGAjFMV4hvB92iKMXU6kf7Tic9LmYpEBTpXkMYh8slYnnX-8llJIXjL8r6QAA\"}}"
+   }
+  },
+  {
+   "name": "hosts: a second line about the hosts",
+   "status": "invalid",
+   "error_code": "guide_policy",
+   "files": {
+    "https://aamio.at/llms.txt": "# aamio\n\nAamio-Guide-Mirrors: aamio.at aamio.no aamio.pl aamio.org aamio.la\nAamio-Guide-Mirrors: aamio.at aamio.no aamio.pl aamio.org aamio.la\nAamio-Guide-Mode: single-production-v1\n\nWords, and æ in one of them.\n\nAamio-Guide-SHA256: 1acc1471a4d40a8742c572ebbe8304e7f9c5c6287012d5931cfbfea7bc557e18 /llms-verify.md\nAamio-Guide-SHA256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\nAamio-Guide-SHA256: 16317e7db19bcb502e2be5df88225931d7320873b4299b5f8c04d4702fb6a20d /llms-full.txt\n\nLast line.\n",
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NTIwLCJzaGFrZTI1NiI6ImY2NjllODY4ZDZjZTkzZjVkMmY0MzM2MjdkNDJmMjFjZjk4ZmM0NjJlYTU3YjY4MGUyZDVmYTNlNDQ3MzQyYWUifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"LdTdeG3ufVVbcUNZop6oIne_6936yxyyMOZPOI-Bb6gv8JHp0CqBtqGG2x7LZHCcu_C1W2JlXKgA1qRzTuqMJ5K8DCYOJwubjfTem264uLJ2_DfRjbbEnC59yn1m_V6FI_NGPeXFcVEpepEy2xSs-isA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"NEjowfNzs-pebRkrHJH4haIYzlaU2A5DdyvxkVAbEaXCE_kizkZ-6HPm2wpNNHfVjAZxf7OD4q-ANoaW7Ik7yKsbb5zNSs0vd737x_usHhwA1Pl7m7L5zjNlS66632gMIxkENt71_NcbfA11k6ktAS0A\"}]}",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:0aac691c092df406ad14c0dc11eacf792dec1093dfc4c3da532cb8fc3f92f08c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=0aac691c092df406ad14c0dc11eacf792dec1093dfc4c3da532cb8fc3f92f08c\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"zxZidMJLicS_weMpXyeXLDu0YtfS_5TlbcyB4UtSl4dndezDaujUUmPdjCi7tScslsHfS3CG6-17OSIHlZ7lAg\"}}"
+   }
+  },
+  {
+   "name": "hosts: a second one in small letters",
+   "status": "invalid",
+   "error_code": "guide_policy",
+   "files": {
+    "https://aamio.at/llms.txt": "# aamio\n\nAamio-Guide-Mirrors: aamio.at aamio.no aamio.pl aamio.org aamio.la\nAamio-Guide-Mode: single-production-v1\naamio-guide-mirrors: aamio.at aamio.no aamio.pl aamio.org aamio.la\n\nWords, and æ in one of them.\n\nAamio-Guide-SHA256: 1acc1471a4d40a8742c572ebbe8304e7f9c5c6287012d5931cfbfea7bc557e18 /llms-verify.md\nAamio-Guide-SHA256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\nAamio-Guide-SHA256: 16317e7db19bcb502e2be5df88225931d7320873b4299b5f8c04d4702fb6a20d /llms-full.txt\n\nLast line.\n",
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NTIwLCJzaGFrZTI1NiI6IjcwZjRmZTA2MTZkYWY0ZDczNWQ4OWE3YjUxOWFkYmMyM2JjZmEzNGRlNmEyNTgxOTE5NWViOTIyOTYyMDczNmMifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"1vfkkpSrriGug_vkDtNOEo7IWYaqDqZVsBR1wQKmWk1g9EUQBffAh8BXVghNWyfmFVoH4KKXuHWAdpipeD5D42gXASnPBibgYWQUDR8BGS4I6zURZO5LZhzYmhf7k-46c_nNB8a4rtKHeFGWDqxnQQ8A\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"YbV0AtkaYN6qxAjDNdQgcKzf7L_N_7fFnLN2QyrUpTlgkA9MCLSAoh80pnyQbDZDqbPrOZsfDzoATJw8do_sTpSfbUrtuKmjG-YGt_EarV8DbDf2si5c7guVBvfr0VIRMoWpyYTjwuuOFsKagSJx9SkA\"}]}",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:e5f8a3c050300c2e366fd3b18169cfd6302faab0fd53b202a65b225347589cfb\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=e5f8a3c050300c2e366fd3b18169cfd6302faab0fd53b202a65b225347589cfb\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"A8NzuAMJkr6kjID1gkQerBLaiGtMaYT2pBPYsF1uWldlT9GvZGBPJMJG0uo6MnzAORBj4YYh7yFJyXLPQc1UDw\"}}"
+   }
+  },
+  {
+   "name": "hosts: a second one a few spaces in",
+   "status": "invalid",
+   "error_code": "guide_policy",
+   "files": {
+    "https://aamio.at/llms.txt": "# aamio\n\nAamio-Guide-Mirrors: aamio.at aamio.no aamio.pl aamio.org aamio.la\nAamio-Guide-Mode: single-production-v1\n   Aamio-Guide-Mode: any-production-v1\n\nWords, and æ in one of them.\n\nAamio-Guide-SHA256: 1acc1471a4d40a8742c572ebbe8304e7f9c5c6287012d5931cfbfea7bc557e18 /llms-verify.md\nAamio-Guide-SHA256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\nAamio-Guide-SHA256: 16317e7db19bcb502e2be5df88225931d7320873b4299b5f8c04d4702fb6a20d /llms-full.txt\n\nLast line.\n",
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDkyLCJzaGFrZTI1NiI6Ijg2ZjBkZWZiZmMzNzBiYTg0MjVhMTQyNWViYTVjNjdlOGVmNjU0YjUwYjdjMWM4ZDYzZTQ1YzAzMmY5ZGZkZmYifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"ta4_JIL1gu1TQDmW2g_NFyC8QtUlLwcAR0i2heXz9xzRukzNBmQ2lXenxhV49irm_dsw68QwCOgARfYhrQopVxBZSL3X4JZ_UBwig3LjCjHNoAk3J5lSu4FdxXBNShGs8rVxRdxuaKmQn98PefWgJCYA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"wOcIRIdqK4kRbIanHamyxd2ejDpKgeY4jc7at9YtTU4NoPW6AvVmZfxjJr_4WKq4S-0o0PBqqhiAPnWOadJpv0NDv1hugnv18JwgHeoo86YGkccXvc3-PGpkfKPHPa1z_hdISsVNgHM8-iye_6uGOSkA\"}]}",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:b46a33b676c9fae449924a89d9598a032c49f781de9081a247b9223822073acb\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=b46a33b676c9fae449924a89d9598a032c49f781de9081a247b9223822073acb\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"5N25RJNsUsgcJZmwgoDM1F-bD6uaKHHfHtV7uusf8FDAwxBtBUxjTnPiSWB79CmGNgbDnmZacSeia2HgBWLlAw\"}}"
+   }
+  },
+  {
+   "name": "hosts: a line about one host",
+   "status": "invalid",
+   "error_code": "guide_policy",
+   "files": {
+    "https://aamio.at/llms.txt": "# aamio\n\nAamio-Guide-Mirrors: aamio.at aamio.no aamio.pl aamio.org aamio.la\nAamio-Guide-Mode: single-production-v1\nAamio-Guide-Host: aamio.pl\n\nWords, and æ in one of them.\n\nAamio-Guide-SHA256: 1acc1471a4d40a8742c572ebbe8304e7f9c5c6287012d5931cfbfea7bc557e18 /llms-verify.md\nAamio-Guide-SHA256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\nAamio-Guide-SHA256: 16317e7db19bcb502e2be5df88225931d7320873b4299b5f8c04d4702fb6a20d /llms-full.txt\n\nLast line.\n",
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDgwLCJzaGFrZTI1NiI6IjY4NzhhMTdkMGU5NjBkMDNiZjUxNGNlNThiOTMxM2RjMzYzMDAyZTIyMmE4Mjk4MzBiZTZkY2QzM2U5N2YxNzQifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"QkY7Xe2llx0ZOZsCuBIJnSH029ni1981aEnnpjfiKjo9x6oqq-f3qEX2vufbF-4zvs00DY85MPOAIUrZw9__KYo-jmBWoFxm9Gq6eYmD0XhpCzHCJzfSF6Jc9PuRoaaGj_Y6Rptt7unWezwicR-pghEA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"DtcYdepV7HnhHNhvaNjaik2ZMP4u8yumx2jACzx-Ukx8_B-6vtnYnVjulPNGTTdZ3ta7mpILy4MAZpu_rLAkZjun9ZdJcRSz2gXEh-7xKlJqFgulkN3QV_qZQ-VlCqLqsEVUP71d37FjwUXgUKVTQRUA\"}]}",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:ad7c9acb3eb0efd297078fe72b52aad8a30bc07c4866043c8519383f12f40ad6\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=ad7c9acb3eb0efd297078fe72b52aad8a30bc07c4866043c8519383f12f40ad6\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"RuUeyGmu_HKVHmBvIrPucSFs3J9Rj04YuXa-1Pb1XKZpyNT02HdbFKkXn_rWD1-Pm21etIBbHqGp2myR--_YDg\"}}"
+   }
+  },
+  {
+   "name": "hosts: another mode",
+   "status": "invalid",
+   "error_code": "guide_policy",
+   "files": {
+    "https://aamio.at/llms.txt": "# aamio\n\nAamio-Guide-Mirrors: aamio.at aamio.no aamio.pl aamio.org aamio.la\nAamio-Guide-Mode: single-production-v2\n\nWords, and æ in one of them.\n\nAamio-Guide-SHA256: 1acc1471a4d40a8742c572ebbe8304e7f9c5c6287012d5931cfbfea7bc557e18 /llms-verify.md\nAamio-Guide-SHA256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\nAamio-Guide-SHA256: 16317e7db19bcb502e2be5df88225931d7320873b4299b5f8c04d4702fb6a20d /llms-full.txt\n\nLast line.\n",
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6IjhjZDdhNDNiMjg4NmFiNDdjNGVhYWI2NDViNWJiYzRiMDI5NjQzOGVmZTU1N2MzNTVmNTRlZWE4NDU0MGJjOWMifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"8A06OUhIIzo8RT91tNj79xVFp3rIRfwu87X3KQ04CCr_9zRT2oahx5--uQXivNGmzt9l8vdzWc4AQ-Pt9KQAYK3_OXlHgbpDMAOLJQrrr8Juw7u3CfUObBW7j1LYoLOus9CQKQUMPjAZ_6AetsjEKg0A\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"jA-F-fAGpQ2K5WKxxPH3_OsEL8IWEb5UhcbJOVE4WDSkGRt9PWYVqsrk2ladXoCJg0DPmhf44PAAkctsrPDvN3857EPDbVPegivH6L1UCVPnW37Ds8e4337x7UwbaCcDfgxHLUuSd_g77uRCGnA8yC0A\"}]}",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:b7e6aad2d37b369ab500593009521f6f390a92d006b1f57424a9e402d4e84cc7\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=b7e6aad2d37b369ab500593009521f6f390a92d006b1f57424a9e402d4e84cc7\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"NiXZVLgPATzn4EdaE3PFoV2GolD9upMPcgZd79svz-63vfWquGDe-kAJ8ttmx5rgrlPJWLcNz7tVyHtO20iFCA\"}}"
+   }
+  },
+  {
+   "name": "in the second it runs out",
+   "status": "expired",
+   "error_code": "guide_expired",
+   "clock": 1834560000
+  },
+  {
+   "name": "long after",
+   "status": "expired",
+   "error_code": "guide_expired",
+   "clock": 2145600000
+  },
+  {
+   "name": "by a clock from before it was signed",
+   "status": "unavailable",
+   "error_code": "clock_behind",
+   "clock": 1799999999
+  },
+  {
+   "name": "by a clock from before it was anchored",
+   "status": "unavailable",
+   "error_code": "clock_behind",
+   "clock": 1800000136
+  },
+  {
+   "name": "by a clock that starts in 1970",
+   "status": "unavailable",
+   "error_code": "clock_behind",
+   "clock": 3
+  },
+  {
+   "name": "older than the one known here",
+   "status": "invalid",
+   "error_code": "guide_older",
+   "known": [
+    "8-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ]
+  },
+  {
+   "name": "older than the one aamio was released with",
+   "status": "invalid",
+   "error_code": "guide_older",
+   "newest": [
+    8,
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ]
+  },
+  {
+   "name": "older, and run out as well",
+   "status": "invalid",
+   "error_code": "guide_older",
+   "known": [
+    "8-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "clock": 1843200000
+  },
+  {
+   "name": "another guide with the revision known here",
+   "status": "invalid",
+   "error_code": "guide_conflict",
+   "known": [
+    "7-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ]
+  },
+  {
+   "name": "another guide with the revision aamio was released with",
+   "status": "invalid",
+   "error_code": "guide_conflict",
+   "newest": [
+    7,
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ]
+  },
+  {
+   "name": "this one and another with its revision, both known",
+   "status": "invalid",
+   "error_code": "guide_conflict",
+   "known": [
+    "7-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "7-00d6fdb8f5000ea4777b47a53d79b0c3649bd1714ac50fe757a973586c1598d2"
+   ]
+  },
+  {
+   "name": "three domains, the guide's own among them",
+   "status": "verified",
+   "dns": {
+    "_aamio-sign.aamio.no": [],
+    "k1._aamio-sign.aamio.no": [],
+    "k2._aamio-sign.aamio.no": [],
+    "k3._aamio-sign.aamio.no": [],
+    "_aamio-sign.aamio.org": [
+     "v=aamio1; alg=Ed448; threshold=2; keys=x"
+    ],
+    "k1._aamio-sign.aamio.org": [
+     "v=aamio1; pk=WiVctkxOU8CpJ1dmw4KtJI-edmd7mKxCY7oOMGyoH6iVlSTRp2uVKc5craex0XFqlVQdTQEzD3mx"
+    ],
+    "k2._aamio-sign.aamio.org": [
+     "v=aamio1; pk=7B2lrfjGye1vCZ2LXDAGLD85mcOw2vBXFnkBZLF2HFcO7Nk6w5io2xBxpEDhZdoHzftP82tHVicx"
+    ],
+    "k3._aamio-sign.aamio.org": [
+     "v=aamio1; pk=s3Q7yNX0sRq6dU5x1CCx4hNIMZO4lyN61di7UVT2R6-U1Wcvna8r0msRoV5k8y4nTqhTo1AEx0Ox"
+    ]
+   },
+   "matching": 3
+  },
+  {
+   "name": "three domains, and two that do not answer",
+   "status": "verified",
+   "dns": {
+    "_aamio-sign.aamio.pl": null,
+    "k1._aamio-sign.aamio.pl": null,
+    "k2._aamio-sign.aamio.pl": null,
+    "k3._aamio-sign.aamio.pl": null,
+    "_aamio-sign.aamio.la": null,
+    "k1._aamio-sign.aamio.la": null,
+    "k2._aamio-sign.aamio.la": null,
+    "k3._aamio-sign.aamio.la": null
+   },
+   "matching": 3
+  },
+  {
+   "name": "two domains",
+   "status": "invalid",
+   "error_code": "dns_mismatch",
+   "dns": {
+    "_aamio-sign.aamio.no": [],
+    "k1._aamio-sign.aamio.no": [],
+    "k2._aamio-sign.aamio.no": [],
+    "k3._aamio-sign.aamio.no": [],
+    "_aamio-sign.aamio.pl": [
+     "v=aamio1; alg=Ed448; threshold=2; keys=x"
+    ],
+    "k1._aamio-sign.aamio.pl": [
+     "v=aamio1; pk=WiVctkxOU8CpJ1dmw4KtJI-edmd7mKxCY7oOMGyoH6iVlSTRp2uVKc5craex0XFqlVQdTQEzD3mx"
+    ],
+    "k2._aamio-sign.aamio.pl": [
+     "v=aamio1; pk=7B2lrfjGye1vCZ2LXDAGLD85mcOw2vBXFnkBZLF2HFcO7Nk6w5io2xBxpEDhZdoHzftP82tHVicx"
+    ],
+    "k3._aamio-sign.aamio.pl": [
+     "v=aamio1; pk=s3Q7yNX0sRq6dU5x1CCx4hNIMZO4lyN61di7UVT2R6-U1Wcvna8r0msRoV5k8y4nTqhTo1AEx0Ox"
+    ],
+    "_aamio-sign.aamio.la": [],
+    "k1._aamio-sign.aamio.la": [],
+    "k2._aamio-sign.aamio.la": [],
+    "k3._aamio-sign.aamio.la": []
+   },
+   "matching": 2
+  },
+  {
+   "name": "the guide's own domain with other keys",
+   "status": "invalid",
+   "error_code": "dns_mismatch",
+   "dns": {
+    "_aamio-sign.aamio.at": [
+     "v=aamio1; alg=Ed448; threshold=2; keys=x"
+    ],
+    "k1._aamio-sign.aamio.at": [
+     "v=aamio1; pk=WiVctkxOU8CpJ1dmw4KtJI-edmd7mKxCY7oOMGyoH6iVlSTRp2uVKc5craex0XFqlVQdTQEzD3mx"
+    ],
+    "k2._aamio-sign.aamio.at": [
+     "v=aamio1; pk=7B2lrfjGye1vCZ2LXDAGLD85mcOw2vBXFnkBZLF2HFcO7Nk6w5io2xBxpEDhZdoHzftP82tHVicx"
+    ],
+    "k3._aamio-sign.aamio.at": [
+     "v=aamio1; pk=s3Q7yNX0sRq6dU5x1CCx4hNIMZO4lyN61di7UVT2R6-U1Wcvna8r0msRoV5k8y4nTqhTo1AEx0Ox"
+    ]
+   },
+   "matching": 4
+  },
+  {
+   "name": "the guide's own domain with none",
+   "status": "invalid",
+   "error_code": "dns_mismatch",
+   "dns": {
+    "_aamio-sign.aamio.at": [],
+    "k1._aamio-sign.aamio.at": [],
+    "k2._aamio-sign.aamio.at": [],
+    "k3._aamio-sign.aamio.at": []
+   },
+   "matching": 4
+  },
+  {
+   "name": "the guide's own domain with no answer",
+   "status": "unavailable",
+   "error_code": "dns_unavailable",
+   "dns": {
+    "_aamio-sign.aamio.at": null,
+    "k1._aamio-sign.aamio.at": null,
+    "k2._aamio-sign.aamio.at": null,
+    "k3._aamio-sign.aamio.at": null
+   },
+   "matching": 4
+  },
+  {
+   "name": "no answer from any",
+   "status": "unavailable",
+   "error_code": "dns_unavailable",
+   "dns": {
+    "_aamio-sign.aamio.at": null,
+    "k1._aamio-sign.aamio.at": null,
+    "k2._aamio-sign.aamio.at": null,
+    "k3._aamio-sign.aamio.at": null,
+    "_aamio-sign.aamio.no": null,
+    "k1._aamio-sign.aamio.no": null,
+    "k2._aamio-sign.aamio.no": null,
+    "k3._aamio-sign.aamio.no": null,
+    "_aamio-sign.aamio.pl": null,
+    "k1._aamio-sign.aamio.pl": null,
+    "k2._aamio-sign.aamio.pl": null,
+    "k3._aamio-sign.aamio.pl": null,
+    "_aamio-sign.aamio.org": null,
+    "k1._aamio-sign.aamio.org": null,
+    "k2._aamio-sign.aamio.org": null,
+    "k3._aamio-sign.aamio.org": null,
+    "_aamio-sign.aamio.la": null,
+    "k1._aamio-sign.aamio.la": null,
+    "k2._aamio-sign.aamio.la": null,
+    "k3._aamio-sign.aamio.la": null
+   },
+   "matching": 0
+  },
+  {
+   "name": "two domains, and three that do not answer",
+   "status": "unavailable",
+   "error_code": "dns_unavailable",
+   "dns": {
+    "_aamio-sign.aamio.pl": null,
+    "k1._aamio-sign.aamio.pl": null,
+    "k2._aamio-sign.aamio.pl": null,
+    "k3._aamio-sign.aamio.pl": null,
+    "_aamio-sign.aamio.org": null,
+    "k1._aamio-sign.aamio.org": null,
+    "k2._aamio-sign.aamio.org": null,
+    "k3._aamio-sign.aamio.org": null,
+    "_aamio-sign.aamio.la": null,
+    "k1._aamio-sign.aamio.la": null,
+    "k2._aamio-sign.aamio.la": null,
+    "k3._aamio-sign.aamio.la": null
+   },
+   "matching": 2
+  },
+  {
+   "name": "two domains, two others and one that does not answer: not three either way",
+   "status": "invalid",
+   "error_code": "dns_mismatch",
+   "dns": {
+    "_aamio-sign.aamio.no": [
+     "v=aamio1; alg=Ed448; threshold=2; keys=x"
+    ],
+    "k1._aamio-sign.aamio.no": [
+     "v=aamio1; pk=WiVctkxOU8CpJ1dmw4KtJI-edmd7mKxCY7oOMGyoH6iVlSTRp2uVKc5craex0XFqlVQdTQEzD3mx"
+    ],
+    "k2._aamio-sign.aamio.no": [
+     "v=aamio1; pk=7B2lrfjGye1vCZ2LXDAGLD85mcOw2vBXFnkBZLF2HFcO7Nk6w5io2xBxpEDhZdoHzftP82tHVicx"
+    ],
+    "k3._aamio-sign.aamio.no": [
+     "v=aamio1; pk=s3Q7yNX0sRq6dU5x1CCx4hNIMZO4lyN61di7UVT2R6-U1Wcvna8r0msRoV5k8y4nTqhTo1AEx0Ox"
+    ],
+    "_aamio-sign.aamio.pl": [
+     "v=aamio1; alg=Ed448; threshold=2; keys=x"
+    ],
+    "k1._aamio-sign.aamio.pl": [
+     "v=aamio1; pk=WiVctkxOU8CpJ1dmw4KtJI-edmd7mKxCY7oOMGyoH6iVlSTRp2uVKc5craex0XFqlVQdTQEzD3mx"
+    ],
+    "k2._aamio-sign.aamio.pl": [
+     "v=aamio1; pk=7B2lrfjGye1vCZ2LXDAGLD85mcOw2vBXFnkBZLF2HFcO7Nk6w5io2xBxpEDhZdoHzftP82tHVicx"
+    ],
+    "k3._aamio-sign.aamio.pl": [
+     "v=aamio1; pk=s3Q7yNX0sRq6dU5x1CCx4hNIMZO4lyN61di7UVT2R6-U1Wcvna8r0msRoV5k8y4nTqhTo1AEx0Ox"
+    ],
+    "_aamio-sign.aamio.org": [
+     "v=aamio1; alg=Ed448; threshold=2; keys=x"
+    ],
+    "k1._aamio-sign.aamio.org": [
+     "v=aamio1; pk=WiVctkxOU8CpJ1dmw4KtJI-edmd7mKxCY7oOMGyoH6iVlSTRp2uVKc5craex0XFqlVQdTQEzD3mx"
+    ],
+    "k2._aamio-sign.aamio.org": [
+     "v=aamio1; pk=7B2lrfjGye1vCZ2LXDAGLD85mcOw2vBXFnkBZLF2HFcO7Nk6w5io2xBxpEDhZdoHzftP82tHVicx"
+    ],
+    "k3._aamio-sign.aamio.org": [
+     "v=aamio1; pk=s3Q7yNX0sRq6dU5x1CCx4hNIMZO4lyN61di7UVT2R6-U1Wcvna8r0msRoV5k8y4nTqhTo1AEx0Ox"
+    ],
+    "_aamio-sign.aamio.la": null,
+    "k1._aamio-sign.aamio.la": null,
+    "k2._aamio-sign.aamio.la": null,
+    "k3._aamio-sign.aamio.la": null
+   },
+   "matching": 1
+  },
+  {
+   "name": "dns: a second record beside the right one",
+   "status": "invalid",
+   "error_code": "dns_mismatch",
+   "dns": {
+    "k2._aamio-sign.aamio.at": [
+     "v=aamio1; pk=7B2lrfjGye1vCZ2LXDAGLD85mcOw2vBXFnkBZLF2HFcO7Nk6w5io2xBxpEDhZdoHzftP82tHVicA",
+     "v=aamio1; pk=WiVctkxOU8CpJ1dmw4KtJI-edmd7mKxCY7oOMGyoH6iVlSTRp2uVKc5craex0XFqlVQdTQEzD3mA"
+    ]
+   },
+   "matching": 4
+  },
+  {
+   "name": "dns: the right record twice",
+   "status": "invalid",
+   "error_code": "dns_mismatch",
+   "dns": {
+    "k2._aamio-sign.aamio.at": [
+     "v=aamio1; pk=7B2lrfjGye1vCZ2LXDAGLD85mcOw2vBXFnkBZLF2HFcO7Nk6w5io2xBxpEDhZdoHzftP82tHVicA",
+     "v=aamio1; pk=7B2lrfjGye1vCZ2LXDAGLD85mcOw2vBXFnkBZLF2HFcO7Nk6w5io2xBxpEDhZdoHzftP82tHVicA"
+    ]
+   },
+   "matching": 4
+  },
+  {
+   "name": "dns: one signature enough",
+   "status": "invalid",
+   "error_code": "dns_mismatch",
+   "dns": {
+    "_aamio-sign.aamio.at": [
+     "v=aamio1; alg=Ed448; threshold=1; keys=3"
+    ]
+   },
+   "matching": 4
+  },
+  {
+   "name": "dns: two keys in each other's place",
+   "status": "invalid",
+   "error_code": "dns_mismatch",
+   "dns": {
+    "k3._aamio-sign.aamio.at": [
+     "v=aamio1; pk=WiVctkxOU8CpJ1dmw4KtJI-edmd7mKxCY7oOMGyoH6iVlSTRp2uVKc5craex0XFqlVQdTQEzD3mA"
+    ]
+   },
+   "matching": 4
+  },
+  {
+   "name": "dns: a space more",
+   "status": "invalid",
+   "error_code": "dns_mismatch",
+   "dns": {
+    "k1._aamio-sign.aamio.at": [
+     "v=aamio1; pk=WiVctkxOU8CpJ1dmw4KtJI-edmd7mKxCY7oOMGyoH6iVlSTRp2uVKc5craex0XFqlVQdTQEzD3mA "
+    ]
+   },
+   "matching": 4
+  },
+  {
+   "name": "link: with spaces",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws.verifyum.json": "{\"nonce\":\"sInI_hlUCl_BKDoICtLH2pGWdwwRz8B3OFdF6JStUCI\", \"proof_id\":\"70123456789abcdefghjkmnpqr\"}\n"
+   }
+  },
+  {
+   "name": "link: with no line end",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws.verifyum.json": "{\"nonce\":\"sInI_hlUCl_BKDoICtLH2pGWdwwRz8B3OFdF6JStUCI\",\"proof_id\":\"70123456789abcdefghjkmnpqr\"}"
+   }
+  },
+  {
+   "name": "link: with a line more",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws.verifyum.json": "{\"nonce\":\"sInI_hlUCl_BKDoICtLH2pGWdwwRz8B3OFdF6JStUCI\",\"proof_id\":\"70123456789abcdefghjkmnpqr\"}\n\n"
+   }
+  },
+  {
+   "name": "link: in another order",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws.verifyum.json": "{\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"nonce\":\"sInI_hlUCl_BKDoICtLH2pGWdwwRz8B3OFdF6JStUCI\"}\n"
+   }
+  },
+  {
+   "name": "link: with a short nonce",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws.verifyum.json": "{\"nonce\":\"sInI_hlUCl_BKDoICtLH2pGWdwwRz8B3OFdF6JStUC\",\"proof_id\":\"70123456789abcdefghjkmnpqr\"}\n"
+   }
+  },
+  {
+   "name": "link: with a letter a proof id has not",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws.verifyum.json": "{\"nonce\":\"sInI_hlUCl_BKDoICtLH2pGWdwwRz8B3OFdF6JStUCI\",\"proof_id\":\"70123456789abcdefghjkmnpqi\"}\n"
+   }
+  },
+  {
+   "name": "link: to a host of its own",
+   "status": "invalid",
+   "error_code": "guide_malformed",
+   "files": {
+    "https://aamio.at/llms.txt.jws.verifyum.json": "{\"nonce\":\"sInI_hlUCl_BKDoICtLH2pGWdwwRz8B3OFdF6JStUCI\",\"proof_id\":\"example.com/bcdefghjkmnpqr\"}\n"
+   }
+  },
+  {
+   "name": "proof: for other signatures",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:8d7cba49c9af36259a60635a3130994f0b98ea407a92843fcde2bfee16804781\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=8d7cba49c9af36259a60635a3130994f0b98ea407a92843fcde2bfee16804781\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"zBv2_J1eRjcR9XKUvOTSM2Q5qSPk8h9QHupPYgcGGGDCQ4RFhwVMPZbyMWqJ3zpj9gQ-0CsAHzQt8skNee2WAg\"}}"
+   }
+  },
+  {
+   "name": "proof: with another id",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70000000000000000000000000\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"ZD0U-yZWPaElisTsjsH2uO2E-f4cRuVOntHjcn-1LAY1wtqKTVt6_7JEyjvhL_BBwr4jf4G3mL6oXRXwdcBTCw\"}}"
+   }
+  },
+  {
+   "name": "proof: not final yet",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"confirmed\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"dVRowiuqRE-kTzRwVXvChoMkH64YcxXAR9YtLknD5UnxpmYjPTXHB1QaT44iovK4vBrjlx96gmIu6m53ZTW5Aw\"}}"
+   }
+  },
+  {
+   "name": "proof: on a network for tests",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"devnet\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"CxduRJosOcwdTjhP28dLxCUcM_bRN_twFTF10DrggOVXTvkjRdswHNKuOOiJMXGwFPWyBUtcGlmpDQMtZFTNDg\"}}"
+   }
+  },
+  {
+   "name": "proof: on another chain",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"other\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"lPww-km1nHUR1hnVi0b0y0ybSU2LlATpmXWY3-amo5v-B2osf3aqK_qEm_cmpUdwi4BJYukdGWGBjxk4gCiCAQ\"}}"
+   }
+  },
+  {
+   "name": "proof: with a memo about something else",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=0000000000000000000000000000000000000000000000000000000000000000\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"HXTI4VVdNEfb0QpDDbCtSg-6DI8fp-0ERhHdvSePtT_lphdqtCqstE0CKscUl8c7OUt_G562P-vAWuJmWsqZAA\"}}"
+   }
+  },
+  {
+   "name": "proof: in a third version",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":3,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"nO4QSUIzPCTWoFCa4pkxOXjlnSn5tZlrvdc_0lmOy7sGhiPiynrnUTHXbAFKBK9D3BRkmXuF3aHveZ9tM3qcDg\"}}"
+   }
+  },
+  {
+   "name": "proof: in a version written as text",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":\"2\",\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"dARKg-dCuLLEyJ6IaH9OY9LmAfhsesfVTuq4ihsSjmUP_lIb8vc9FqII2ub4Sv-UpnjLG_cUrmE4hnK5f_pfCw\"}}"
+   }
+  },
+  {
+   "name": "proof: with a field nobody knows",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"finalized\"},\"revoked\":true,\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"Ard-KqpR1ICuHml_iIiF0QdSKmZ_ygNSNTktmR4U7b5_Nw_5tpbwTzmIr4-5cMmEwiaSg9kratulGNjvRQnWAQ\"}}"
+   }
+  },
+  {
+   "name": "proof: with a field nobody knows in its anchor",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"finalized\",\"replaced_by\":\"x\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"-za166BEhxGl0Y4O3mRvBf9icxQKWPSVWWzLvi6--2jT3UwZI8udNBejgZrscQAL4Ozk0-_jFs_0kd-yun9MBQ\"}}"
+   }
+  },
+  {
+   "name": "proof: without a field",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"cRqUEFeOh99-klCZYYeun8NE6FZQ7GRRZoFF-Ohi3EUu4lzNXLxb99NpTs_0Zfl8xGYsAQ-JXdeUZayST4zWDg\"}}"
+   }
+  },
+  {
+   "name": "proof: without its anchor",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":null,\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"6tLw7w-SmjT8U0KAB1t5VAgBxMqsqpE61Xj6Va3wLA8aW_jHszi30qQxg1qxRBNNeBAvcHSUTw7EaKhjLloyBA\"}}"
+   }
+  },
+  {
+   "name": "proof: with a list where a number goes",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":[1],\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"zaudBwIGQOZTWHRsf7Qw4oKW5Q1dVd1qNBMB5JYDi36W8NqJQUj6hUjfdS3S4tzWunF9mgOH74ilcHE745o-Ag\"}}"
+   }
+  },
+  {
+   "name": "proof: with yes where a number goes",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":true,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"h_fc51fWCVVAhIft05XFcQCGW9i3orkhCAmXHsja0cuLYbS277RElB3IR_wrtsJ8C27hN8DcFOZ5Uw-Y6TQlAg\"}}"
+   }
+  },
+  {
+   "name": "proof: with a number and a half",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":1.5,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"Mm16WkEZeNVEy0DCh-dvpo14CIMPa9o63O7EpmsVIS0rYR5ngdHrLjv43UqLciFfmdin9T5LN6h8_RWBq3ErAA\"}}"
+   }
+  },
+  {
+   "name": "proof: with no time",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":null,\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"NguEDU9W11IlHc-8s4adcmdiwb2T5aWy7o4ISovGNMNe87GAQAfKgu0i5gQCDm9mNBjVkPaZkZ7wiR4oOlmcDA\"}}"
+   }
+  },
+  {
+   "name": "proof: with a time of another form",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15 08:02:17\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"mxO1ZSvWIn1qu4SGAeMypOYSxGt3mDry2nLPi68miYlBJajjKsFFRY8kURaU06Xs8sXo_10DV0IZSsYUR-TICw\"}}"
+   }
+  },
+  {
+   "name": "proof: with a day that is none",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-02-30T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"Tic0P_rf5M9qOhmN6h58ouzVSWt15DHzUaIjjTC6TpCT6O9NcHKQwvRE_oe1fZADf3phHcmvnDMipIr9CcE5Dw\"}}"
+   }
+  },
+  {
+   "name": "proof: a second before the guide was signed",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T07:59:59Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"nySvwpZOX9LcOP3621gkIg2xNBhGgjp7yqfYFT1P2Syj_uVoiqDo-KXANqerRtHeLUqme5mK8vvLoM2uoDdLCw\"}}"
+   }
+  },
+  {
+   "name": "proof: a second past the 300",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:05:01Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"bx89_N-IvkZZ83rWm-YzHI-nmxfaWwRd0xlWQLdMBqdT52IhKDt3VaQU5u8qPC1IX4nXjAumFR7Li1Ay0cqADA\"}}"
+   }
+  },
+  {
+   "name": "proof: with its time changed afterwards",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:03:20Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"lrpUTa0X7_mGsWdUfYi_KG8eo4lC6tQ-XuHDuR58tWSX6-bnQ3b4vIMBh1IFGKwhlkjDa9w-YkJkCZF9Fd4SCg\"}}"
+   }
+  },
+  {
+   "name": "proof: signed by another service",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"KSVNPNqw-2aDIzvz5VXuTTwnFJ5TOLnWtQ1tfGxT0NvHuech0uyRQpBosi1E3pIh5FlEm1P2E9lABsUC6BU8Bw\"}}"
+   }
+  },
+  {
+   "name": "proof: signed by nobody",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"finalized\"}}"
+   }
+  },
+  {
+   "name": "proof: signed by the service's key for tests",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-0\",\"value\":\"KSVNPNqw-2aDIzvz5VXuTTwnFJ5TOLnWtQ1tfGxT0NvHuech0uyRQpBosi1E3pIh5FlEm1P2E9lABsUC6BU8Bw\"}}"
+   }
+  },
+  {
+   "name": "the service's key: revoked",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://verifyum.com/.well-known/verifyum-service-keys.json": "{\"schema\":\"https://verifyum.com/schema/service-key-registry-v1.json\",\"updated_at\":\"2027-01-15T08:00:00Z\",\"keys\":[{\"algorithm\":\"ed25519\",\"key_id\":\"test-0\",\"network\":\"devnet\",\"public_key\":\"n1fBkI9zUw8c1TdtLgTfCvIO6aYOF2u3dr-V7sEtWGY\",\"status\":\"retired\",\"created_at\":\"2027-01-14T08:00:00Z\"},{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"network\":\"mainnet-beta\",\"public_key\":\"Ss524UAs38R2hiJk-MxIP_yH0S6MAZd3NwvYYf1eHR4\",\"status\":\"revoked\",\"created_at\":\"2027-01-14T08:00:00Z\"}]}"
+   }
+  },
+  {
+   "name": "the service's key: gone",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://verifyum.com/.well-known/verifyum-service-keys.json": "{\"keys\":[]}"
+   }
+  },
+  {
+   "name": "the service's key: another now",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://verifyum.com/.well-known/verifyum-service-keys.json": "{\"schema\":\"https://verifyum.com/schema/service-key-registry-v1.json\",\"updated_at\":\"2027-01-15T08:00:00Z\",\"keys\":[{\"algorithm\":\"ed25519\",\"key_id\":\"test-0\",\"network\":\"devnet\",\"public_key\":\"n1fBkI9zUw8c1TdtLgTfCvIO6aYOF2u3dr-V7sEtWGY\",\"status\":\"retired\",\"created_at\":\"2027-01-14T08:00:00Z\"},{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"network\":\"mainnet-beta\",\"public_key\":\"n1fBkI9zUw8c1TdtLgTfCvIO6aYOF2u3dr-V7sEtWGY\",\"status\":\"active\",\"created_at\":\"2027-01-14T08:00:00Z\"}]}"
+   }
+  },
+  {
+   "name": "the service's key: of a wrong length",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://verifyum.com/.well-known/verifyum-service-keys.json": "{\"schema\":\"https://verifyum.com/schema/service-key-registry-v1.json\",\"updated_at\":\"2027-01-15T08:00:00Z\",\"keys\":[{\"algorithm\":\"ed25519\",\"key_id\":\"test-0\",\"network\":\"devnet\",\"public_key\":\"n1fBkI9zUw8c1TdtLgTfCvIO6aYOF2u3dr-V7sEtWGY\",\"status\":\"retired\",\"created_at\":\"2027-01-14T08:00:00Z\"},{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"network\":\"mainnet-beta\",\"public_key\":\"AAAA\",\"status\":\"active\",\"created_at\":\"2027-01-14T08:00:00Z\"}]}"
+   }
+  },
+  {
+   "name": "the service's key: no list",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://verifyum.com/.well-known/verifyum-service-keys.json": "{\"keys\":\"test-1\"}"
+   }
+  },
+  {
+   "name": "verifyum: no proof there",
+   "status": "unavailable",
+   "error_code": "proof_unavailable",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": null
+   }
+  },
+  {
+   "name": "verifyum: no list of the service's keys",
+   "status": "unavailable",
+   "error_code": "proof_unavailable",
+   "files": {
+    "https://verifyum.com/.well-known/verifyum-service-keys.json": null
+   }
+  },
+  {
+   "name": "verifyum: a page instead of the proof",
+   "status": "unavailable",
+   "error_code": "proof_unavailable",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "<html>"
+   }
+  },
+  {
+   "name": "verifyum: a list instead of the proof",
+   "status": "unavailable",
+   "error_code": "proof_unavailable",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "[]"
+   }
+  },
+  {
+   "name": "verifyum: null instead of the list of keys",
+   "status": "unavailable",
+   "error_code": "proof_unavailable",
+   "files": {
+    "https://verifyum.com/.well-known/verifyum-service-keys.json": "null"
+   }
+  },
+  {
+   "name": "not there: /llms.txt",
+   "status": "unavailable",
+   "error_code": "guide_unavailable",
+   "files": {
+    "https://aamio.at/llms.txt": null
+   }
+  },
+  {
+   "name": "not there: /llms.txt.jws",
+   "status": "unavailable",
+   "error_code": "guide_unavailable",
+   "files": {
+    "https://aamio.at/llms.txt.jws": null
+   }
+  },
+  {
+   "name": "not there: /llms.txt.jws.verifyum.json",
+   "status": "unavailable",
+   "error_code": "guide_unavailable",
+   "files": {
+    "https://aamio.at/llms.txt.jws.verifyum.json": null
+   }
+  },
+  {
+   "name": "a file it names, changed",
+   "status": "invalid",
+   "error_code": "file_changed",
+   "files": {
+    "https://aamio.at/api.md": "# /api.md\n\nA file the guide names.\n "
+   },
+   "all": true,
+   "expect_files": {
+    "/llms.txt": "verified",
+    "/llms.txt.jws": "verified",
+    "/llms.txt.jws.verifyum.json": "verified",
+    "/llms-verify.md": "verified",
+    "/api.md": "invalid",
+    "/llms-full.txt": "verified"
+   }
+  },
+  {
+   "name": "a file it names, not there",
+   "status": "unavailable",
+   "error_code": "file_unavailable",
+   "files": {
+    "https://aamio.at/api.md": null
+   },
+   "all": true,
+   "expect_files": {
+    "/llms.txt": "verified",
+    "/llms.txt.jws": "verified",
+    "/llms.txt.jws.verifyum.json": "verified",
+    "/llms-verify.md": "verified",
+    "/api.md": "unavailable",
+    "/llms-full.txt": "verified"
+   }
+  },
+  {
+   "name": "one changed and one not there",
+   "status": "invalid",
+   "error_code": "file_changed",
+   "files": {
+    "https://aamio.at/api.md": null,
+    "https://aamio.at/llms-full.txt": ""
+   },
+   "all": true,
+   "expect_files": {
+    "/llms.txt": "verified",
+    "/llms.txt.jws": "verified",
+    "/llms.txt.jws.verifyum.json": "verified",
+    "/llms-verify.md": "verified",
+    "/api.md": "unavailable",
+    "/llms-full.txt": "invalid"
+   }
+  },
+  {
+   "name": "a file it names, changed, and not asked for",
+   "status": "verified",
+   "files": {
+    "https://aamio.at/api.md": "# /api.md\n\nA file the guide names.\n "
+   },
+   "expect_files": {
+    "/llms.txt": "verified",
+    "/llms.txt.jws": "verified",
+    "/llms.txt.jws.verifyum.json": "verified"
+   }
+  },
+  {
+   "name": "files: one of them not named",
+   "status": "invalid",
+   "error_code": "files_unclear",
+   "files": {
+    "https://aamio.at/llms.txt": "# aamio\n\nAamio-Guide-Mirrors: aamio.at aamio.no aamio.pl aamio.org aamio.la\nAamio-Guide-Mode: single-production-v1\n\nWords, and æ in one of them.\n\nAamio-Guide-SHA256: 1acc1471a4d40a8742c572ebbe8304e7f9c5c6287012d5931cfbfea7bc557e18 /llms-verify.md\nAamio-Guide-SHA256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\n\nLast line.\n",
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6MzUzLCJzaGFrZTI1NiI6Ijg5ZGJmNjlhZDhhZThmNzYwMjc1YTM5YzI4ZTBiZmRiNDU4MzVjZWNiODgyN2IwNTc3MjU3YjZhY2RlZWI4NzEifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"G4FbqHl7TqFS1yj1rIuFSloV8CLySRzInqL0sa9LvPXtoTSlRkjmds7ya95GnT5rG-t-w7ORUF8AY27_fmEndjugbEjyigmQFv2K_vDrnjvTpgofTSNq_7DBBGai4QpX0WLQpEusbcMJr0Vi5SZzTB0A\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"FAFEqFEJ5IC2-0X9kAv0tDepw2i_2j4wJA6ae536460I2i9shd9QnELTpzC9JT_Iox3B86PrC8CARr10ivTof1--tGFFsD7ZNrZW9-5ae5iezO8YVCSpDtnAJ5TKpwrKn5a4C8ktZ0WXnOs7xxLc3QoA\"}]}",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:3d9ed25dc3c53508dd5c676d8c5ca62f282befb9d2214fc6c6ed459745b22007\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=3d9ed25dc3c53508dd5c676d8c5ca62f282befb9d2214fc6c6ed459745b22007\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"ObpWjWMyKlmy2e1GfZ4uqe5tUC33x5rxPlb0dFKoRmoWqJNfMbWNyT1mrJYB86as_12W6af_0BlCFOvKEeIjAg\"}}"
+   },
+   "all": true,
+   "expect_files": {
+    "/llms.txt": "verified",
+    "/llms.txt.jws": "verified",
+    "/llms.txt.jws.verifyum.json": "verified"
+   }
+  },
+  {
+   "name": "files, not asked for: one of them not named",
+   "status": "verified",
+   "files": {
+    "https://aamio.at/llms.txt": "# aamio\n\nAamio-Guide-Mirrors: aamio.at aamio.no aamio.pl aamio.org aamio.la\nAamio-Guide-Mode: single-production-v1\n\nWords, and æ in one of them.\n\nAamio-Guide-SHA256: 1acc1471a4d40a8742c572ebbe8304e7f9c5c6287012d5931cfbfea7bc557e18 /llms-verify.md\nAamio-Guide-SHA256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\n\nLast line.\n",
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6MzUzLCJzaGFrZTI1NiI6Ijg5ZGJmNjlhZDhhZThmNzYwMjc1YTM5YzI4ZTBiZmRiNDU4MzVjZWNiODgyN2IwNTc3MjU3YjZhY2RlZWI4NzEifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"G4FbqHl7TqFS1yj1rIuFSloV8CLySRzInqL0sa9LvPXtoTSlRkjmds7ya95GnT5rG-t-w7ORUF8AY27_fmEndjugbEjyigmQFv2K_vDrnjvTpgofTSNq_7DBBGai4QpX0WLQpEusbcMJr0Vi5SZzTB0A\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"FAFEqFEJ5IC2-0X9kAv0tDepw2i_2j4wJA6ae536460I2i9shd9QnELTpzC9JT_Iox3B86PrC8CARr10ivTof1--tGFFsD7ZNrZW9-5ae5iezO8YVCSpDtnAJ5TKpwrKn5a4C8ktZ0WXnOs7xxLc3QoA\"}]}",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:3d9ed25dc3c53508dd5c676d8c5ca62f282befb9d2214fc6c6ed459745b22007\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=3d9ed25dc3c53508dd5c676d8c5ca62f282befb9d2214fc6c6ed459745b22007\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"ObpWjWMyKlmy2e1GfZ4uqe5tUC33x5rxPlb0dFKoRmoWqJNfMbWNyT1mrJYB86as_12W6af_0BlCFOvKEeIjAg\"}}"
+   },
+   "expect_files": {
+    "/llms.txt": "verified",
+    "/llms.txt.jws": "verified",
+    "/llms.txt.jws.verifyum.json": "verified"
+   }
+  },
+  {
+   "name": "files: one named twice",
+   "status": "invalid",
+   "error_code": "files_unclear",
+   "files": {
+    "https://aamio.at/llms.txt": "# aamio\n\nAamio-Guide-Mirrors: aamio.at aamio.no aamio.pl aamio.org aamio.la\nAamio-Guide-Mode: single-production-v1\n\nWords, and æ in one of them.\n\nAamio-Guide-SHA256: 1acc1471a4d40a8742c572ebbe8304e7f9c5c6287012d5931cfbfea7bc557e18 /llms-verify.md\nAamio-Guide-SHA256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\nAamio-Guide-SHA256: 16317e7db19bcb502e2be5df88225931d7320873b4299b5f8c04d4702fb6a20d /llms-full.txt\nAamio-Guide-SHA256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\n\nLast line.\n",
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NTQ2LCJzaGFrZTI1NiI6IjY2OWVjMGQ0OTk3YzA0ZGFkYjliOTg0ZTUzZjFhZjk2ZjMxNzkzMzYzNWFhM2ZiOGE5MDg5M2JlMGMwODFlMzEifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"5arSl9lJf0sEg_50WX6gk5DEnp3MRbIXQ0QYUG2P84Hzr9Dz9u1S9Qh5n-_IRk-RyDg_sbblAJCAjYobsB7o3g9-075rQgWKooQ1jFpJSB3IV0VFg9NO3pLBSceFGWc-9llrBNWpmaJy8WADisONogoA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"VJS0C1yrzkLotYvDfUQCjz1qDw3XogBLYr8IN9VQ65_q2uerm6ra09Bx8J3YirV4P2PMUiA6xbcAcortQMXDXPE6PVlv36hGAOIAOQ-m8kbuDDgnHZZqcCl5fM-0rzXBXPuWWD5xjDEdsUcH2dgNjTEA\"}]}",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:9c640f3b55afcff8d5396c174b01e69ec55d934b3f6487edaa036eb613e785ab\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=9c640f3b55afcff8d5396c174b01e69ec55d934b3f6487edaa036eb613e785ab\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"BbsQZIuS7VK0KlYgEEG6zAeGFa3PFZs9nARyJYtk28nQ96_8j5_OViQqFmJqoRUj0GzspPH-vThwIS-pCxbMDw\"}}"
+   },
+   "all": true,
+   "expect_files": {
+    "/llms.txt": "verified",
+    "/llms.txt.jws": "verified",
+    "/llms.txt.jws.verifyum.json": "verified"
+   }
+  },
+  {
+   "name": "files, not asked for: one named twice",
+   "status": "verified",
+   "files": {
+    "https://aamio.at/llms.txt": "# aamio\n\nAamio-Guide-Mirrors: aamio.at aamio.no aamio.pl aamio.org aamio.la\nAamio-Guide-Mode: single-production-v1\n\nWords, and æ in one of them.\n\nAamio-Guide-SHA256: 1acc1471a4d40a8742c572ebbe8304e7f9c5c6287012d5931cfbfea7bc557e18 /llms-verify.md\nAamio-Guide-SHA256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\nAamio-Guide-SHA256: 16317e7db19bcb502e2be5df88225931d7320873b4299b5f8c04d4702fb6a20d /llms-full.txt\nAamio-Guide-SHA256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\n\nLast line.\n",
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NTQ2LCJzaGFrZTI1NiI6IjY2OWVjMGQ0OTk3YzA0ZGFkYjliOTg0ZTUzZjFhZjk2ZjMxNzkzMzYzNWFhM2ZiOGE5MDg5M2JlMGMwODFlMzEifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"5arSl9lJf0sEg_50WX6gk5DEnp3MRbIXQ0QYUG2P84Hzr9Dz9u1S9Qh5n-_IRk-RyDg_sbblAJCAjYobsB7o3g9-075rQgWKooQ1jFpJSB3IV0VFg9NO3pLBSceFGWc-9llrBNWpmaJy8WADisONogoA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"VJS0C1yrzkLotYvDfUQCjz1qDw3XogBLYr8IN9VQ65_q2uerm6ra09Bx8J3YirV4P2PMUiA6xbcAcortQMXDXPE6PVlv36hGAOIAOQ-m8kbuDDgnHZZqcCl5fM-0rzXBXPuWWD5xjDEdsUcH2dgNjTEA\"}]}",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:9c640f3b55afcff8d5396c174b01e69ec55d934b3f6487edaa036eb613e785ab\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=9c640f3b55afcff8d5396c174b01e69ec55d934b3f6487edaa036eb613e785ab\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"BbsQZIuS7VK0KlYgEEG6zAeGFa3PFZs9nARyJYtk28nQ96_8j5_OViQqFmJqoRUj0GzspPH-vThwIS-pCxbMDw\"}}"
+   },
+   "expect_files": {
+    "/llms.txt": "verified",
+    "/llms.txt.jws": "verified",
+    "/llms.txt.jws.verifyum.json": "verified"
+   }
+  },
+  {
+   "name": "files: in another order",
+   "status": "invalid",
+   "error_code": "files_unclear",
+   "files": {
+    "https://aamio.at/llms.txt": "# aamio\n\nAamio-Guide-Mirrors: aamio.at aamio.no aamio.pl aamio.org aamio.la\nAamio-Guide-Mode: single-production-v1\n\nWords, and æ in one of them.\n\nAamio-Guide-SHA256: 16317e7db19bcb502e2be5df88225931d7320873b4299b5f8c04d4702fb6a20d /llms-full.txt\nAamio-Guide-SHA256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\nAamio-Guide-SHA256: 1acc1471a4d40a8742c572ebbe8304e7f9c5c6287012d5931cfbfea7bc557e18 /llms-verify.md\n\nLast line.\n",
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6IjkzYzlkM2ZhYzc2YTAwODAyMzk2ZDI0MTkzMmVmZWNjODU4MmFmOWY1YTAzMjg4YTI3NTgxZDA2OWJjZTdmOGEifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"Gss8m69olpsA1oEqfafGyh-m0qnlCunqZC7ndB_lvop9OABpYxsl9VIZjNwel6vR6UQ1LPF-jZ8AxIJzKxnD2kUuAnC9RbG1Wg71Al2PXEU_J3xs6_6atFzblV9IqBjVqLgiNt7USh0FXCFuq5-6tToA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"LrmkhHnjTYQEjklMnbyW8cJfPlZkhrwIc9Wy3LlMRjfYTgRWv8UnAZidpXjdJJJuunZN8aWWSEAAB1wipWkJVmTuJ-_vlEl518x0WGKbIepD_F_8t5JIT223-QIx7GZhEUmi2lR1_KH0LCd-o1m5cgYA\"}]}",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:2a376d3a9e03da4aa6edaa8a657255164fe6329d13d124733d08b18dab721695\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=2a376d3a9e03da4aa6edaa8a657255164fe6329d13d124733d08b18dab721695\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"A1PkGwYfLyGzKjEJ2n5AtYw_-8lQcg0prrz4j5WM-kFLQ8nERIR4x2ucWfx30nSajel72vK5F22KQb1jyfulCw\"}}"
+   },
+   "all": true,
+   "expect_files": {
+    "/llms.txt": "verified",
+    "/llms.txt.jws": "verified",
+    "/llms.txt.jws.verifyum.json": "verified"
+   }
+  },
+  {
+   "name": "files, not asked for: in another order",
+   "status": "verified",
+   "files": {
+    "https://aamio.at/llms.txt": "# aamio\n\nAamio-Guide-Mirrors: aamio.at aamio.no aamio.pl aamio.org aamio.la\nAamio-Guide-Mode: single-production-v1\n\nWords, and æ in one of them.\n\nAamio-Guide-SHA256: 16317e7db19bcb502e2be5df88225931d7320873b4299b5f8c04d4702fb6a20d /llms-full.txt\nAamio-Guide-SHA256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\nAamio-Guide-SHA256: 1acc1471a4d40a8742c572ebbe8304e7f9c5c6287012d5931cfbfea7bc557e18 /llms-verify.md\n\nLast line.\n",
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6IjkzYzlkM2ZhYzc2YTAwODAyMzk2ZDI0MTkzMmVmZWNjODU4MmFmOWY1YTAzMjg4YTI3NTgxZDA2OWJjZTdmOGEifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"Gss8m69olpsA1oEqfafGyh-m0qnlCunqZC7ndB_lvop9OABpYxsl9VIZjNwel6vR6UQ1LPF-jZ8AxIJzKxnD2kUuAnC9RbG1Wg71Al2PXEU_J3xs6_6atFzblV9IqBjVqLgiNt7USh0FXCFuq5-6tToA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"LrmkhHnjTYQEjklMnbyW8cJfPlZkhrwIc9Wy3LlMRjfYTgRWv8UnAZidpXjdJJJuunZN8aWWSEAAB1wipWkJVmTuJ-_vlEl518x0WGKbIepD_F_8t5JIT223-QIx7GZhEUmi2lR1_KH0LCd-o1m5cgYA\"}]}",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:2a376d3a9e03da4aa6edaa8a657255164fe6329d13d124733d08b18dab721695\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=2a376d3a9e03da4aa6edaa8a657255164fe6329d13d124733d08b18dab721695\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"A1PkGwYfLyGzKjEJ2n5AtYw_-8lQcg0prrz4j5WM-kFLQ8nERIR4x2ucWfx30nSajel72vK5F22KQb1jyfulCw\"}}"
+   },
+   "expect_files": {
+    "/llms.txt": "verified",
+    "/llms.txt.jws": "verified",
+    "/llms.txt.jws.verifyum.json": "verified"
+   }
+  },
+  {
+   "name": "files: a file it may not name",
+   "status": "invalid",
+   "error_code": "files_unclear",
+   "files": {
+    "https://aamio.at/llms.txt": "# aamio\n\nAamio-Guide-Mirrors: aamio.at aamio.no aamio.pl aamio.org aamio.la\nAamio-Guide-Mode: single-production-v1\n\nWords, and æ in one of them.\n\nAamio-Guide-SHA256: 1acc1471a4d40a8742c572ebbe8304e7f9c5c6287012d5931cfbfea7bc557e18 /llms-verify.md\nAamio-Guide-SHA256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\nAamio-Guide-SHA256: 16317e7db19bcb502e2be5df88225931d7320873b4299b5f8c04d4702fb6a20d /install.sh\n\nLast line.\n",
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUwLCJzaGFrZTI1NiI6IjZjNTYwNGQwN2YyYmQzNTM5NWY1NzY3NWY3ZGQ4MjczOTZkYzllMmM3NTAzNGEyOTM0MjdlMjYzMDMxMWMyMjIifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"7m2bDI_O2ZuWi6jE-DUxEy0lZkL11pCSMtdRbp5_eNs2xOhVFXuXRN1yjJ10KIrACSM8RvbKE1oAAIcWTgo5sgkSgD7PcM8MmhPaPNegGtFjwLPZaYyo6HjgdXMQ8UGxWYeR69zBn5Vk_H2e3F-e2TYA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"8VAGdC3GQiVhdoaaLsmi8kUBb_RX0eJLDp7gyDEJU_a3DhDSkjefDHSpHJUsaF3ZV3Lc7_yoINEAAPPIWNtH345IjTXq29hCjmrRvS4BOYPGgJYRMGQAeQLxALgDyRmPWTlxYgaSD1s0qUAizjoO1hoA\"}]}",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:757b0e3901b87aae7de2fb1a6fcad28154aed4659ebade1a95e51460ea796c6e\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=757b0e3901b87aae7de2fb1a6fcad28154aed4659ebade1a95e51460ea796c6e\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"udDRQd2OY_6C_HKKE_hQyIEp2hUSeWeMmisAAju3LspFSoMeF2_bwE_AXAraGkqMkTMUjDM609X9ixIvgJPTCg\"}}"
+   },
+   "all": true,
+   "expect_files": {
+    "/llms.txt": "verified",
+    "/llms.txt.jws": "verified",
+    "/llms.txt.jws.verifyum.json": "verified"
+   }
+  },
+  {
+   "name": "files, not asked for: a file it may not name",
+   "status": "verified",
+   "files": {
+    "https://aamio.at/llms.txt": "# aamio\n\nAamio-Guide-Mirrors: aamio.at aamio.no aamio.pl aamio.org aamio.la\nAamio-Guide-Mode: single-production-v1\n\nWords, and æ in one of them.\n\nAamio-Guide-SHA256: 1acc1471a4d40a8742c572ebbe8304e7f9c5c6287012d5931cfbfea7bc557e18 /llms-verify.md\nAamio-Guide-SHA256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\nAamio-Guide-SHA256: 16317e7db19bcb502e2be5df88225931d7320873b4299b5f8c04d4702fb6a20d /install.sh\n\nLast line.\n",
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUwLCJzaGFrZTI1NiI6IjZjNTYwNGQwN2YyYmQzNTM5NWY1NzY3NWY3ZGQ4MjczOTZkYzllMmM3NTAzNGEyOTM0MjdlMjYzMDMxMWMyMjIifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"7m2bDI_O2ZuWi6jE-DUxEy0lZkL11pCSMtdRbp5_eNs2xOhVFXuXRN1yjJ10KIrACSM8RvbKE1oAAIcWTgo5sgkSgD7PcM8MmhPaPNegGtFjwLPZaYyo6HjgdXMQ8UGxWYeR69zBn5Vk_H2e3F-e2TYA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"8VAGdC3GQiVhdoaaLsmi8kUBb_RX0eJLDp7gyDEJU_a3DhDSkjefDHSpHJUsaF3ZV3Lc7_yoINEAAPPIWNtH345IjTXq29hCjmrRvS4BOYPGgJYRMGQAeQLxALgDyRmPWTlxYgaSD1s0qUAizjoO1hoA\"}]}",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:757b0e3901b87aae7de2fb1a6fcad28154aed4659ebade1a95e51460ea796c6e\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=757b0e3901b87aae7de2fb1a6fcad28154aed4659ebade1a95e51460ea796c6e\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"udDRQd2OY_6C_HKKE_hQyIEp2hUSeWeMmisAAju3LspFSoMeF2_bwE_AXAraGkqMkTMUjDM609X9ixIvgJPTCg\"}}"
+   },
+   "expect_files": {
+    "/llms.txt": "verified",
+    "/llms.txt.jws": "verified",
+    "/llms.txt.jws.verifyum.json": "verified"
+   }
+  },
+  {
+   "name": "files: a digest in capitals",
+   "status": "invalid",
+   "error_code": "files_unclear",
+   "files": {
+    "https://aamio.at/llms.txt": "# aamio\n\nAamio-Guide-Mirrors: aamio.at aamio.no aamio.pl aamio.org aamio.la\nAamio-Guide-Mode: single-production-v1\n\nWords, and æ in one of them.\n\nAamio-Guide-SHA256: 1ACC1471A4D40A8742C572EBBE8304E7F9C5C6287012D5931CFBFEA7BC557E18 /llms-verify.md\nAamio-Guide-SHA256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\nAamio-Guide-SHA256: 16317e7db19bcb502e2be5df88225931d7320873b4299b5f8c04d4702fb6a20d /llms-full.txt\n\nLast line.\n",
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6Ijc0NGE4MzFmMTViMWQxMjVmNWYzZDI0Y2E5ODRiODMwMTMxZDdjNDJjOWM2NWYyYzljOTUyNmY4ODEzOTQ5OGIifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"70SN9I2olUcGSMWe35CcQFb2auQmtVg726zooSbGE7sIlDJqRNJWO82z46IKXnyhGR5K1ryZehSA89n8XPf1avCUR_GMzJad3sfG5_Qfo4l_7wtTj5hXDA02DzdexOfb0dTx2bM4QnmKFDyMJgrW3SgA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"1yR5204o3DbfU7RfZFAVCRJHHpfO1d0sVHsEPvd37I-CT9k4mhjgXh7v9xwzSWqx9C4SugXgpxaACL37XqulTIfIzGIChN_SsOEZHxpKY6F6mxMIscusjCkxrlyImW55sm1BCuFSIpZ0w83e48WQAycA\"}]}",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:c42f171ad1877e8e893a834bc61663a6c7a57841f43db02db502b7d76fd2fca2\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=c42f171ad1877e8e893a834bc61663a6c7a57841f43db02db502b7d76fd2fca2\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"7vf2hQHY4cjV-v5R3N4_9lK5vK1rfGKVpH7VhM9NthOYHcHHmGFURU1cbmOAw4uar7N11Cp51vniH3S9Kh4KBw\"}}"
+   },
+   "all": true,
+   "expect_files": {
+    "/llms.txt": "verified",
+    "/llms.txt.jws": "verified",
+    "/llms.txt.jws.verifyum.json": "verified"
+   }
+  },
+  {
+   "name": "files, not asked for: a digest in capitals",
+   "status": "verified",
+   "files": {
+    "https://aamio.at/llms.txt": "# aamio\n\nAamio-Guide-Mirrors: aamio.at aamio.no aamio.pl aamio.org aamio.la\nAamio-Guide-Mode: single-production-v1\n\nWords, and æ in one of them.\n\nAamio-Guide-SHA256: 1ACC1471A4D40A8742C572EBBE8304E7F9C5C6287012D5931CFBFEA7BC557E18 /llms-verify.md\nAamio-Guide-SHA256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\nAamio-Guide-SHA256: 16317e7db19bcb502e2be5df88225931d7320873b4299b5f8c04d4702fb6a20d /llms-full.txt\n\nLast line.\n",
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NDUzLCJzaGFrZTI1NiI6Ijc0NGE4MzFmMTViMWQxMjVmNWYzZDI0Y2E5ODRiODMwMTMxZDdjNDJjOWM2NWYyYzljOTUyNmY4ODEzOTQ5OGIifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"70SN9I2olUcGSMWe35CcQFb2auQmtVg726zooSbGE7sIlDJqRNJWO82z46IKXnyhGR5K1ryZehSA89n8XPf1avCUR_GMzJad3sfG5_Qfo4l_7wtTj5hXDA02DzdexOfb0dTx2bM4QnmKFDyMJgrW3SgA\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"1yR5204o3DbfU7RfZFAVCRJHHpfO1d0sVHsEPvd37I-CT9k4mhjgXh7v9xwzSWqx9C4SugXgpxaACL37XqulTIfIzGIChN_SsOEZHxpKY6F6mxMIscusjCkxrlyImW55sm1BCuFSIpZ0w83e48WQAycA\"}]}",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:c42f171ad1877e8e893a834bc61663a6c7a57841f43db02db502b7d76fd2fca2\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=c42f171ad1877e8e893a834bc61663a6c7a57841f43db02db502b7d76fd2fca2\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"7vf2hQHY4cjV-v5R3N4_9lK5vK1rfGKVpH7VhM9NthOYHcHHmGFURU1cbmOAw4uar7N11Cp51vniH3S9Kh4KBw\"}}"
+   },
+   "expect_files": {
+    "/llms.txt": "verified",
+    "/llms.txt.jws": "verified",
+    "/llms.txt.jws.verifyum.json": "verified"
+   }
+  },
+  {
+   "name": "files: a second one a few spaces in",
+   "status": "invalid",
+   "error_code": "files_unclear",
+   "files": {
+    "https://aamio.at/llms.txt": "# aamio\n\nAamio-Guide-Mirrors: aamio.at aamio.no aamio.pl aamio.org aamio.la\nAamio-Guide-Mode: single-production-v1\n\nWords, and æ in one of them.\n\nAamio-Guide-SHA256: 1acc1471a4d40a8742c572ebbe8304e7f9c5c6287012d5931cfbfea7bc557e18 /llms-verify.md\nAamio-Guide-SHA256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\nAamio-Guide-SHA256: 16317e7db19bcb502e2be5df88225931d7320873b4299b5f8c04d4702fb6a20d /llms-full.txt\n  aamio-guide-sha256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\n\nLast line.\n",
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NTQ4LCJzaGFrZTI1NiI6ImU0ZTljMjZjZDNkNjdjNWMzY2Q5MjViOGI3YTMyMWJiZDUyZjM5MWEwYjJiMmE0Y2IwMjZhNGVlOGFmNDA5Y2UifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"8sAywqbj5uNcPnApX5v_KIIQtSt0pYH8A7aFsnCUcsD4k7F3AEzVtAaR13kQKS4-EosQy6WhG4KAz0g66vwbF1b-qIrzcn4w7se-GqxwulmMS8MEnSPECYpNDCJXBWgRdbekfpFzCKn-Ts0wyocktR8A\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"Uga9jZbgXG7l1yWHc94gQB-TJ5qgUKG66SWN2n99h-P7q477I9vGeqZXKmfGYilillwV75QqkpWAwRr6K4bHwbpfqUrec6Qmi3aTh486p-Pt7hWauiEvI8fVKj9fx0OmLiU5VRSaYceZZo6k9gu37zsA\"}]}",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:cbdd725cf3639173808f0bb4539b7ac1c92ab34b44c8621d4d2f67956fcc6a64\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=cbdd725cf3639173808f0bb4539b7ac1c92ab34b44c8621d4d2f67956fcc6a64\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"ecVpHAYhPnIElpIgAMbjKYkMu9BfDi9HcPVm2s5w3OvRRAhjKDPfDsQyYxNEC7ZqodR7wBhp4-3A5QxWYFwzCQ\"}}"
+   },
+   "all": true,
+   "expect_files": {
+    "/llms.txt": "verified",
+    "/llms.txt.jws": "verified",
+    "/llms.txt.jws.verifyum.json": "verified"
+   }
+  },
+  {
+   "name": "files, not asked for: a second one a few spaces in",
+   "status": "verified",
+   "files": {
+    "https://aamio.at/llms.txt": "# aamio\n\nAamio-Guide-Mirrors: aamio.at aamio.no aamio.pl aamio.org aamio.la\nAamio-Guide-Mode: single-production-v1\n\nWords, and æ in one of them.\n\nAamio-Guide-SHA256: 1acc1471a4d40a8742c572ebbe8304e7f9c5c6287012d5931cfbfea7bc557e18 /llms-verify.md\nAamio-Guide-SHA256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\nAamio-Guide-SHA256: 16317e7db19bcb502e2be5df88225931d7320873b4299b5f8c04d4702fb6a20d /llms-full.txt\n  aamio-guide-sha256: 1b551855b74a0ca2657a656a9ff3d184eb1e537411416b7263e6d353b2b754e7 /api.md\n\nLast line.\n",
+    "https://aamio.at/llms.txt.jws": "{\"payload\":\"eyJ2IjoxLCJ1cmwiOiJodHRwczovL2FhbWlvLmF0L2xsbXMudHh0Iiwic2VxIjo3LCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgzNDU2MDAwMCwic2l6ZSI6NTQ4LCJzaGFrZTI1NiI6ImU0ZTljMjZjZDNkNjdjNWMzY2Q5MjViOGI3YTMyMWJiZDUyZjM5MWEwYjJiMmE0Y2IwMjZhNGVlOGFmNDA5Y2UifQ\",\"signatures\":[{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsxIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"8sAywqbj5uNcPnApX5v_KIIQtSt0pYH8A7aFsnCUcsD4k7F3AEzVtAaR13kQKS4-EosQy6WhG4KAz0g66vwbF1b-qIrzcn4w7se-GqxwulmMS8MEnSPECYpNDCJXBWgRdbekfpFzCKn-Ts0wyocktR8A\"},{\"protected\":\"eyJhbGciOiJFZDQ0OCIsImtpZCI6ImsyIiwidHlwIjoiYWFtaW8tZG9jK2p3cyJ9\",\"signature\":\"Uga9jZbgXG7l1yWHc94gQB-TJ5qgUKG66SWN2n99h-P7q477I9vGeqZXKmfGYilillwV75QqkpWAwRr6K4bHwbpfqUrec6Qmi3aTh486p-Pt7hWauiEvI8fVKj9fx0OmLiU5VRSaYceZZo6k9gu37zsA\"}]}",
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:cbdd725cf3639173808f0bb4539b7ac1c92ab34b44c8621d4d2f67956fcc6a64\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=cbdd725cf3639173808f0bb4539b7ac1c92ab34b44c8621d4d2f67956fcc6a64\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"ecVpHAYhPnIElpIgAMbjKYkMu9BfDi9HcPVm2s5w3OvRRAhjKDPfDsQyYxNEC7ZqodR7wBhp4-3A5QxWYFwzCQ\"}}"
+   },
+   "expect_files": {
+    "/llms.txt": "verified",
+    "/llms.txt.jws": "verified",
+    "/llms.txt.jws.verifyum.json": "verified"
+   }
+  }
+ ],
+ "signatures": [
+  {
+   "name": "RFC 8032, Blank",
+   "key": "5fd7449b59b461fd2ce787ec616ad46a1da1342485a70e1f8a0ea75d80e96778edf124769b46c7061bd6783df1e50f6cd1fa1abeafe8256180",
+   "message": "",
+   "signature": "533a37f6bbe457251f023c0d88f976ae2dfb504a843e34d2074fd823d41a591f2b233f034f628281f2fd7a22ddd47d7828c59bd0a21bfd3980ff0d2028d4b18a9df63e006c5d1c2d345b925d8dc00b4104852db99ac5c7cdda8530a113a0f4dbb61149f05a7363268c71d95808ff2e652600",
+   "valid": true
+  },
+  {
+   "name": "RFC 8032, 1 octet",
+   "key": "43ba28f430cdff456ae531545f7ecd0ac834a55d9358c0372bfa0c6c6798c0866aea01eb00742802b8438ea4cb82169c235160627b4c3a9480",
+   "message": "03",
+   "signature": "26b8f91727bd62897af15e41eb43c377efb9c610d48f2335cb0bd0087810f4352541b143c4b981b7e18f62de8ccdf633fc1bf037ab7cd779805e0dbcc0aae1cbcee1afb2e027df36bc04dcecbf154336c19f0af7e0a6472905e799f1953d2a0ff3348ab21aa4adafd1d234441cf807c03a00",
+   "valid": true
+  },
+  {
+   "name": "RFC 8032, 1 octet (with context)",
+   "key": "43ba28f430cdff456ae531545f7ecd0ac834a55d9358c0372bfa0c6c6798c0866aea01eb00742802b8438ea4cb82169c235160627b4c3a9480",
+   "message": "03",
+   "signature": "d4f8f6131770dd46f40867d6fd5d5055de43541f8c5e35abbcd001b32a89f7d2151f7647f11d8ca2ae279fb842d607217fce6e042f6815ea000c85741de5c8da1144a6a1aba7f96de42505d7a7298524fda538fccbbb754f578c1cad10d54d0d5428407e85dcbc98a49155c13764e66c3c00",
+   "valid": false
+  },
+  {
+   "name": "RFC 8032, 11 octets",
+   "key": "dcea9e78f35a1bf3499a831b10b86c90aac01cd84b67a0109b55a36e9328b1e365fce161d71ce7131a543ea4cb5f7e9f1d8b00696447001400",
+   "message": "0c3e544074ec63b0265e0c",
+   "signature": "1f0a8888ce25e8d458a21130879b840a9089d999aaba039eaf3e3afa090a09d389dba82c4ff2ae8ac5cdfb7c55e94d5d961a29fe0109941e00b8dbdeea6d3b051068df7254c0cdc129cbe62db2dc957dbb47b51fd3f213fb8698f064774250a5028961c9bf8ffd973fe5d5c206492b140e00",
+   "valid": true
+  },
+  {
+   "name": "RFC 8032, 12 octets",
+   "key": "3ba16da0c6f2cc1f30187740756f5e798d6bc5fc015d7c63cc9510ee3fd44adc24d8e968b6e46e6f94d19b945361726bd75e149ef09817f580",
+   "message": "64a65f3cdedcdd66811e2915",
+   "signature": "7eeeab7c4e50fb799b418ee5e3197ff6bf15d43a14c34389b59dd1a7b1b85b4ae90438aca634bea45e3a2695f1270f07fdcdf7c62b8efeaf00b45c2c96ba457eb1a8bf075a3db28e5c24f6b923ed4ad747c3c9e03c7079efb87cb110d3a99861e72003cbae6d6b8b827e4e6c143064ff3c00",
+   "valid": true
+  },
+  {
+   "name": "RFC 8032, 13 octets",
+   "key": "b3da079b0aa493a5772029f0467baebee5a8112d9d3a22532361da294f7bb3815c5dc59e176b4d9f381ca0938e13c6c07b174be65dfa578e80",
+   "message": "64a65f3cdedcdd66811e2915e7",
+   "signature": "6a12066f55331b6c22acd5d5bfc5d71228fbda80ae8dec26bdd306743c5027cb4890810c162c027468675ecf645a83176c0d7323a2ccde2d80efe5a1268e8aca1d6fbc194d3f77c44986eb4ab4177919ad8bec33eb47bbb5fc6e28196fd1caf56b4e7e0ba5519234d047155ac727a1053100",
+   "valid": true
+  },
+  {
+   "name": "RFC 8032, 64 octets",
+   "key": "df9705f58edbab802c7f8363cfe5560ab1c6132c20a9f1dd163483a26f8ac53a39d6808bf4a1dfbd261b099bb03b3fb50906cb28bd8a081f00",
+   "message": "bd0f6a3747cd561bdddf4640a332461a4a30a12a434cd0bf40d766d9c6d458e5512204a30c17d1f50b5079631f64eb3112182da3005835461113718d1a5ef944",
+   "signature": "554bc2480860b49eab8532d2a533b7d578ef473eeb58c98bb2d0e1ce488a98b18dfde9b9b90775e67f47d4a1c3482058efc9f40d2ca033a0801b63d45b3b722ef552bad3b4ccb667da350192b61c508cf7b6b5adadc2c8d9a446ef003fb05cba5f30e88e36ec2703b349ca229c2670833900",
+   "valid": true
+  },
+  {
+   "name": "nothing added to the key",
+   "key": "433d215b9fea52d042ae39d76d07b20025316237a483e4ffdaaed25b76980f09dae61cb3a0f1ee7df2c2df5a6c397fc4d6ae5799f06f0cf900",
+   "message": "61616d696f",
+   "signature": "b95cef3f71156eb2ea3d8e832de86760f3b5a16dfdf4de2268633ba825e9cacfe53291d3d7db5881c69d94f07fcee69c95c657a6b826d057008daf7a210a2445039f516e01c8b408024b5d7caa960fda05e40c88a3bb2185d745c71836086f7bfee76fbf82f67715ca06639696830a000a00",
+   "valid": true
+  },
+  {
+   "name": "nothing added to the first half",
+   "key": "433d215b9fea52d042ae39d76d07b20025316237a483e4ffdaaed25b76980f09dae61cb3a0f1ee7df2c2df5a6c397fc4d6ae5799f06f0cf900",
+   "message": "61616d696f",
+   "signature": "b95cef3f71156eb2ea3d8e832de86760f3b5a16dfdf4de2268633ba825e9cacfe53291d3d7db5881c69d94f07fcee69c95c657a6b826d057008daf7a210a2445039f516e01c8b408024b5d7caa960fda05e40c88a3bb2185d745c71836086f7bfee76fbf82f67715ca06639696830a000a00",
+   "valid": true
+  },
+  {
+   "name": "a first half that is nothing",
+   "key": "433d215b9fea52d042ae39d76d07b20025316237a483e4ffdaaed25b76980f09dae61cb3a0f1ee7df2c2df5a6c397fc4d6ae5799f06f0cf900",
+   "message": "61616d696f",
+   "signature": "010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000dd4776f126ea085a293ef4cd0922ea188bd32323081ffb793cb97c3d5611abb298ccfa73d2e8fbf3c5bd376091dee72521630ef2e764740400",
+   "valid": false
+  },
+  {
+   "name": "a key that is nothing",
+   "key": "010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "message": "61616d696f",
+   "signature": "b95cef3f71156eb2ea3d8e832de86760f3b5a16dfdf4de2268633ba825e9cacfe53291d3d7db5881c69d94f07fcee69c95c657a6b826d057006fa9dc40c552cb58f1a4ef3a41d7413a6bcf0df11d4f1da6f066807129d9e4a384003c805deb6fdeaac9cc32e06fd138c838dad6b3d20d1e00",
+   "valid": false
+  },
+  {
+   "name": "a key and a first half that are nothing",
+   "key": "010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "message": "61616d696f",
+   "signature": "010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "valid": false
+  },
+  {
+   "name": "order 2 added to the key",
+   "key": "bcc2dea46015ad2fbd51c62892f84dffdace9dc85b7c1b0025512da48867f0f62519e34c5f0e11820d3d20a593c6803b2951a8660f90f30680",
+   "message": "61616d696f",
+   "signature": "b95cef3f71156eb2ea3d8e832de86760f3b5a16dfdf4de2268633ba825e9cacfe53291d3d7db5881c69d94f07fcee69c95c657a6b826d057007d496c1ad6905c216f008aa6fc3d9101e7c231831b8818496fbd6781ea8d8a434719bb0de342fac7b5fcc1b8bb9aa108b90d506d6b89dd3e00",
+   "valid": true
+  },
+  {
+   "name": "order 2 added to the first half",
+   "key": "433d215b9fea52d042ae39d76d07b20025316237a483e4ffdaaed25b76980f09dae61cb3a0f1ee7df2c2df5a6c397fc4d6ae5799f06f0cf900",
+   "message": "61616d696f",
+   "signature": "46a310c08eea914d15c2717cd217989f0c4a5e92020b21dd979cc457d91635301acd6e2c2824a77e39626b0f803119636a39a85947d92fa880a75fe313007f273316f2052e69d6ba9cdac63ba3ba1a3597df2362c81682fe2445b9908e5857e7aa64cd299bcb49fa971db549717bea612200",
+   "valid": true
+  },
+  {
+   "name": "a first half that is order 2",
+   "key": "433d215b9fea52d042ae39d76d07b20025316237a483e4ffdaaed25b76980f09dae61cb3a0f1ee7df2c2df5a6c397fc4d6ae5799f06f0cf900",
+   "message": "61616d696f",
+   "signature": "fefffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffffffffffffffffffffffffffffffffffffffffffffffffff008cc82fce384d095d3119f879fdee280d11a3c7bc939e66fa4ddf28b5e4c7549c2c23cc7c53bba3b0f99d055174faed3d3636808e6dc8913500",
+   "valid": false
+  },
+  {
+   "name": "a key that is order 2",
+   "key": "fefffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffffffffffffffffffffffffffffffffffffffffffffffffff00",
+   "message": "61616d696f",
+   "signature": "b95cef3f71156eb2ea3d8e832de86760f3b5a16dfdf4de2268633ba825e9cacfe53291d3d7db5881c69d94f07fcee69c95c657a6b826d057006fa9dc40c552cb58f1a4ef3a41d7413a6bcf0df11d4f1da6f066807129d9e4a384003c805deb6fdeaac9cc32e06fd138c838dad6b3d20d1e00",
+   "valid": false
+  },
+  {
+   "name": "a key and a first half that are order 2",
+   "key": "fefffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffffffffffffffffffffffffffffffffffffffffffffffffff00",
+   "message": "61616d696f",
+   "signature": "fefffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffffffffffffffffffffffffffffffffffffffffffffffffff00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "valid": false
+  },
+  {
+   "name": "order 4 added to the key",
+   "key": "935ac4e2607edbee526aad593e0a6e81b32e1c6ef2c787046dba7c30f5d5485224d0fef3a6b4c344e378f72130883847de16478e60bff7f580",
+   "message": "61616d696f",
+   "signature": "b95cef3f71156eb2ea3d8e832de86760f3b5a16dfdf4de2268633ba825e9cacfe53291d3d7db5881c69d94f07fcee69c95c657a6b826d05700fd1fac7266bb8780483b1f7c7aefce61bb31b255cf5c69aa8eea05236364be40162d98aef977a3e3ffd179014f3946584cb2f1d444964b2000",
+   "valid": true
+  },
+  {
+   "name": "order 4 added to the first half",
+   "key": "433d215b9fea52d042ae39d76d07b20025316237a483e4ffdaaed25b76980f09dae61cb3a0f1ee7df2c2df5a6c397fc4d6ae5799f06f0cf900",
+   "message": "61616d696f",
+   "signature": "2b6db4109103486d0b1ee0d04160a6f8868ea33a29ca498feb920d1ac1c4626c7ea4476859448517927712638c2f276d075eabdc5571c7e280f1fe0f24a6728468f5e756a1036935a2bdc05712ac42f0b8f010851753998736b457cfa16324a9c1c6ac2192c6da25bceaab7dd7c21e1c2900",
+   "valid": true
+  },
+  {
+   "name": "a first half that is order 4",
+   "key": "433d215b9fea52d042ae39d76d07b20025316237a483e4ffdaaed25b76980f09dae61cb3a0f1ee7df2c2df5a6c397fc4d6ae5799f06f0cf900",
+   "message": "61616d696f",
+   "signature": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008099da7e7696bce21ef2a4df3df2a43c2bd2e96631f505cdb0b61f11cae8c5e787a2fa2098f72304f1e9dbfa38eec4d376d28cc9ecba54ec2500",
+   "valid": false
+  },
+  {
+   "name": "a key that is order 4",
+   "key": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080",
+   "message": "61616d696f",
+   "signature": "b95cef3f71156eb2ea3d8e832de86760f3b5a16dfdf4de2268633ba825e9cacfe53291d3d7db5881c69d94f07fcee69c95c657a6b826d057006fa9dc40c552cb58f1a4ef3a41d7413a6bcf0df11d4f1da6f066807129d9e4a384003c805deb6fdeaac9cc32e06fd138c838dad6b3d20d1e00",
+   "valid": false
+  },
+  {
+   "name": "a key and a first half that are order 4",
+   "key": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080",
+   "message": "61616d696f",
+   "signature": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "valid": false
+  },
+  {
+   "name": "the scalar with the order added",
+   "key": "433d215b9fea52d042ae39d76d07b20025316237a483e4ffdaaed25b76980f09dae61cb3a0f1ee7df2c2df5a6c397fc4d6ae5799f06f0cf900",
+   "message": "61616d696f",
+   "signature": "b95cef3f71156eb2ea3d8e832de86760f3b5a16dfdf4de2268633ba825e9cacfe53291d3d7db5881c69d94f07fcee69c95c657a6b826d0570080f4d2cc9ce6bd26f4e0338f3a777523db935259e0ea28cacd305220bb2185d745c71836086f7bfee76fbf82f67715ca06639696830a004a00",
+   "valid": false
+  },
+  {
+   "name": "the last byte not zero",
+   "key": "433d215b9fea52d042ae39d76d07b20025316237a483e4ffdaaed25b76980f09dae61cb3a0f1ee7df2c2df5a6c397fc4d6ae5799f06f0cf900",
+   "message": "61616d696f",
+   "signature": "b95cef3f71156eb2ea3d8e832de86760f3b5a16dfdf4de2268633ba825e9cacfe53291d3d7db5881c69d94f07fcee69c95c657a6b826d057008daf7a210a2445039f516e01c8b408024b5d7caa960fda05e40c88a3bb2185d745c71836086f7bfee76fbf82f67715ca06639696830a000a80",
+   "valid": false
+  },
+  {
+   "name": "a first half past the field",
+   "key": "433d215b9fea52d042ae39d76d07b20025316237a483e4ffdaaed25b76980f09dae61cb3a0f1ee7df2c2df5a6c397fc4d6ae5799f06f0cf900",
+   "message": "61616d696f",
+   "signature": "00000000000000000000000000000000000000000000000000000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffff008daf7a210a2445039f516e01c8b408024b5d7caa960fda05e40c88a3bb2185d745c71836086f7bfee76fbf82f67715ca06639696830a000a00",
+   "valid": false
+  },
+  {
+   "name": "a key past the field",
+   "key": "00000000000000000000000000000000000000000000000000000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffff00",
+   "message": "61616d696f",
+   "signature": "b95cef3f71156eb2ea3d8e832de86760f3b5a16dfdf4de2268633ba825e9cacfe53291d3d7db5881c69d94f07fcee69c95c657a6b826d057008daf7a210a2445039f516e01c8b408024b5d7caa960fda05e40c88a3bb2185d745c71836086f7bfee76fbf82f67715ca06639696830a000a00",
+   "valid": false
+  },
+  {
+   "name": "a key that is no point",
+   "key": "020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "message": "61616d696f",
+   "signature": "b95cef3f71156eb2ea3d8e832de86760f3b5a16dfdf4de2268633ba825e9cacfe53291d3d7db5881c69d94f07fcee69c95c657a6b826d057008daf7a210a2445039f516e01c8b408024b5d7caa960fda05e40c88a3bb2185d745c71836086f7bfee76fbf82f67715ca06639696830a000a00",
+   "valid": false
+  },
+  {
+   "name": "a key of zero with a sign",
+   "key": "010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080",
+   "message": "61616d696f",
+   "signature": "b95cef3f71156eb2ea3d8e832de86760f3b5a16dfdf4de2268633ba825e9cacfe53291d3d7db5881c69d94f07fcee69c95c657a6b826d057008daf7a210a2445039f516e01c8b408024b5d7caa960fda05e40c88a3bb2185d745c71836086f7bfee76fbf82f67715ca06639696830a000a00",
+   "valid": false
+  },
+  {
+   "name": "the sign of the first half changed",
+   "key": "433d215b9fea52d042ae39d76d07b20025316237a483e4ffdaaed25b76980f09dae61cb3a0f1ee7df2c2df5a6c397fc4d6ae5799f06f0cf900",
+   "message": "61616d696f",
+   "signature": "b95cef3f71156eb2ea3d8e832de86760f3b5a16dfdf4de2268633ba825e9cacfe53291d3d7db5881c69d94f07fcee69c95c657a6b826d057808daf7a210a2445039f516e01c8b408024b5d7caa960fda05e40c88a3bb2185d745c71836086f7bfee76fbf82f67715ca06639696830a000a00",
+   "valid": false
+  },
+  {
+   "name": "another message",
+   "key": "433d215b9fea52d042ae39d76d07b20025316237a483e4ffdaaed25b76980f09dae61cb3a0f1ee7df2c2df5a6c397fc4d6ae5799f06f0cf900",
+   "message": "61616d696f2e",
+   "signature": "b95cef3f71156eb2ea3d8e832de86760f3b5a16dfdf4de2268633ba825e9cacfe53291d3d7db5881c69d94f07fcee69c95c657a6b826d057008daf7a210a2445039f516e01c8b408024b5d7caa960fda05e40c88a3bb2185d745c71836086f7bfee76fbf82f67715ca06639696830a000a00",
+   "valid": false
+  },
+  {
+   "name": "a byte short",
+   "key": "433d215b9fea52d042ae39d76d07b20025316237a483e4ffdaaed25b76980f09dae61cb3a0f1ee7df2c2df5a6c397fc4d6ae5799f06f0cf900",
+   "message": "61616d696f",
+   "signature": "b95cef3f71156eb2ea3d8e832de86760f3b5a16dfdf4de2268633ba825e9cacfe53291d3d7db5881c69d94f07fcee69c95c657a6b826d057008daf7a210a2445039f516e01c8b408024b5d7caa960fda05e40c88a3bb2185d745c71836086f7bfee76fbf82f67715ca06639696830a000a",
+   "valid": false
+  },
+  {
+   "name": "a byte long",
+   "key": "433d215b9fea52d042ae39d76d07b20025316237a483e4ffdaaed25b76980f09dae61cb3a0f1ee7df2c2df5a6c397fc4d6ae5799f06f0cf900",
+   "message": "61616d696f",
+   "signature": "b95cef3f71156eb2ea3d8e832de86760f3b5a16dfdf4de2268633ba825e9cacfe53291d3d7db5881c69d94f07fcee69c95c657a6b826d057008daf7a210a2445039f516e01c8b408024b5d7caa960fda05e40c88a3bb2185d745c71836086f7bfee76fbf82f67715ca06639696830a000a0000",
+   "valid": false
+  },
+  {
+   "name": "no signature",
+   "key": "433d215b9fea52d042ae39d76d07b20025316237a483e4ffdaaed25b76980f09dae61cb3a0f1ee7df2c2df5a6c397fc4d6ae5799f06f0cf900",
+   "message": "61616d696f",
+   "signature": "",
+   "valid": false
+  }
+ ]
+}

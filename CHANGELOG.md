@@ -4,6 +4,18 @@ Dates are the day the version was committed; this project tags on release and
 the two are the same day. Every entry says what changed for somebody using it,
 not what moved in the source.
 
+## 0.7.30 - 2026-12-31
+
+- `aamio guide verify` says whether the guide at https://aamio.at/llms.txt is the one AI SENSE AS signed. It needs no
+  account, inbox, key or home. The three public keys are in the package. Two of them have to have signed the text,
+  aamio.at and at least two more domains have to name the same keys in DNS, and Verifyum's signed record has to show when
+  it was signed. `--all` takes the three files the guide names as well.
+- `--json` is for agents. `status` is `verified`, `invalid`, `expired` or `unavailable`, and the exit code follows it: 0,
+  1, 3 and 4. All but the first come with an `error`, an `error_code` and a `fix`.
+- A guide that was verified is remembered in a folder beside the home, and an older one is refused from then on. aamio
+  for Node has the same command from 0.8.23 and uses the same folder.
+- The signatures are Ed448, which PyNaCl does not have. This package checks them itself, so nothing more is installed.
+
 ## 0.7.29 - 2026-12-30
 
 - An address book holds at most 100 partners, since an inbox can name at most 100. One more is refused with

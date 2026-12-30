@@ -29,7 +29,7 @@ domain-keys = ["aamio-domain-keys>=0.2"]
 
 [project.urls]
 Homepage = "https://aamio.at"
-Reference = "https://aamio.at/api.md"
+Reference = "https://aamio.at/API.md"
 # The repository too, as every other client's package names it: PyPI showed a
 # homepage and a reference and no way to the source until 0.6.19.
 Source = "https://github.com/aisenseapi/aamio-python"
