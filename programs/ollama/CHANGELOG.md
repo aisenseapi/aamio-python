@@ -4,6 +4,49 @@ aamio-ollama. Dates are the day the version was committed; it is tagged on
 release, and the two are the same day. Every entry says what changed for
 somebody using it.
 
+## 0.4.0 - 2026-12-30
+
+- Set up a private or open worker with `aamio-ollama share`. Use `--terminal`
+  without a browser, `--no-browser` for a local URL, or `--config` to resume.
+  Try a local answer before explicitly starting a share.
+- Match approved FAQ replies before inference. Allow a standalone FAQ
+  without Ollama, or use model generation and document search on a miss.
+- Choose between two local models by question length without a selector.
+  Keep the existing profile selector for task-based routing.
+- Optionally disclose the source and selected model on a complete answer.
+  Preserve those details on retry and keep optional declarations off by default.
+- Accept public keys beginning with a dash in ask, credit, balance and usage.
+
+- Show the next setup command after `init` and a successful `doctor`.
+  Report the effective plaintext archive policy for named partners and
+  explain how to limit it separately from the queue.
+- Enable and verify SQLite secure deletion on every queue connection
+  before schema upgrades. Older free space and external copies can remain.
+- New `init` configurations with documents use EmbeddingGemma search
+  prefixes and `min_score = 0.25`. Existing configuration defaults are
+  unchanged. `doctor` suggests missing prefixes for active collections.
+
+- Reject empty questions, empty or invalid request IDs and invalid wait
+  settings before sending. Stop automatic resends at the deadline. A read
+  failure after sending reports an unknown outcome and the ID to retry.
+  The CLI warns when a reply shares its batch with unrelated messages.
+- Bind open questions, greetings and replies to the inbox checked before
+  writing. Check that each reply refers to the right question. Keep the
+  public `/ask` shortcut on the public service. Requires aamio 0.7.28
+  or later in the 0.7 series.
+- Count main generation once against the daily limit, including timeouts
+  and answers rejected during translation. A failed model check alone
+  uses no quota. Keep the place across automatic retries. Refuse answers
+  that report a conflicting model before charging or signing a receipt.
+- Show blocked balances and reasons in `balance` and `usage`. Warn in
+  `doctor` about allowed keys with no customer limits. Existing accounts,
+  credits and stored answers carry over on upgrade.
+- `doctor --probe` now tests the embedding service for each active index.
+  Rejecting a selected documentation profile can no longer redirect the
+  question to a different collection.
+- The two-machine setup now creates both identities before exchanging
+  keys and binding routes.
+
 ## 0.3.0 - 2026-12-29
 
 - Optional local accounting for named partners. Track main input and

@@ -242,6 +242,35 @@ def test_a_message_is_sealed_to_the_key_signed_and_carries_the_work_the_address_
         Keys.generate().open(keys.public, message["body"])
 
 
+@pytest.mark.parametrize("instance", [True, False])
+def test_a_greeting_or_answer_only_goes_to_the_inbox_whose_gate_was_read(made, instance):
+    door, service, jobs, clock, keys = made()
+    address = service.inbox()
+    gate = service.gate_timed
+
+    def replaced(w):
+        answer = gate(w)
+        if instance:
+            service.inboxes[w]["instance"] = service.instance()
+            return answer
+        service.close(w, 404)
+        return tuple(answer)
+
+    service.gate_timed = replaced
+    outcome, detail = door.send(address, Keys.generate().public, {"text": "Fire."})
+    assert outcome == "gone" and "412" in detail
+    assert service.messages(address) == []
+
+
+def test_a_success_status_with_an_unreadable_gate_defers_the_answer(made):
+    door, service, jobs, clock, keys = made()
+    address = service.inbox()
+    service.gate_timed = lambda w: (200, None, 60)
+    outcome, detail = door.send(address, Keys.generate().public, {"text": "Fire."})
+    assert outcome == "later" and "gate" in detail
+    assert service.messages(address) == []
+
+
 def test_no_message_goes_to_an_address_that_requires_more_work_than_the_operator_set(made):
     door, service, jobs, clock, keys = made(open_work_bits=16)
     asker = Keys.generate()

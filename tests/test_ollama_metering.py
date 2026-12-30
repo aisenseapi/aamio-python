@@ -17,8 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "programs/ollama/src")]
 
 from aamio.crypto import Keys
-from aamio_ollama import ledger, model, protocol, receipt
-from aamio_ollama.config import Config, Customer
+from aamio_ollama import knowledge, ledger, model, protocol, receipt
+from aamio_ollama.config import Config, Customer, parse
 from aamio_ollama.jobs import JobsError
 from aamio_ollama.worker import Worker
 
@@ -201,7 +201,13 @@ def test_a_nearly_empty_balance_stops_the_model_after_three_tries_until_a_credit
     with make(cfg) as w:
         # A restart is no new chance, and a credit is one.
         assert ask(w) == "meter_exhausted" and len(calls) == 3
+        for command in ("balance", "usage"):
+            row = ledger.admin(cfg, command, partner="A")["customers"][0]
+            assert row["blocked"] and row["blocked_reason"] == "unaffordable"
+            assert row["input_remaining"] == 5 and row["consecutive_unaffordable"] == 3
         ledger.admin(cfg, "credit", partner="A", input_tokens=4, credit_id="c-1")
+        row = summary(cfg)
+        assert not row["blocked"] and row["blocked_reason"] is None and row["consecutive_unaffordable"] == 0
         assert ask(w) is None and len(calls) == 4 and summary(cfg)["input_remaining"] == 3
         # The paid answer started the count over.
         assert [ask(w) for _ in range(5)] == ["meter_exhausted"] * 5 and len(calls) == 7
@@ -225,23 +231,196 @@ def test_a_paid_answer_starts_the_count_of_unaffordable_ones_over(setup):
     assert [s.get("code") for _, _, s, _ in rt.rows] == ["meter_exhausted"] * 2 + [None] + ["meter_exhausted"] * 5
 
 
-def test_the_daily_cap_counts_work_without_a_charge_but_not_a_question_the_model_never_got(setup):
+@pytest.mark.parametrize("incoming,outgoing,reason", [(0, 0, "input_exhausted"), (0, None, "input_exhausted"),
+                                                       (None, 0, "output_exhausted"), (None, None, None)])
+def test_account_status_before_first_use_does_not_create_a_database(setup, incoming, outgoing, reason):
+    _, _, cfg, *_ = setup
+    row = summary(replace(cfg, customers=(Customer("A", A, incoming, outgoing),)))
+    assert row["blocked"] is (reason is not None) and row["blocked_reason"] == reason
+    assert row["consecutive_unaffordable"] == 0 and not Path(cfg.jobs_path).exists()
+
+
+def test_daily_limit_takes_precedence_over_empty_balances_then_expires(setup, monkeypatch):
+    make, _, cfg, _, clock = setup
+    gmtime = time.gmtime
+    monkeypatch.setattr(time, "gmtime", lambda seconds=None: gmtime(clock[0] if seconds is None else seconds))
+    cfg = replace(cfg, customers=(Customer("A", A, 6, 4, daily_questions=1),))
+    with make(cfg) as w:
+        take(w)
+        w.answer_next()
+        assert summary(cfg)["blocked_reason"] == "daily_limit"
+        clock[0] += 86400
+        assert summary(cfg)["blocked_reason"] == "input_exhausted"
+        ledger.admin(cfg, "credit", partner="A", input_tokens=10, credit_id="topup")
+        assert summary(cfg)["blocked_reason"] == "output_exhausted"
+
+
+def test_the_daily_cap_counts_work_without_a_charge_but_not_a_question_the_model_never_got(setup, monkeypatch):
     make, rt, cfg, calls, clock = setup
     cfg = replace(cfg, model_tries=1, customers=(Customer("A", A, daily_questions=2),))
     codes = iter(["unreachable", "no_model", "incomplete", "timeout"])
 
-    def chat(*args, **kwargs):
+    def call(port, method, path, payload, timeout):
+        if path == "/api/show":
+            return 200, b'{"details":{"format":"gguf"}}'
         calls.append(1)
-        raise model.ModelError(next(codes), "oops", False)
+        code = next(codes)
+        if code == "incomplete":
+            return 200, b'{"done": false}'
+        raise model.ModelError(code, "oops", False)
 
+    monkeypatch.setattr(model, "_call", call)
     clock[0] = 20000 * 86400
-    with make(cfg, chat) as w:
+    with make(cfg, model.chat) as w:
         for n in range(6):
             take(w, "%032d" % n)
             w.answer_next()
             w.deliver_next()
         assert [s["code"] for _, _, s, _ in rt.rows] == ["unreachable", "no_model", "incomplete", "timeout", "meter_daily", "meter_daily"]
         assert len(calls) == 4 and (summary(cfg)["answers"], w.jobs.db.execute("SELECT count FROM meter_unpaid").fetchone()[0]) == (0, 2)
+
+
+def test_preflight_timeout_does_not_spend_the_daily_question_but_an_unexpected_model_does(setup, monkeypatch):
+    make, rt, cfg, calls, _ = setup
+    cfg = replace(cfg, model_tries=1, customers=(Customer("A", A, daily_questions=1),))
+
+    def call(port, method, path, payload, timeout):
+        calls.append(path)
+        if len(calls) == 1:
+            raise model.ModelError("timeout", "show timed out", True)
+        if path == "/api/show":
+            return 200, b'{"details":{"format":"gguf"}}'
+        return 200, json.dumps(dict(model="wrong:1b", done=True, message=dict(role="assistant", content="secret"),
+                                    prompt_eval_count=12, eval_count=3)).encode()
+
+    monkeypatch.setattr(model, "_call", call)
+    with make(cfg, model.chat) as w:
+        for n in range(3):
+            take(w, "%032d" % n)
+            w.answer_next()
+            w.deliver_next()
+    assert [r[2].get("code") for r in rt.rows] == ["timeout", "invalid", "meter_daily"]
+    assert calls == ["/api/show", "/api/show", "/api/chat"]
+    assert summary(cfg)["answers"] == 0 and all("receipt" not in r[2] and "secret" not in r[1] for r in rt.rows)
+
+
+@pytest.mark.parametrize("bad_step", ["query", "reply"])
+def test_rejected_translation_counts_only_when_the_main_generation_ran(setup, monkeypatch, bad_step):
+    make, rt, cfg, calls, _ = setup
+    cfg = parse(dict(home=cfg.home, model="small", allowed_keys=[A], metering=dict(enabled=True),
+                     customers=[dict(name="A", key=A, daily_questions=1)],
+                     router=dict(enabled=True, model="selector", fallback="brief"),
+                     profiles=dict(brief=dict(description="Short answers"),
+                                   guide=dict(description="Atlas handbook", model="book", knowledge="maps", translate_via="en")),
+                     knowledge=dict(maps=dict(database="maps.db", sources=["maps.md"], keywords=["Atlas"], languages=["en"]))))
+    replies = ["es", "What is Atlas 7?"] if bad_step == "query" else ["es", "What is Atlas?", "A map in 6 colors.", "Mapa de 7 colores."]
+
+    def call(port, method, path, payload, timeout):
+        if path == "/api/show":
+            return 200, b'{"details":{"format":"gguf"}}'
+        if path == "/v1/systemone":
+            return 200, b'{"model":"selector","answers":{"route":{"type":"choice","choice":"guide"}}}'
+        text = replies[len(calls) % len(replies)]
+        calls.append(text)
+        return 200, json.dumps(dict(done=True, message=dict(role="assistant", content=text), prompt_eval_count=9, eval_count=4)).encode()
+
+    monkeypatch.setattr(model, "_call", call)
+    monkeypatch.setattr(knowledge, "lookup", lambda *args: ["Atlas is a map."])
+    with make(cfg, model.chat) as w:
+        for n in range(2):
+            take(w, "%032d" % n, text="¿Qué es Atlas?")
+            w.answer_next()
+            w.deliver_next()
+    assert [r[2]["code"] for r in rt.rows] == ["invalid", "meter_daily" if bad_step == "reply" else "invalid"]
+    assert len(calls) == 4 and summary(cfg)["answers"] == 0
+
+
+def test_unpaid_work_and_failure_are_one_transaction_even_after_retry_and_restart(setup, monkeypatch):
+    make, rt, cfg, calls, clock = setup
+    cfg = replace(cfg, customers=(Customer("A", A, daily_questions=1),))
+
+    def call(port, method, path, payload, timeout):
+        calls.append(path)
+        if len(calls) == 1:
+            return 200, b'{"details":{"format":"gguf"}}'
+        if path == "/api/chat":
+            raise model.ModelError("timeout", "slow answer", True)
+        raise model.ModelError("unreachable", "show unavailable", True)
+
+    monkeypatch.setattr(model, "_call", call)
+    with make(cfg, model.chat) as w:
+        take(w)
+        assert w.answer_next() and not w.deliver_next()
+        clock[0] += 300
+    with make(cfg, model.chat) as w:
+        w.jobs.db.execute("""CREATE TEMP TRIGGER fail BEFORE INSERT ON meter_unpaid
+                             BEGIN SELECT RAISE(ABORT,'out of space'); END""")
+        with pytest.raises(sqlite3.IntegrityError):
+            w.answer_next()
+        assert w.jobs._row(A, RID)["state"] == "generating"
+        assert not w.jobs.db.execute("SELECT 1 FROM meter_unpaid").fetchall()
+    with make(cfg, model.chat) as w:
+        assert w.deliver_next() and rt.rows[-1][2]["code"] == "interrupted"
+        take(w, "2" * 32)
+        assert w.answer_next() and w.deliver_next()
+        assert rt.rows[-1][2]["code"] == "meter_daily"
+        assert calls == ["/api/show", "/api/chat", "/api/show"]
+        assert w.jobs.db.execute("SELECT count FROM meter_unpaid").fetchone()[0] == 1
+
+
+def test_revoking_access_during_a_retry_preserves_the_spent_daily_slot(setup, monkeypatch):
+    make, rt, cfg, calls, clock = setup
+    cfg = replace(cfg, customers=(Customer("A", A, daily_questions=1),))
+
+    def call(port, method, path, payload, timeout):
+        calls.append(path)
+        if path == "/api/show":
+            return 200, b'{"details":{"format":"gguf"}}'
+        raise model.ModelError("timeout", "slow answer", True)
+
+    monkeypatch.setattr(model, "_call", call)
+    with make(cfg, model.chat) as w:
+        take(w)
+        assert w.answer_next() and not w.deliver_next()
+    clock[0] += 60
+    with make(replace(cfg, allowed_keys=(B,), customers=()), model.chat) as w:
+        assert w.answer_next() and not w.deliver_next()
+        assert w.jobs._row(A, RID)["note"] == "not_allowed"
+    with make(cfg, model.chat) as w:
+        take(w, "2" * 32)
+        assert w.answer_next() and w.deliver_next()
+        assert rt.rows[-1][2]["code"] == "meter_daily"
+        assert calls == ["/api/show", "/api/chat"]
+        assert w.jobs._row(A, RID)["meter_work"] == 0
+        assert summary(cfg)["answers"] == 0
+
+
+def test_a_pending_retry_keeps_the_last_daily_slot_for_its_question(setup, monkeypatch):
+    make, rt, cfg, calls, clock = setup
+    clock[0] = int(time.time())
+    cfg = replace(cfg, customers=(Customer("A", A, daily_questions=1),))
+
+    def call(port, method, path, payload, timeout):
+        if path == "/api/show":
+            return 200, b'{"details":{"format":"gguf"}}'
+        calls.append(payload["messages"][-1]["content"])
+        if len(calls) == 1:
+            raise model.ModelError("timeout", "slow answer", True)
+        return 200, b'{"done":true,"message":{"role":"assistant","content":"ok"},"prompt_eval_count":3,"eval_count":1}'
+
+    monkeypatch.setattr(model, "_call", call)
+    with make(cfg, model.chat) as w:
+        take(w, text="first")
+        assert w.answer_next() and not w.deliver_next()
+        assert summary(cfg)["blocked_reason"] == "daily_limit"
+        take(w, "2" * 32, text="second")
+        assert w.answer_next() and w.deliver_next()
+        assert rt.rows[-1][2]["code"] == "meter_daily"
+        clock[0] += 60
+        assert w.answer_next() and w.deliver_next()
+        assert rt.rows[-1][2]["kind"] == "answer" and calls == ["first", "first"]
+        assert not w.jobs.db.execute("SELECT 1 FROM meter_unpaid").fetchall()
+        assert summary(cfg)["answers"] == 1
 
 
 def test_an_answer_cut_by_the_balance_says_so_and_one_cut_by_the_configuration_does_not(setup):

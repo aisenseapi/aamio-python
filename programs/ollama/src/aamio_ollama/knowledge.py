@@ -237,16 +237,30 @@ def matches(kb, question):
     return not kb.keywords or any(re.search(r"(?<!\w)" + re.escape(word.casefold()) + r"(?!\w)", q) for word in kb.keywords)
 
 
+def _query_vector(kb, text, deadline, guard):
+    """Check the model against the index without keeping a transaction open during inference."""
+    with _open(kb) as db:
+        info = _ready(db, kb)
+    expected = info["digest"]
+    _check(_local_digest(kb, deadline, guard) == expected, "Embedding model changed. Sync this collection")
+    # Search by the start of a question too long for the embedding model. A passage is never truncated.
+    query, = _embed(kb, [text], deadline, guard, truncate=True)
+    _check(_local_digest(kb, deadline, guard) == expected, "Embedding model changed during lookup")
+    _left(deadline)
+    _check(info["dimensions"] == len(query), "Index and query differ")
+    return expected, query
+
+
+def probe(kb, *, timeout=60, guard=None):
+    """Check the local embedding service with synthetic text, independent of keywords and prefixes."""
+    _query_vector(kb, "Documentation check.", time.monotonic() + timeout, guard)
+
+
 def lookup(kb, question, deadline, guard=None):
     """Exact cosine similarity over a small index. Never read a source at question time."""
     if not matches(kb, question):
         return []
-    with _open(kb) as db:
-        expected = _ready(db, kb)["digest"]
-    _check(_local_digest(kb, deadline, guard) == expected, "Embedding model changed. Sync this collection")
-    # Search by the start of a question too long for the embedding model. A passage is never truncated.
-    query, = _embed(kb, [kb.question_prefix + question], deadline, guard, truncate=True)
-    _check(_local_digest(kb, deadline, guard) == expected, "Embedding model changed during lookup")
+    expected, query = _query_vector(kb, kb.question_prefix + question, deadline, guard)
     with _open(kb) as db:
         current = _ready(db, kb)
         _check(current["digest"] == expected and current["dimensions"] == len(query), "Index and query differ")

@@ -100,6 +100,71 @@ def test_index_is_private_and_query_free(local):
     assert b"can I hear" not in before
 
 
+def test_probe_checks_a_synthetic_embedding_without_keywords_sources_or_index_changes(local, monkeypatch):
+    fake, kb = local
+    kb = replace(kb, ollama_port=11437, question_prefix="private query: ", document_prefix="private docs: ")
+    knowledge.sync(kb)
+    before = Path(kb.database).read_bytes()
+    fake.calls.clear()
+    fake.embedded.clear()
+    monkeypatch.setattr(documents, "read", lambda *a: pytest.fail("Probe opened a source"))
+
+    def call(port, method, path, payload, timeout):
+        assert port == 11437 and 0 < timeout <= 5
+        return fake(port, method, path, payload, timeout)
+
+    monkeypatch.setattr(model, "_call", call)
+    assert knowledge.probe(kb, timeout=5) is None
+    assert fake.calls == ["/api/show", "/api/tags", "/api/embed", "/api/show", "/api/tags"]
+    text, = fake.embedded
+    assert 0 < len(text) < 100 and not knowledge.matches(kb, text)
+    assert all(word not in text for word in ("private", "acoustic", "board", "Earshot"))
+    assert Path(kb.database).read_bytes() == before
+
+
+@pytest.mark.parametrize("failure", ["digest", "changed", "unavailable", "model", "dimensions"])
+def test_probe_rejects_an_incompatible_or_unavailable_embedding_model(local, monkeypatch, failure):
+    fake, kb = local
+    knowledge.sync(kb)
+    before = Path(kb.database).read_bytes()
+    fake.calls.clear()
+    if failure == "digest":
+        fake.digest = "b" * 64
+    fake.fail = failure == "unavailable"
+
+    def call(port, method, path, payload, timeout):
+        result = fake(port, method, path, payload, timeout)
+        if path == "/api/embed":
+            if failure == "changed":
+                fake.digest = "b" * 64
+            if failure == "model":
+                return 200, b'{"model":"other","embeddings":[[1,0,0]]}'
+            if failure == "dimensions":
+                return 200, b'{"model":"embeddinggemma","embeddings":[[1,0]]}'
+        return result
+
+    monkeypatch.setattr(model, "_call", call)
+    assert knowledge.status(kb)["ready"] and not fake.calls
+    with pytest.raises(knowledge.KnowledgeError):
+        knowledge.probe(kb)
+    assert fake.calls.count("/api/embed") == (0 if failure == "digest" else 1)
+    assert Path(kb.database).read_bytes() == before
+
+
+def test_probe_stops_before_any_model_request_for_a_missing_index_guard_or_deadline(local):
+    fake, kb = local
+    with pytest.raises(knowledge.KnowledgeError):
+        knowledge.probe(kb)
+    assert not Path(kb.database).exists() and not fake.calls
+    knowledge.sync(kb)
+    fake.calls.clear()
+    with pytest.raises(knowledge.KnowledgeError):
+        knowledge.probe(kb, guard=lambda port: False)
+    with pytest.raises(model.ModelError) as error:
+        knowledge.probe(kb, timeout=0)
+    assert error.value.code == "timeout" and not fake.calls
+
+
 def test_only_explicit_source_configuration_can_query_existing_index(local):
     fake, kb = local
     knowledge.sync(kb)

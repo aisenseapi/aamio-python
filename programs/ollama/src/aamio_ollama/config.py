@@ -8,8 +8,11 @@ import os
 import re
 import tomllib
 from dataclasses import dataclass
+from functools import cached_property
 
 from aamio.crypto import b64url, is_key, unb64url
+
+from . import faq as approved
 
 # Measured on real models before it is changed. Told to answer from what the question says, as before 0.2.6, gemma4 refused
 # "What is 14 plus 19?". Without the last sentence it made up what it could not know.
@@ -40,6 +43,7 @@ class Router:
     max_parallel: int = 4
     adaptive: bool = False
     instructions: str = DEFAULT_ROUTE_INSTRUCTIONS
+    long_question_chars: int = 0
 
 
 @dataclass(frozen=True)
@@ -139,10 +143,19 @@ class Config:
     metering: bool = False
     receipts: bool = False
     customers: tuple[Customer, ...] = ()
+    model_info: bool = False
+    faq_only: bool = False
+    faq: tuple[approved.Entry, ...] = ()
+
+    @cached_property
+    def faq_answers(self):
+        return {approved.normalized(text): item.answer for item in self.faq for text in (item.question, *item.aliases)}
 
     @property
     def active_knowledge(self):
         """Only indexes actually used by this mode of the worker. The CLI may prepare others in advance."""
+        if self.faq_only:
+            return ()
         names = {p.knowledge for p in self.profiles} if self.router and self.router.enabled else {self.default_knowledge}
         return tuple(item for item in self.knowledge if item.name in names)
 
@@ -183,9 +196,9 @@ NUMBERS = {
     "open_work_bits": (int, 0, 24),
 }
 TEXTS = ("home", "model", "host", "board", "system", "poke_greeting", "default_knowledge")
-SWITCHES = ("allow_https", "open", "poke", "think")
+SWITCHES = ("allow_https", "open", "poke", "think", "faq_only", "model_info")
 KNOWN = set(NUMBERS) | set(TEXTS) | set(SWITCHES) | {
-    "allowed_keys", "keep_alive", "router", "profiles", "instances", "knowledge", "metering", "customers",
+    "allowed_keys", "keep_alive", "router", "profiles", "instances", "knowledge", "metering", "customers", "faq",
 }
 # Integers sent in a JSON receipt must remain exact in clients using IEEE 754 numbers.
 MAX_TOKENS = 2**53 - 1
@@ -207,6 +220,7 @@ INSTANCE_NUMBERS = {
 }
 DEVICE = re.compile(r"auto|cpu|gpu:(?:[0-9]|[1-5][0-9]|6[0-3])|GPU-[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 ROUTER_NUMBERS = {
+    "long_question_chars": (int, 1, 65536),
     "ollama_port": NUMBERS["ollama_port"],
     "timeout_ms": (int, 50, 5000),
     "max_parallel": NUMBERS["model_parallel"],
@@ -388,7 +402,12 @@ def _routing(raw, values, problems):
         problems.append("profiles is a table")
         profiles = {}
     if router.enabled:
-        for name in ("model", "fallback"):
+        if router.long_question_chars:
+            if len(profiles) != 2:
+                problems.append("router.long_question_chars requires exactly two profiles")
+            if router.model:
+                problems.append("choose either router.long_question_chars or router.model")
+        for name in (("fallback",) if router.long_question_chars else ("model", "fallback")):
             if name not in table:
                 problems.append("router.%s is needed" % name)
         if not 2 <= len(profiles) <= 26:
@@ -669,6 +688,15 @@ def parse(raw, path="the configuration"):
         _knowledge(raw, path, values, problems)
     if "metering" in raw or "customers" in raw:
         _metering(raw, values, problems)
+    if "faq" in raw or values.get("faq_only"):
+        values["faq"] = approved.parse(raw.get("faq", []), values.get("faq_only", False),
+                                       values.get("max_question_bytes", Config.max_question_bytes),
+                                       values.get("max_answer_bytes", Config.max_answer_bytes), problems)
+    if values.get("faq_only"):
+        if values.get("router") and values["router"].enabled:
+            problems.append("faq_only cannot be combined with router.enabled")
+        if values.get("default_knowledge"):
+            problems.append("faq_only cannot be combined with default_knowledge")
     if problems:
         raise ConfigError(path, problems)
     return Config(**values)

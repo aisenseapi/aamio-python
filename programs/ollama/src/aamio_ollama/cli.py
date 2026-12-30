@@ -1,6 +1,7 @@
 """aamio-ollama on the command line.
 
     aamio-ollama init --config partner.toml [--home HOME --model MODEL] [--source FILE_OR_URL]
+    aamio-ollama share [--terminal | --no-browser | --config FILE] [--directory PATH]
     aamio-ollama knowledge sync|status --config partner.toml [--name NAME]
     aamio-ollama doctor --config partner.toml [--probe] [--keep-alive TIME]
     aamio-ollama run --config partner.toml [--keep-alive TIME]
@@ -15,14 +16,16 @@ from dataclasses import replace
 import json
 import os
 import re
+import shlex
 import signal
 import sqlite3
 import sys
 import threading
 import time
 
+from aamio import storage
 from aamio.client import DEFAULT_BOARD, DEFAULT_HOST
-from aamio.crypto import hash_prefix
+from aamio.crypto import b64url, hash_prefix, is_key, unb64url
 from aamio.errors import code_of
 from aamio.runtime import Runtime
 
@@ -35,6 +38,19 @@ from .routing import decide
 from .worker import Worker
 
 PROBE = "Reply with one word: ready?"
+# Write these to new configurations only. Changing the parser defaults would invalidate old indexes.
+EMBEDDINGGEMMA = {
+    "question_prefix": "task: search result | query: ",
+    "document_prefix": "title: none | text: ",
+    "min_score": 0.25,
+}
+
+
+def _argument(value):
+    """Quote a path for the setup instructions (PowerShell on Windows)."""
+    if os.name == "nt":
+        return "'" + str(value).replace("'", "''") + "'"
+    return shlex.quote(str(value))
 
 
 def _stamp(line):
@@ -92,9 +108,10 @@ def init(args):
     raw = {"home": home, "model": model_name}
     if sources:
         raw["default_knowledge"] = "docs"
-        raw["knowledge"] = {"docs": {"database": "knowledge.sqlite", "sources": sources}}
+        raw["knowledge"] = {"docs": {"database": "knowledge.sqlite", "sources": sources,
+                                    "embedding_model": "embeddinggemma", **EMBEDDINGGEMMA}}
     try:
-        parse(raw, args.config)
+        config = parse(raw, args.config)
     except ConfigError as error:
         for problem in error.problems:
             print("configuration: " + problem, file=sys.stderr)
@@ -103,8 +120,11 @@ def init(args):
     lines = ["home = " + json.dumps(home, ensure_ascii=False), "model = " + json.dumps(model_name, ensure_ascii=False),
              "# Add trusted public keys before running. Public access is off.", "allowed_keys = []"]
     if sources:
-        lines.extend(['default_knowledge = "docs"', "", "[knowledge.docs]", 'database = "knowledge.sqlite"',
-                      "sources = " + json.dumps(sources, ensure_ascii=False)])
+        lines.extend(['default_knowledge = "docs"', "", "[knowledge.docs]"])
+        for key, value in raw["knowledge"]["docs"].items():
+            if key == "embedding_model":
+                lines.append("# These prefixes and the threshold are for EmbeddingGemma. Review them if you change models.")
+            lines.append(key + " = " + json.dumps(value, ensure_ascii=False))
     try:
         data = ("\n".join(lines) + "\n").encode("utf-8")
         with os.fdopen(os.open(args.config, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as file:
@@ -115,17 +135,24 @@ def init(args):
     except (OSError, UnicodeError, ValueError):
         print("Could not write the configuration. Check the directory and its permissions.", file=sys.stderr)
         return 1
-    print("Configuration created. Initialise the aamio home separately if needed, then set allowed_keys and check routes.")
+    path = _argument(args.config)
+    print("Configuration created. Access is off. No identity was created or shared.")
+    print("For a new home, initialise it with the aamio service: aamio --home %s init" % _argument(config.home))
+    print("For private access, add a partner, check its route and put its public key in allowed_keys.")
     if sources:
-        print("Run aamio-ollama knowledge sync with this --config before starting the worker.")
+        print("With embeddinggemma installed, index your sources: aamio-ollama knowledge sync --config %s" % path)
+    print("Check the setup before starting: aamio-ollama doctor --config %s --probe" % path)
     return 0
 
 
-def _index_status(item, sync=False):
+def _index_status(item, sync=False, *, probe_timeout=None):
     from . import knowledge
 
     try:
-        return knowledge.sync(item) if sync else knowledge.status(item)
+        result = knowledge.sync(item) if sync else knowledge.status(item)
+        if probe_timeout is not None and result.get("ready") is True:
+            knowledge.probe(item, timeout=probe_timeout)
+        return result
     except knowledge.KnowledgeError as error:
         # KnowledgeError is the index's redacted operator diagnostic.
         return {"ready": False, "error": str(error)}
@@ -207,7 +234,36 @@ def meter_command(args):
             outgoing = item["output_remaining"]
             print("%s: %s input tokens and %s output tokens remaining%s"
                   % (item["name"], "unlimited" if incoming is None else incoming, "unlimited" if outgoing is None else outgoing, daily))
+        if item["blocked"]:
+            reason = {
+                "daily_limit": "daily question limit reached. Try again on the next UTC day",
+                "input_exhausted": "no input tokens left. Add input credit",
+                "output_exhausted": "no output tokens left. Add output credit",
+                "unaffordable": "%d consecutive answers exceeded the balance. Add credit before retrying"
+                                % item["consecutive_unaffordable"],
+            }
+            print("  blocked: " + reason[item["blocked_reason"]])
     return 0
+
+
+def _archive_info(home, info):
+    """Read the same policy as the core, including when the running worker owns the home."""
+    policy = storage.read_policy(home)
+    if policy["mode"] == "off":
+        info("The partner archive is off. Earlier copies may still exist. The worker queue is separate.")
+        return
+    limits = []
+    if policy["mode"] == "days":
+        limits.append("%d days" % policy["days"])
+    if policy.get("max_mb"):
+        limits.append("%s MB at cleanup" % policy["max_mb"])
+    info("The aamio archive keeps partner questions and answers in plaintext (%s). The worker queue is separate."
+         % (", ".join(limits) or "no time or size limit"))
+    if not limits:
+        command = "aamio --home " + _argument(home)
+        info("To change this home after stopping the worker, choose one:")
+        info(command + " archive off")
+        info(command + " archive days:7")
 
 
 def doctor(path, probe, *, keep_alive=None):
@@ -243,32 +299,55 @@ def doctor(path, probe, *, keep_alive=None):
             return 1
         ok("metering for %d fixed partner(s), %d customer rule(s), receipts %s"
            % (len(config.allowed_keys), len(config.customers), "on" if config.receipts else "off"))
+        unbounded = len(config.allowed_keys) - len(config.customers)
+        if unbounded:
+            info("%d allowed key(s) have no customer rule and no token, model or daily limit" % unbounded)
         info("check usage and balance locally. Initial credits apply once per key. Use credit --id for top-ups")
         if config.open:
             info("the public door stays open with separate daily limits. It never draws on a customer's balance")
     for item in config.active_knowledge:
-        if _index_status(item).get("ready") is True:
-            ok("knowledge %s has a local index" % item.name)
+        if item.embedding_model in ("embeddinggemma", "embeddinggemma:latest") and (
+                not item.question_prefix or not item.document_prefix):
+            info("Optional for [knowledge.%s]: try these EmbeddingGemma settings. Edit existing entries in place."
+                 % item.name)
+            for key, value in EMBEDDINGGEMMA.items():
+                if key == "min_score" or not getattr(item, key):
+                    info("%s = %s" % (key, json.dumps(value)))
+            info("Keep custom settings you need. After changing prefixes run aamio-ollama knowledge sync --config %s"
+                 % _argument(path))
+        state = _index_status(item, probe_timeout=min(config.model_timeout, 60) if probe else None)
+        if state.get("ready") is True:
+            ok("knowledge %s has a local index" % item.name
+               + (" and the embedding probe passed on port %d" % item.ollama_port if probe else ""))
+        elif probe:
+            bad("knowledge %s: check the index and embedding model on port %d (%s). "
+                "Run aamio-ollama knowledge sync with this --config if the index needs updating"
+                % (item.name, item.ollama_port, state.get("error", "index not ready")))
         else:
             bad("knowledge %s is unavailable. Run aamio-ollama knowledge sync with this --config" % item.name)
-    info("keep_alive = %s (requested model retention after a call)" % config.keep_alive)
+    if not config.faq_only:
+        info("keep_alive = %s (requested model retention after a call)" % config.keep_alive)
     service = (config.host or os.environ.get("AAMIO_HOST") or DEFAULT_HOST).rstrip("/")
-    info("model %s at 127.0.0.1:%d, home %s, HTTPS for listed partners %s"
-         % (config.model, config.ollama_port, config.home, "on" if config.allow_https else "off"))
+    backend = "FAQ only, no Ollama calls" if config.faq_only else "model %s at 127.0.0.1:%d" % (config.model, config.ollama_port)
+    info("%s, home %s, HTTPS for listed partners %s" % (backend, config.home, "on" if config.allow_https else "off"))
     if config.allowed_keys:
         names = ("AAMIO_LAN_BIND", "AAMIO_LAN_PORT", "AAMIO_LAN_PEERS", "AAMIO_LAN_BROADCAST")
         info("LAN environment overrides: " + (", ".join(name for name in names if name in os.environ) or "none"))
         info("two LAN homes on one machine need different UDP ports, reciprocal peers and a transport binding in each home")
 
     home = config.home
+    busy = False
     if not os.path.isfile(os.path.join(home, "key")):
-        bad('%s is not an aamio home with an identity: make it with aamio --home "%s" init, and add the partners there' % (home, home))
+        bad('%s is not an aamio home with an identity: make it with aamio --home %s init, and add the partners there' % (home, _argument(home)))
     else:
+        if config.allowed_keys:
+            _archive_info(home, info)
         try:
             rt = Runtime(home=home, host=config.host)
         except Exception as failure:
             rt = None
             if code_of(failure) == "home_in_use":
+                busy = True
                 info("the home is in use, as by aamio-ollama run: its partners and routes are checked when it is stopped")
             else:
                 bad("the home could not be opened: %s" % failure)
@@ -294,13 +373,19 @@ def doctor(path, probe, *, keep_alive=None):
                 info("pokes for this key are looked for on %s, and answered with the door's address" % board)
         else:
             info("poke is off: a key has to be given the door's address another way")
-        if config.active_knowledge:
+        if config.faq_only:
+            info("anyone with the key can request the approved answers")
+        elif config.active_knowledge:
             info("answers are signed by this home's key and can include indexed text. Use only public documentation")
         else:
             info("what the model says goes out signed by this home's key, to whoever asked: it reads no files and calls no tools, and it can be wrong")
 
+    if config.faq:
+        info("%d approved FAQ answer(s), %s" % (len(config.faq), "FAQ only" if config.faq_only else "checked before inference"))
+    if config.model_info:
+        info("model information is enabled on replies, including the name of the selected model")
     try:
-        names = model.installed(config.ollama_port)
+        names = None if config.faq_only else model.installed(config.ollama_port)
     except model.ModelError as failure:
         names = None
         bad("Ollama does not answer on 127.0.0.1:%d (%s): start it, or set ollama_port" % (config.ollama_port, failure.code))
@@ -327,11 +412,13 @@ def doctor(path, probe, *, keep_alive=None):
                 bad("the model did not answer a test question: %s%s" % (failure, ". Ollama's own log says why: a model that cannot load is one cause"
                                                                        if failure.code.startswith("http_5") else ""))
 
-    if config.router and config.router.enabled:
+    if not config.faq_only and config.router and config.router.enabled:
         router = config.router
         info("routing enabled, fallback %s, one model attempt per job" % router.fallback)
         try:
-            if probe:
+            if router.long_question_chars:
+                ok("local selection at %d characters, no selector model needed" % router.long_question_chars)
+            elif probe:
                 selected = decide(router, config.profiles, PROBE, time.monotonic() + router.timeout_ms / 1000,
                                   config.keep_alive)
                 ok("the router selected profile %s" % selected)
@@ -344,13 +431,18 @@ def doctor(path, probe, *, keep_alive=None):
             for port in profile.ollama_ports:
                 try:
                     model.where(port, profile.model, timeout=3, think=profile.think)
+                    if probe and router.long_question_chars and profile.name != router.fallback:
+                        system, temperature = profile.generation(config)
+                        model.chat(port, profile.model, system, PROBE, config.model_timeout, profile.num_predict,
+                                   temperature, config.keep_alive, think=profile.think)
                     ok("profile %s on port %d has local weights" % (profile.name, port))
                 except model.ModelError as exc:
                     bad("profile %s on port %d failed (%s)" % (profile.name, port, exc.code))
 
     if os.path.isfile(config.jobs_path):
-        jobs = Jobs(config.jobs_path)
+        jobs = None
         try:
+            jobs = Jobs(config.jobs_path)
             summary = jobs.summary()
             states = summary["states"]
             ok("queue: %d waiting for the model, %d to send, %d carried by a transport; %d delivered, %d uncertain, %d failed"
@@ -368,11 +460,23 @@ def doctor(path, probe, *, keep_alive=None):
                      % (today["day"], today["asked"], today["keys"], today["noticed"], today["greeted"], today["doors"]))
             for job in jobs.uncertain()[:10]:
                 info("%s %s for key %s...: %s" % (job["state"], job["request_id"][:8], job["peer"][:8], job["note"] or job["transport_outcome"] or ""))
+        except JobsError as failure:
+            bad("queue: %s" % failure)
+        except (OSError, sqlite3.Error):
+            bad("cannot read the local queue. Check the home and database")
         finally:
-            jobs.close()
+            if jobs is not None:
+                jobs.close()
     else:
         info("no queue yet: it is made at the first run")
 
+    if problems:
+        info("Fix the %d check(s) marked !! and run doctor again." % len(problems))
+    elif not busy:
+        if probe:
+            info("Checks passed. Start answering with: aamio-ollama run --config %s" % _argument(path))
+        else:
+            info("Test the models before starting: aamio-ollama doctor --config %s --probe" % _argument(path))
     return 1 if problems else 0
 
 
@@ -436,7 +540,8 @@ def run(path, *, keep_alive=None):
             print("configuration: " + problem, file=sys.stderr)
         return 2
     try:
-        model.where(config.ollama_port, config.model, think=config.think)
+        if not config.faq_only:
+            model.where(config.ollama_port, config.model, think=config.think)
     except model.ModelError as failure:
         if failure.code == "unsupported_think":
             _stamp("will not start: %s" % failure)
@@ -465,8 +570,9 @@ def run(path, *, keep_alive=None):
     except Exception as failure:
         _stamp("could not start: %s" % failure)
         return 1
-    _stamp("aamio-ollama %s answers as %s with %s on 127.0.0.1:%d, for %d key(s)%s. Ctrl+C stops."
-           % (__version__, worker.rt.keys.public, config.model, config.ollama_port, len(config.allowed_keys),
+    backend = "approved FAQ only" if config.faq_only else "%s on 127.0.0.1:%d" % (config.model, config.ollama_port)
+    _stamp("aamio-ollama %s answers as %s with %s, for %d key(s)%s. Ctrl+C stops."
+           % (__version__, worker.rt.keys.public, backend, len(config.allowed_keys),
               " and, through its door, for any key%s" % (", which finds it by poking %s" % worker.door.prefix if config.poke else "") if worker.door is not None else ""))
     try:
         worker.run(stop)
@@ -480,14 +586,14 @@ def run(path, *, keep_alive=None):
 
 def ask_open(args):
     """ask --poke: the question goes to an open partner from a key made for it, and no home is used."""
-    request_id = args.id or protocol.new_id()
+    request_id = protocol.new_id() if args.id is None else args.id
     notes = []
     if args.id:
         # The partner knows a question by the key that asked and the id, and every run here asks as a new key.
         print("with --poke every run asks as a new key, so --id names this question and does not get the answer to an earlier run",
               file=sys.stderr)
     try:
-        key = client.poke_key(args.partner)
+        key = client.poke_key(args.partner, host=args.host)
         _stamp("poking %s to ask as %s" % (hash_prefix(key), request_id))
         reply = client.knock(key, args.question, host=args.host, board=args.board, wait=args.wait, request_id=request_id,
                              log=_stamp if args.verbose else None, notes=notes)
@@ -508,7 +614,23 @@ def ask_open(args):
     return 0 if reply["kind"] == "answer" else 3
 
 
+def _other_messages(count):
+    if count:
+        print("The asking home also read %d other message(s). Use a dedicated home for questions." % count,
+              file=sys.stderr)
+
+
 def ask(args):
+    # Reject a missing retry value before creating a fresh key or request id.
+    if args.id is not None and not protocol.ID.fullmatch(args.id):
+        print("--id requires 32 lowercase hex characters", file=sys.stderr)
+        return 2
+    if not args.question.strip():
+        print("Supply a non-empty question.", file=sys.stderr)
+        return 2
+    if args.wait < 0 or args.every <= 0:
+        print("--wait must be non-negative and --every must be positive", file=sys.stderr)
+        return 2
     if args.poke:
         return ask_open(args)
     try:
@@ -517,11 +639,16 @@ def ask(args):
         print("the asking home could not be opened: %s" % failure, file=sys.stderr)
         return 2
     rt.work_budget = max(1, min(30, args.wait))
-    request_id = args.id or protocol.new_id()
+    request_id = protocol.new_id() if args.id is None else args.id
     try:
         _stamp("asking %s as %s" % (args.partner, request_id))
         reply = client.ask(rt, args.partner, args.question, request_id=request_id, wait=args.wait, every=args.every,
                            log=_stamp if args.verbose else None, retry=args.id is not None)
+    except client.ReadFailed as failure:
+        _other_messages(failure.other_messages)
+        print("The inbox could not be read. The outcome is unknown. Retry with --id %s and the same home, "
+              "partner and question." % request_id, file=sys.stderr)
+        return 4
     except ValueError as failure:
         print(str(failure), file=sys.stderr)
         return 2
@@ -531,6 +658,7 @@ def ask(args):
         print("no answer within %d s. The outcome is unknown. Check the link, the partner's allowed keys and both routes. "
               "Ask again with --id %s and the same text to recover a saved answer." % (args.wait, request_id), file=sys.stderr)
         return 4
+    _other_messages(reply.get("other_messages", 0))
     if args.json:
         print(json.dumps(reply, ensure_ascii=False))
     else:
@@ -538,13 +666,30 @@ def ask(args):
     return 0 if reply["kind"] == "answer" else 3
 
 
+class _Parser(argparse.ArgumentParser):
+    def _parse_optional(self, arg_string):
+        # A canonical base64url public key can start with '-' or '--'.
+        # Treat it as a value for both positional partners and --partner.
+        if arg_string.startswith("-") and is_key(arg_string) and b64url(unb64url(arg_string)) == arg_string:
+            return None
+        return super()._parse_optional(arg_string)
+
+
 def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, "reconfigure"):
-            stream.reconfigure(errors="replace")
-    parser = argparse.ArgumentParser(prog="aamio-ollama", description="A local Ollama model as an aamio partner.")
+        try:
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+        except (AttributeError, ValueError):
+            pass
+    parser = _Parser(prog="aamio-ollama", description="A local Ollama model as an aamio partner.")
     parser.add_argument("--version", action="version", version="aamio-ollama %s" % __version__)
     commands = parser.add_subparsers(dest="command", required=True)
+    sharing = commands.add_parser("share", help="set up and share a model in your browser or terminal", allow_abbrev=False)
+    mode = sharing.add_mutually_exclusive_group()
+    mode.add_argument("--terminal", action="store_true", help="interactive setup without a browser or web server")
+    mode.add_argument("--no-browser", action="store_true", help="print the private local URL without opening it")
+    mode.add_argument("--config", metavar="FILE", help="run an existing configuration in the foreground")
+    sharing.add_argument("--directory", metavar="PATH", help="parent directory for new shares (default: ~/.aamio-ollama)")
     setup = commands.add_parser("init", help="create a private configuration without creating keys or starting a worker")
     setup.add_argument("--config", default="partner.toml", help="new file to create (default: partner.toml)")
     setup.add_argument("--home", help="path to the aamio home, relative to the config")
@@ -574,7 +719,7 @@ def main(argv=None):
             meter.add_argument("--partner", metavar="NAME", help="show one customer by name or full public key")
     checked = commands.add_parser("doctor", help="check the configuration, the home, its partners and routes, Ollama and the queue")
     checked.add_argument("--config", required=True)
-    checked.add_argument("--probe", action="store_true", help="ask the model one short test question and time it")
+    checked.add_argument("--probe", action="store_true", help="test the answer model, active embedding models and selector")
     running = commands.add_parser("run", help="answer the partners' questions until stopped")
     running.add_argument("--config", required=True)
     for command in (checked, running):
@@ -603,13 +748,20 @@ switch back. No global changes and no fallback to our bot on failure.""")
                                          "public service). With --host it must be named")
     asking.add_argument("--id", help="recover a saved answer or retry the same question after unreachable or no_model. With --poke every run is a new asker, "
                                       "so there it only names the question")
-    asking.add_argument("--wait", type=int, default=120, help="seconds to wait for the answer (default 120)")
+    asking.add_argument("--wait", type=int, default=120, help="seconds to wait for the answer (default 120). Zero still sends a named partner one question")
     asking.add_argument("--every", type=int, default=45, help="seconds between asks under the same id (default 45)")
     asking.add_argument("--json", action="store_true", help="the whole answer as JSON, including a verified usage receipt if supplied")
     asking.add_argument("--verbose", action="store_true", help="say each ask")
     asking.add_argument("--poke", action="store_true",
                         help="ask an open partner from a key and an inbox made for this question: it is poked, and its greeting says where to ask. No home is used")
     args = parser.parse_args(argv)
+    if args.command == "share":
+        if args.config is not None:
+            if args.directory:
+                sharing.error("--directory is only for new shares")
+            return run(args.config)
+        from .share_ui import launch
+        return launch(args)
     if args.command == "init":
         return init(args)
     if args.command == "knowledge":

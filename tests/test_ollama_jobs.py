@@ -9,6 +9,7 @@ import os
 import pathlib
 import sqlite3
 import sys
+from contextlib import closing
 
 import pytest
 
@@ -278,6 +279,58 @@ def test_a_queue_made_by_the_first_version_is_brought_along_with_what_it_holds(t
         queue.close()
     # Opened once more, it is a queue of this version and nothing is added twice.
     Jobs(path, clock).close()
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_answer_and_prune_clear_the_text_from_the_queue_file_after_reopening(tmp_path, clock, monkeypatch, legacy):
+    path = tmp_path / "jobs.sqlite3"
+    question, answer = "private-question-marker/", "private-answer-marker/"
+
+    def markers():
+        data = path.read_bytes()
+        return question.encode() in data, answer.encode() in data
+
+    # Exercise every open on a build whose default is OFF, whatever the local SQLite default.
+    connect = sqlite3.connect
+
+    def default_off(*args, **kwargs):
+        db = connect(*args, **kwargs)
+        db.execute("PRAGMA secure_delete=OFF")
+        return db
+
+    monkeypatch.setattr(sqlite3, "connect", default_off)
+    text = question * 256
+    if legacy:
+        with closing(sqlite3.connect(path, isolation_level=None)) as db:
+            db.executescript(V1)
+            db.execute("INSERT INTO meta (key, value) VALUES ('schema', '1')")
+            db.execute("INSERT INTO jobs (peer, request_id, question_sha, envelope_sha, via, question, state, created_at, updated_at) "
+                       "VALUES (?, ?, ?, ?, 'lan', ?, 'received', 1, 1)", (A, RID, protocol.question_sha(text), "ab" * 32, text))
+    else:
+        with closing(Jobs(path, clock)) as queue:
+            assert queue.db.execute("PRAGMA secure_delete").fetchone()[0] == 1
+            assert take(queue, ask(text=text))[0] == "new"
+    assert markers() == (True, False)
+    with closing(Jobs(path, clock)) as queue:
+        through_the_model(queue, answer * 192)
+        queue.sent(queue.claim_answer(), "confirmed", None, "m", 2)
+    assert markers() == (False, True)
+    clock.now += 86401
+    with closing(Jobs(path, clock)) as queue:
+        assert queue.prune(86400) == 1
+    assert markers() == (False, False)
+
+
+def test_no_schema_is_written_if_sqlite_ignores_secure_delete(tmp_path, monkeypatch):
+    path = tmp_path / "jobs.sqlite3"
+    db = sqlite3.connect(path, isolation_level=None)
+    db.set_authorizer(lambda op, name, *_: sqlite3.SQLITE_IGNORE if op == sqlite3.SQLITE_PRAGMA and name == "secure_delete" else sqlite3.SQLITE_OK)
+    monkeypatch.setattr(sqlite3, "connect", lambda *args, **kwargs: db)
+    with pytest.raises(JobsError, match="secure_delete"):
+        Jobs(path)
+    with pytest.raises(sqlite3.ProgrammingError):
+        db.execute("SELECT 1")
+    assert path.stat().st_size == 0
 
 
 def test_a_question_from_a_key_nobody_listed_keeps_the_address_its_answer_goes_to(jobs):

@@ -14,6 +14,8 @@ says it was sent by a program, so that no partner that answers by itself answers
     {"text": "...", "data": {"auto": "replied", "ollama": {"v": 1, "kind": "answer", "id": "<32 hex>"}}, "re": "<sha256>"}
 
 kind is "error" when the model gave no answer, with a code beside the id and the text saying it in words.
+An answer can optionally name its source ("model", "documents", "faq" or "missing"). Only the first two
+include the main model name. Missing details say nothing about how an answer was made.
 An optional data.ollama.receipt on an answer is a signed usage statement. Clients check
 it against the model partner, their own key, the id and the question's exact UTF-8 bytes.
 
@@ -39,6 +41,8 @@ VERSION = 1
 ID = re.compile(r"[0-9a-f]{32}")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 ADDRESS = re.compile(r"[a-z2-7]{20}")
+_MODEL_PART = r"[A-Za-z0-9_][A-Za-z0-9._-]*"
+MODEL_NAME = re.compile(rf"(?:{_MODEL_PART}:[0-9]+/)?(?:{_MODEL_PART}/)*{_MODEL_PART}(?::{_MODEL_PART})?")
 HELLO = "hello"
 # RFC 3834's Auto-Submitted: auto-replied. Two machines that both answer by themselves kept each other going every 25
 # seconds over LoRa without such a mark (the field report of 25 November 2026).
@@ -223,13 +227,26 @@ def parse_ask(entry, allowed_keys, max_question_bytes):
     return Ask(peer, request_id, sha, text, question_sha(text), str(via), retry=retry), None
 
 
+def model_info(source=None, model=None):
+    """Keep optional details only as a consistent pair or a fixed reply without a model."""
+    if source in ("faq", "missing") and model is None:
+        return {"source": source}
+    if source in ("model", "documents") and isinstance(model, str) and len(model) <= 256 and MODEL_NAME.fullmatch(model):
+        return {"source": source, "model": model}
+    return {}
+
+
 def with_receipt(reply, spec, partner_key, peer, question):
-    """Both ways of asking accept the same optional receipt. Invalid must never look like absent."""
+    """Both clients accept optional answer details. A bad usage receipt is always an error."""
     if "receipt" in spec:
         if (reply["kind"] != "answer" or not isinstance(question, str)
                 or not receipt.verify(spec["receipt"], partner_key, peer, reply["id"], question_sha(question))):
             raise ValueError("Cannot verify the usage receipt. Check the balance with the partner. Do not retry automatically.")
         reply["receipt"] = spec["receipt"]
+    if reply["kind"] == "answer":
+        info = model_info(spec.get("source"), spec.get("model"))
+        if "receipt" not in reply or info.get("model") == reply["receipt"]["model"]:
+            reply.update(info)
     return reply
 
 

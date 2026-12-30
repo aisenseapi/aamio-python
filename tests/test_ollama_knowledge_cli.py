@@ -36,6 +36,26 @@ def index(path, operation, *extra):
     return cli.main(["knowledge", operation, "--config", str(path), *extra])
 
 
+def test_init_with_sources_writes_embeddinggemma_search_settings(isolated):
+    assert init(isolated, "--source", "guide.md") == 0
+    config = load(isolated)
+    kb, = config.active_knowledge
+    assert config.think is None
+    assert kb.embedding_model == "embeddinggemma"
+    assert kb.question_prefix == "task: search result | query: "
+    assert kb.document_prefix == "title: none | text: "
+    assert kb.min_score == 0.25
+
+
+def test_existing_collections_keep_their_original_search_defaults(isolated):
+    isolated.write_text('home = "home"\nmodel = "test:1b"\ndefault_knowledge = "docs"\n'
+                        '[knowledge.docs]\ndatabase = "docs.sqlite"\nsources = ["doc.md"]\n', encoding="utf-8")
+    kb, = load(isolated).active_knowledge
+    assert kb.embedding_model == "embeddinggemma"
+    assert kb.question_prefix == kb.document_prefix == ""
+    assert kb.min_score == 0.45
+
+
 def test_noninteractive_init_neither_opens_the_bot_nor_overwrites_the_file(isolated, monkeypatch):
     monkeypatch.setattr("builtins.input", lambda prompt: pytest.fail("prompted"))
     assert init(isolated) == 0
@@ -43,6 +63,7 @@ def test_noninteractive_init_neither_opens_the_bot_nor_overwrites_the_file(isola
     config = load(isolated)
     assert not config.open and not config.poke and not config.allow_https and not config.allowed_keys
     assert not config.knowledge and config.default_knowledge is None
+    assert config.think is None
     assert config.home == str(isolated.parent / "private") and config.model == "test:1b"
     assert init(isolated, "--source", "guide.md") == 2
     assert cli.main(["init", "--config", str(isolated)]) == 2
@@ -162,3 +183,82 @@ def test_doctor_only_checks_referenced_indexes_without_sync(isolated, monkeypatc
     assert seen == ["docs"]
     text = capsys.readouterr().out
     assert ("ok    knowledge docs" if ready else "!!    knowledge docs") in text
+
+
+@pytest.mark.parametrize("embedding,question,document,advice", [
+    ("embeddinggemma", "", "", True),
+    ("embeddinggemma:latest", "custom query: ", "", True),
+    ("embeddinggemma", "", "custom passage: ", True),
+    ("embeddinggemma:latest", "custom query: ", "custom passage: ", False),
+    ("other:latest", "", "", False),
+])
+def test_doctor_advises_only_active_embeddinggemma_with_missing_prefixes(
+        isolated, monkeypatch, capsys, embedding, question, document, advice):
+    from types import SimpleNamespace
+    from aamio.crypto import Keys
+
+    isolated.write_text('home = "home"\nmodel = "test:1b"\nopen = true\ndefault_knowledge = "docs"\n'
+                        '[knowledge.docs]\ndatabase = "docs.sqlite"\nsources = ["doc.md"]\n'
+                        f'embedding_model = "{embedding}"\nquestion_prefix = "{question}"\ndocument_prefix = "{document}"\n'
+                        '[knowledge.later]\ndatabase = "later.sqlite"\nsources = ["later.md"]\n', encoding="utf-8")
+    (isolated.parent / "home").mkdir()
+    (isolated.parent / "home" / "key").touch()
+    rt = SimpleNamespace(keys=Keys.generate(), close=lambda: None)
+    monkeypatch.setattr(cli, "Runtime", lambda **kwargs: rt)
+    monkeypatch.setattr(model, "installed", lambda port: ["test:1b"])
+    monkeypatch.setattr(model, "where", lambda *a, **kw: None)
+    kb, = load(isolated).active_knowledge
+    with monkeypatch.context() as mock:
+        mock.setattr(documents, "read", lambda source: [("title", "text")])
+        mock.setattr(knowledge, "_local_digest", lambda *args: "a" * 64)
+        mock.setattr(knowledge, "_embed", lambda *args: [(1.0, 0.0)])
+        knowledge.sync(kb)
+    monkeypatch.setattr(knowledge, "sync", lambda kb: pytest.fail("doctor attempted to sync"))
+    files = [isolated, Path(kb.database)]
+    before = [path.read_bytes() for path in files]
+    assert cli.doctor(str(isolated), False) == 0
+    text = capsys.readouterr().out
+    if advice:
+        assert all(word in text for word in ("EmbeddingGemma", "knowledge sync", "min_score"))
+        assert ("question_prefix =" in text) == (not question)
+        assert ("document_prefix =" in text) == (not document)
+    else:
+        assert "min_score" not in text
+    assert [path.read_bytes() for path in files] == before
+    assert not (isolated.parent / "later.sqlite").exists()
+
+
+@pytest.mark.parametrize("problem", [None, "model", "index"])
+def test_doctor_probe_checks_an_active_embedding_port(isolated, monkeypatch, capsys, problem):
+    from types import SimpleNamespace
+    from aamio.crypto import Keys
+
+    isolated.write_text('home = "home"\nmodel = "test:1b"\nopen = true\ndefault_knowledge = "docs"\n'
+                        '[knowledge.docs]\ndatabase = "docs.sqlite"\nsources = ["doc.md"]\nollama_port = 11520\n'
+                        '[knowledge.later]\ndatabase = "later.sqlite"\nsources = ["later.md"]\n', encoding="utf-8")
+    (isolated.parent / "home").mkdir()
+    (isolated.parent / "home" / "key").touch()
+    rt = SimpleNamespace(keys=Keys.generate(), close=lambda: None)
+    monkeypatch.setattr(cli, "Runtime", lambda **kwargs: rt)
+    monkeypatch.setattr(model, "installed", lambda port: ["test:1b"])
+    monkeypatch.setattr(model, "where", lambda *a, **kw: None)
+    monkeypatch.setattr(model, "chat", lambda *a, **kw: "ready")
+    monkeypatch.setattr(knowledge, "status", lambda kb: {"ready": True})
+    seen = []
+
+    def probe(kb, *, timeout):
+        seen.append((kb.name, kb.ollama_port))
+        if problem == "model":
+            raise model.ModelError("unreachable", "private details", False)
+        if problem == "index":
+            raise knowledge.KnowledgeError("Index and query differ")
+
+    monkeypatch.setattr(knowledge, "probe", probe, raising=False)
+    assert cli.doctor(str(isolated), False) == 0
+    assert not seen
+    assert cli.doctor(str(isolated), True) == (1 if problem else 0)
+    assert seen == [("docs", 11520)]
+    text = capsys.readouterr().out
+    assert "embedding" in text and "11520" in text and "private details" not in text
+    assert ("!!" in text) == bool(problem)
+    assert ("Start answering with: aamio-ollama run --config" in text) == (not problem)

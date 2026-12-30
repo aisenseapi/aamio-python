@@ -35,8 +35,6 @@ _TABLES = (
     """CREATE TABLE IF NOT EXISTS meter_unpaid (
         peer TEXT NOT NULL, day TEXT NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(peer, day))""",
 )
-# How a question ends when the model did the work and nothing is charged. It counts towards the day.
-UNPAID = frozenset(("meter_exhausted", "meter_unavailable", "meter_route", "incomplete", "empty", "too_large", "timeout"))
 # A balance is hardly ever spent to exactly zero. After this many answers in a row that it could not pay for,
 # the partner is refused before the model is asked, until a credit. A paid answer starts the count over.
 SHORT_TRIES = 3
@@ -65,6 +63,9 @@ def initialise(jobs, people):
             jobs.db.execute("ALTER TABLE jobs ADD COLUMN receipt_json TEXT")
         if "metered" not in columns:
             jobs.db.execute("ALTER TABLE jobs ADD COLUMN metered INTEGER NOT NULL DEFAULT 0")
+        if "meter_work" not in columns:
+            jobs.db.execute("ALTER TABLE jobs ADD COLUMN meter_work INTEGER NOT NULL DEFAULT 0")
+        jobs.db.execute("CREATE INDEX IF NOT EXISTS meter_pending ON jobs(peer) WHERE meter_work=1")
         for customer in people.values():
             if _account(jobs.db, customer) is None:
                 jobs.db.execute("INSERT INTO meter_accounts(peer,initial_in,initial_out,balance_in,balance_out) "
@@ -72,24 +73,22 @@ def initialise(jobs, people):
                                                       customer.input_tokens, customer.output_tokens))
 
 
-def _today(db, peer, day):
-    """What the model did for this partner that day, paid or not."""
-    return db.execute("SELECT (SELECT count(*) FROM meter_answers WHERE peer=? AND day=?) + "
+def _today(db, peer, day, *, pending=True):
+    """Paid and unpaid outcomes, plus one reserved place per unfinished question with model work."""
+    used = db.execute("SELECT (SELECT count(*) FROM meter_answers WHERE peer=? AND day=?) + "
                       "coalesce((SELECT count FROM meter_unpaid WHERE peer=? AND day=?), 0)", (peer, day) * 2).fetchone()[0]
+    if pending:
+        used += db.execute("SELECT count(*) FROM jobs WHERE peer=? AND meter_work=1 AND state IN ('received','generating')",
+                           (peer,)).fetchone()[0]
+    return used
 
 
-def _unpaid(db, peer, day, code):
-    if code in UNPAID:
-        db.execute("INSERT INTO meter_unpaid(peer,day,count) VALUES(?,?,1) "
-                   "ON CONFLICT(peer,day) DO UPDATE SET count=count+1", (peer, day))
+def unpaid(db, peer, day, code):
+    """A final result after main model work. The queue owner is already in the result transaction."""
+    db.execute("INSERT INTO meter_unpaid(peer,day,count) VALUES(?,?,1) "
+               "ON CONFLICT(peer,day) DO UPDATE SET count=count+1", (peer, day))
     if code == "meter_exhausted":
         db.execute("UPDATE meter_accounts SET short=short+1 WHERE peer=?", (peer,))
-
-
-def unpaid(jobs, job, code):
-    """The model gave no whole answer to a metered question that has ended."""
-    with jobs._write():
-        _unpaid(jobs.db, job["peer"], jobs.day(), code)
 
 
 def output_limit(jobs, customer):
@@ -105,7 +104,8 @@ def check(jobs, job, customer, incoming=1, outgoing=1, *, day=None):
     row = _account(db, customer)
     if row is None:
         raise JobsError("Missing meter account")
-    if customer.daily_questions is not None and _today(db, customer.key, day or jobs.day()) >= customer.daily_questions:
+    # Retrying this same question must be able to use its own reserved place.
+    if customer.daily_questions is not None and _today(db, customer.key, day or jobs.day()) - job["meter_work"] >= customer.daily_questions:
         return "meter_daily"
     if (row["short"] >= SHORT_TRIES or (row["balance_in"] is not None and row["balance_in"] < incoming) or
             (row["balance_out"] is not None and row["balance_out"] < outgoing)):
@@ -113,7 +113,7 @@ def check(jobs, job, customer, incoming=1, outgoing=1, *, day=None):
     return None
 
 
-def settle(jobs, job, customer, text, usage, signing_keys, fits):
+def settle(jobs, job, customer, text, usage, signing_keys, fits, *, source=None):
     """Called by the queue owner, never by a generation thread. No network I/O inside fits."""
     peer, rid = job["peer"], job["request_id"]
     incoming, outgoing = usage.input_tokens, usage.output_tokens
@@ -142,9 +142,9 @@ def settle(jobs, job, customer, text, usage, signing_keys, fits):
             if not fits(signed):
                 problem = "meter_route"
         if problem:
-            _unpaid(jobs.db, peer, day, problem)
+            unpaid(jobs.db, peer, day, problem)
             return jobs._set(current, state="ready", answer=error_text(problem), kind="error", code=problem,
-                             question=None, next_try_at=now, note=None)
+                             question=None, next_try_at=now, note=None, meter_work=0)
         jobs.db.execute("INSERT INTO meter_answers(peer,request_id,at,day,model,tokens_in,tokens_out,"
                         "internal_in,internal_out,calls) VALUES(?,?,?,?,?,?,?,?,?,?)",
                         (peer, rid, now, day, usage.model, incoming, outgoing,
@@ -153,7 +153,8 @@ def settle(jobs, job, customer, text, usage, signing_keys, fits):
                         "used_out=used_out+?, answers=answers+1, short=0 WHERE peer=?",
                         (left_in, left_out, incoming, outgoing, peer))
         return jobs._set(current, state="ready", answer=text, kind="answer", code=None, question=None,
-                         next_try_at=now, note=None, metered=1, receipt_json=json.dumps(signed) if signed else None)
+                         answer_source=source, answer_model=usage.model if source else None,
+                         next_try_at=now, note=None, metered=1, meter_work=0, receipt_json=json.dumps(signed) if signed else None)
 
 
 def _credit(jobs, customer, credit_id, incoming, outgoing):
@@ -181,7 +182,7 @@ def _credit(jobs, customer, credit_id, incoming, outgoing):
         return True
 
 
-def _summary(db, customer, day):
+def _summary(db, customer, day, *, pending=False):
     row = _account(db, customer) if db else None
     models = []
     if row:
@@ -189,12 +190,25 @@ def _summary(db, customer, day):
             "SELECT model, count(*) AS answers, sum(tokens_in) AS input_used, sum(tokens_out) AS output_used, "
             "sum(internal_in) AS internal_input, sum(internal_out) AS internal_output, sum(calls) AS calls "
             "FROM meter_answers WHERE peer=? GROUP BY model ORDER BY model", (customer.key,))]
+    incoming = row["balance_in"] if row else customer.input_tokens
+    outgoing = row["balance_out"] if row else customer.output_tokens
+    short = row["short"] if row else 0
+    today = _today(db, customer.key, day, pending=pending) if row else 0
+    reason = None
+    if customer.daily_questions is not None and today >= customer.daily_questions:
+        reason = "daily_limit"
+    elif incoming == 0:
+        reason = "input_exhausted"
+    elif outgoing == 0:
+        reason = "output_exhausted"
+    elif short >= SHORT_TRIES:
+        reason = "unaffordable"
     return {"name": customer.name, "key": customer.key,
-            "input_remaining": row["balance_in"] if row else customer.input_tokens,
-            "output_remaining": row["balance_out"] if row else customer.output_tokens,
+            "input_remaining": incoming, "output_remaining": outgoing,
             "input_used": row["used_in"] if row else 0, "output_used": row["used_out"] if row else 0,
             "answers": row["answers"] if row else 0, "models": models,
-            "today": _today(db, customer.key, day) if row else 0, "daily_questions": customer.daily_questions}
+            "today": today, "daily_questions": customer.daily_questions,
+            "blocked": reason is not None, "blocked_reason": reason, "consecutive_unaffordable": short}
 
 
 def admin(config, command, *, partner=None, input_tokens=0, output_tokens=0, credit_id=None):
@@ -223,7 +237,9 @@ def admin(config, command, *, partner=None, input_tokens=0, output_tokens=0, cre
             db.row_factory = sqlite3.Row
             db.execute("BEGIN")
             if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meter_accounts'").fetchone():
-                result["customers"] = [_summary(db, c, day) for c in selected]
+                # Reads before the upgraded worker first starts must leave the 0.3.0 schema alone.
+                pending = any(r["name"] == "meter_work" for r in db.execute("PRAGMA table_info(jobs)"))
+                result["customers"] = [_summary(db, c, day, pending=pending) for c in selected]
                 return result
     result["customers"] = [_summary(None, c, day) for c in selected]
     return result

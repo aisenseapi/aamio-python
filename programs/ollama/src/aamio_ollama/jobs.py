@@ -58,6 +58,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     reply_to TEXT,
     question TEXT,
     answer TEXT,
+    answer_source TEXT,
+    answer_model TEXT,
     kind TEXT CHECK (kind IS NULL OR kind IN ('answer', 'error')),
     code TEXT,
     state TEXT NOT NULL CHECK (state IN ('received', 'generating', 'ready', 'sending', 'submitted', 'delivered', 'uncertain', 'failed')),
@@ -153,17 +155,28 @@ def _private(path, folder):
 
 
 class Jobs:
-    def __init__(self, path, clock=time.time):
+    def __init__(self, path, clock=time.time, *, on_unpaid=None):
         folder = os.path.dirname(os.path.abspath(path))
         os.makedirs(folder, exist_ok=True)
         _private(folder, True)
         self.path = path
         self.clock = clock
+        self.on_unpaid = on_unpaid
         # One thread at a time uses the connection, but not always the one that opened it: a worker may be opened in one
         # thread and run in another.
         self.db = sqlite3.connect(path, isolation_level=None, timeout=10, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         _private(path, False)
+        # Clear discarded text in the queue file from the first write, including migrations.
+        # SQLite can silently ignore unknown pragmas. Check each connection and reject FAST (2).
+        try:
+            self.db.execute("PRAGMA secure_delete=ON")
+            setting = self.db.execute("PRAGMA secure_delete").fetchone()
+        except sqlite3.Error:
+            setting = None
+        if setting is None or setting[0] != 1:
+            self.db.close()
+            raise JobsError("The queue requires SQLite with secure_delete=ON")
         # A row written is on the disk when the call returns: a job the program said it took must outlive a power cut.
         self.db.execute("PRAGMA synchronous=FULL")
         self.db.executescript(SCHEMA)
@@ -185,6 +198,11 @@ class Jobs:
             # A restart with routing disabled must respect a previous single-attempt claim.
             if "no_replay" not in columns:
                 self.db.execute("ALTER TABLE jobs ADD COLUMN no_replay INTEGER NOT NULL DEFAULT 0")
+            # A saved answer may predate disclosure. Leave its origin unknown on every resend.
+            if "answer_source" not in columns:
+                self.db.execute("ALTER TABLE jobs ADD COLUMN answer_source TEXT")
+            if "answer_model" not in columns:
+                self.db.execute("ALTER TABLE jobs ADD COLUMN answer_model TEXT")
 
     def close(self):
         self.db.close()
@@ -287,7 +305,8 @@ class Jobs:
                     # scheduled the previous error for another send. The new request supplies the exact text again.
                     return "retry", self._set(job, state="received", question=ask.text, retry=tag, asked=job["asked"] + 1,
                                               envelope_sha=ask.envelope_sha, via=ask.via, created_at=now, next_try_at=now,
-                                              answer=None, kind=None, code=None, note=None, model_tries=0, send_tries=0,
+                                              answer=None, answer_source=None, answer_model=None, kind=None, code=None,
+                                              note=None, model_tries=0, send_tries=0,
                                               resends=0, last_sent_at=None, send_ref=None, ended=None, transport_outcome=None)
                 self.db.execute("INSERT INTO jobs (peer, request_id, question_sha, envelope_sha, via, reply_to, question, retry, state, created_at, updated_at) "
                                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'received', ?, ?)",
@@ -453,22 +472,33 @@ class Jobs:
                 return None
             return self._set(job, state="generating", model_tries=job["model_tries"] + 1, no_replay=int(no_replay))
 
-    def answered(self, job, text, kind="answer", code=None):
+    def _finish_unpaid(self, job, code, now, *, worked=False):
+        """Finish any reserved attempt in the same transaction as its final outcome."""
+        if self.on_unpaid and (worked or job["meter_work"]):
+            self.on_unpaid(self.db, job["peer"], time.strftime("%Y-%m-%d", time.gmtime(now)), code)
+            return {"meter_work": 0}
+        return {}
+
+    def answered(self, job, text, kind="answer", code=None, *, worked=False, source=None, model=None):
         """The model's answer, or an error in words, ready to go. The question's text is not kept beyond this."""
         with self._write():
-            return self._set(job, state="ready", answer=text, kind=kind, code=code, question=None, next_try_at=self._now(), note=None)
+            now = self._now()
+            fields = self._finish_unpaid(job, code, now, worked=worked)
+            return self._set(job, state="ready", answer=text, answer_source=source, answer_model=model,
+                             kind=kind, code=code, question=None, next_try_at=now, note=None, **fields)
 
-    def model_failed(self, job, code, retryable, max_tries, retry_in, partial=None, *, max_answer_bytes=None):
+    def model_failed(self, job, code, retryable, max_tries, retry_in, partial=None, *, max_answer_bytes=None, worked=False):
         """Again later while tries are left and it may help; else the error goes to the asker in words, for an
         answer the model did not finish the part of it that came, marked as cut."""
         if retryable and not job["no_replay"] and job["model_tries"] < max_tries:
             with self._write():
-                return self._set(job, state="received", next_try_at=self._now() + retry_in, note=code)
+                fields = {"meter_work": 1} if worked else {}
+                return self._set(job, state="received", next_try_at=self._now() + retry_in, note=code, **fields)
         text = error_text(code, partial)
         if max_answer_bytes is not None:
             # Count the incomplete marker and any operator-independent error text too.
             text, _ = protocol.fit(text, max_answer_bytes)
-        return self.answered(job, text, "error", code)
+        return self.answered(job, text, "error", code, worked=worked)
 
     # ------------------------------------------------------------------ sending
 
@@ -516,7 +546,9 @@ class Jobs:
     def failed(self, job, code):
         """It cannot go, as with no sealed route to the partner: the operator sees why, and the same question again tries."""
         with self._write():
-            return self._set(job, state="failed", note=code)
+            # A key may have been revoked between an attempted generation and its automatic retry.
+            fields = self._finish_unpaid(job, code, self._now())
+            return self._set(job, state="failed", note=code, **fields)
 
     def submitted(self):
         return self.db.execute("SELECT * FROM jobs WHERE state='submitted' ORDER BY last_sent_at, rowid").fetchall()

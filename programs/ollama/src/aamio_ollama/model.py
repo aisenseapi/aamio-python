@@ -39,21 +39,44 @@ class Usage:
     internal_output: int = 0
     output_limit: int | None = None
     local_notice: bool = False
+    started: bool = False
     _helper: bool = False
+
+    @contextmanager
+    def track(self):
+        """Enter inside the generation thread. The queue owner keeps this record even on failure."""
+        token = _usage.set(self)
+        try:
+            yield self
+        finally:
+            _usage.reset(token)
 
 
 _usage = ContextVar("ollama_usage", default=None)
+_answer_info = ContextVar("ollama_answer_info", default=None)
 
 
 @contextmanager
-def meter(models=(), output_limit=None):
-    """Enter inside the generation thread. Always restore its context, even when the job raises."""
-    usage = Usage(tuple(models), output_limit=output_limit)
-    token = _usage.set(usage)
+def answer_info():
+    """Capture the origin of one completed reply without enabling metering."""
+    info = {}
+    token = _answer_info.set(info)
     try:
-        yield usage
+        yield info
     finally:
-        _usage.reset(token)
+        _answer_info.reset(token)
+
+
+def generated(text, name, *, documents):
+    """Record only the final answer profile, after any routing, helpers and fallback."""
+    info = _answer_info.get()
+    if info is not None:
+        info.update(source="documents" if documents else "model", model=name)
+    return text
+
+
+def meter(models=(), output_limit=None):
+    return Usage(tuple(models), output_limit=output_limit).track()
 
 
 def require_allowed(name):
@@ -64,6 +87,9 @@ def require_allowed(name):
 
 def knowledge_miss(text):
     """An operator's fixed no-match notice is not a generated answer."""
+    info = _answer_info.get()
+    if info is not None:
+        info["source"] = "missing"
     usage = _usage.get()
     if usage is not None:
         usage.local_notice = True
@@ -105,6 +131,7 @@ def record_usage(name, result, *, internal=False):
         usage.internal_input += incoming or 0
         usage.internal_output += outgoing or 0
     else:
+        usage.started = True
         usage.model = name
         usage.input_tokens = incoming
         usage.output_tokens = outgoing
@@ -193,6 +220,11 @@ def chat(port, model, system, question, timeout, num_predict, temperature, keep_
     return _chat_verified(port, model, system, question, timeout, num_predict, temperature, keep_alive, think=think)
 
 
+def _tag(name):
+    """Only the omitted default tag is interchangeable. Keep registry, namespace and explicit tags."""
+    return name if ":" in name.rsplit("/", 1)[-1] else name + ":latest"
+
+
 def _chat_verified(port, model, system, question, timeout, num_predict, temperature, keep_alive, *, think=None):
     """Called immediately after checking the exact local endpoint, model and thinking mode."""
     usage = _usage.get()
@@ -206,17 +238,31 @@ def _chat_verified(port, model, system, question, timeout, num_predict, temperat
                "options": {"num_predict": num_predict, "temperature": temperature}}
     if think is not None:
         payload["think"] = think
-    status, raw = _call(port, "POST", "/api/chat", payload, timeout)
+    # Count a main generation even when its answer is later rejected or lost to a timeout.
+    # A failed /show, an explicit HTTP refusal or a language helper alone spends no question.
+    main = usage is not None and not usage._helper
+    try:
+        status, raw = _call(port, "POST", "/api/chat", payload, timeout)
+    except ModelError as error:
+        if main and error.code == "timeout":
+            usage.started = True
+        raise
     if status == 404:
         raise ModelError("no_model", "Ollama has no model named %s" % model, False)
     if status != 200:
         # 5xx and 429 are the server's state, which can change; 4xx is the request, which will not.
         raise ModelError("http_%d" % status, "Ollama answered HTTP %d" % status, status >= 500 or status == 429)
+    if main:
+        usage.started = True
     result = _json(raw, "the answer")
     remote = _elsewhere(result)
     if remote is not None:
         # The model changed between the two calls: this question has left, and an answer from elsewhere is not used.
         raise ModelError("cloud", "Ollama answered from its cloud (%s), not from this machine" % remote, False)
+    if isinstance(result, dict) and "model" in result:
+        reported = result["model"]
+        if not isinstance(reported, str) or not reported or _tag(reported) != _tag(model):
+            raise ModelError("invalid", "Ollama reported a different model for this answer", False)
     message = result.get("message") if isinstance(result, dict) else None
     if not isinstance(message, dict) or result.get("done") is not True:
         raise ModelError("incomplete", "the answer from Ollama is not a finished message", True)

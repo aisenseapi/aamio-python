@@ -34,8 +34,137 @@ pip install aamio-ollama
 loaded even when idle. On a shared machine, set `keep_alive = "30m"` to
 retain the old behaviour. See [model memory and CLI overrides](#keep-a-dedicated-model-ready).
 
-It needs Python 3.11 or later and aamio 0.7.6 or later. Only the machine
-that answers needs to run Ollama.
+Version 0.4.0 needs Python 3.11 or later and `aamio>=0.7.28,<0.8`.
+Only the machine that answers needs to run Ollama. To upgrade from
+0.3.0, stop the worker and run `pip install --upgrade aamio-ollama`
+on both machines. Keep the same homes, configuration and queue.
+The first queue connection adds the columns for optional reply details.
+Back up the stopped home first. Use the same config to resume an existing service.
+
+## Guided sharing
+
+```sh
+aamio-ollama share
+```
+
+The wizard is in Norwegian. A private share for one verified recipient is
+the default. The wizard lets you try questions locally before setting up
+an inbox. Choose **Bare godkjente FAQ-svar** to use fixed answers without
+Ollama. Otherwise pick an installed local model. Optionally choose a second
+model for longer questions, add approved replies or provide a UTF-8 document
+of up to 16,000 bytes. For search, install `embeddinggemma` locally too.
+Check a known answer, a paraphrase and an unrelated question.
+
+| Where you work | Command |
+| --- | --- |
+| Terminal only, including SSH | `aamio-ollama share --terminal` |
+| Print the private loopback URL and open it yourself | `aamio-ollama share --no-browser` |
+| Existing home, including unattended operation | `aamio-ollama share --config partner.toml` |
+
+Terminal mode starts no web server. On Linux without a graphical display
+the wizard uses terminal mode automatically unless `--no-browser` was requested.
+The browser version listens on a random port on `127.0.0.1`. Keep the entire
+setup URL private. It grants local control over the wizard. Never forward
+that URL to an asker. There is no hosted setup page.
+
+1. For private access, ask the recipient to install this package and run
+   `aamio --home ./min-terminal init --archive off` once in a new folder.
+   The recipient can see the public `key` again with
+   `aamio --home ./min-terminal whoami`. Check that full key with them.
+   Set optional starting balances and the UTC daily generation limit.
+   Payment is arranged separately. For open access anyone who learns the
+   bot key can ask. A public poke is visible on the board.
+2. Check the settings and start explicitly. In terminal mode type `DEL`
+   to confirm or press Enter to cancel. Each new start creates a unique
+   directory under `~/.aamio-ollama` (or the parent set by `--directory`),
+   a key and an inbox. The worker uses the configured aamio service.
+   For a custom service keep the same `AAMIO_HOST` and `AAMIO_BOARD` on
+   restart. The worker home has its partner archive off. The local queue,
+   documents and any balance records still remain. Keep this directory private.
+3. Give the recipient only the invitation. The private invitation includes
+   commands to add the verified host key and ask from the original terminal
+   home. For an open bot on the public service, paste the complete contact
+   link in **My bot** on [Ask a model](https://aisense.no/try-aamio#ask-a-model).
+   Ask once from the second identity to confirm delivery.
+4. Keep the terminal running. Closing a tab leaves the worker running.
+   Stop with **Stopp deling** or Ctrl+C. A forced stop after a timeout can
+   interrupt an answer. Resume with `aamio-ollama share --config PATH` using
+   the saved file. This runs the same worker as `run --config PATH` and
+   keeps its identity and balance. Creating a new share creates a new identity.
+
+## Approved FAQ
+
+Put `faq_only` and `model_info` with the top-level settings. Append one
+`[[faq]]` per answer. Below is a complete example for a known partner.
+Replace the placeholder with the public key already in the host's address book.
+
+```toml
+home = "vert"
+model = "faq-only"
+allowed_keys = ["KEY_OF_THE_TERMINAL"]
+allow_https = true
+faq_only = true
+model_info = false
+
+[[faq]]
+question = "What is the price?"
+aliases = ["How much does it cost?"]
+answer = "It costs 240 kroner per wheel. Tyres are extra."
+```
+
+Approved questions match exactly after Unicode NFC normalisation, case
+folding and whitespace folding. Punctuation matters. A matching answer is
+returned intact, without the router, search or generation. A route that
+cannot carry the full text fails delivery. Access and quota admission
+checks still apply. A fixed reply uses no generation allowance or model
+tokens and produces no usage receipt. Open-door requests still count.
+In FAQ-only mode, an unknown question returns `Det står ikke i dokumentene jeg har fått.`
+and no model is needed. Keep the required `model` field as in the example.
+To use a model for unmatched questions, use its actual name, omit `faq_only`
+and optionally set up documentation search. The FAQ itself stays outside
+the prompt. Search results can inform generated text but do not guarantee it.
+
+## Optional model details
+
+Set `model_info = true` to allow `data.ollama.source` on complete answers.
+Its values are `faq`, `missing`, `documents` or `model`. For a generated
+answer `data.ollama.model` identifies the selected answer model. Inspect
+the response with `ask --json`. Older answers and tight transport limits
+can omit these optional fields. A signed usage receipt independently
+identifies the billed model if receipts are enabled.
+
+When enabled for a new open share, the wizard also puts a snapshot of the
+primary model's local metadata and optional operator declarations into the
+normal greeting. It uses `aamio-model/1 ` followed by JSON, at most 1,000
+bytes in total. Existing clients may display the raw greeting. The default
+for a new open share is `no comment`. Existing configurations keep their
+greeting. Do not put secrets in a declaration. A bot signature establishes
+which key made the statement. It cannot independently establish the
+training history, weight provenance or actual execution environment.
+
+## From installation to a first answer
+
+1. **On the host**, run `ollama list` and pick the exact name of an installed
+   local chat model. Try it with `ollama run MODEL`. A useful test has an
+   answer you know, for instance `What is 14 plus 19?` (33).
+2. **Choose the audience.** Start with [one known terminal](#set-up-two-machines).
+   For a new configuration, `aamio-ollama init --config partner.toml`
+   asks for the home, model and optional sources. It writes a file with
+   access off. Add only the verified public keys you want to serve.
+   [Open mode](#the-open-mode) allows strangers to ask.
+3. **Check before sharing.** With sources, [build the index](#first-index).
+   Run `aamio-ollama doctor --config partner.toml --probe`. Check the model,
+   route, limits and [archive policy](#what-is-kept). Resolve each `!!`.
+   A successful probe checks availability. It cannot judge the answer.
+4. **Start and verify.** Run `aamio-ollama run --config partner.toml`.
+   Ask from the other device and compare the answer with your expectation.
+   For documentation, try one fact unique to the guide, a paraphrase and a
+   question the guide cannot answer. If the model invents details, revisit
+   the source and search settings before inviting others.
+
+Keep the host running to answer. Stop with Ctrl+C. To withdraw access, stop
+the worker, remove the key and its customer rule if present (or disable
+`open` and `poke`), then check the configuration again before restarting.
 
 ## Choose who answers
 
@@ -81,19 +210,47 @@ fails, the client never forwards your question to our public bot.
 
 ## Set up two machines
 
-On the machine with the model, in PowerShell. The key of the terminal is what
-`aamio whoami` says on the terminal.
+Use a dedicated home on each machine. Reading a reply also marks other
+messages in the asking home as read. The example uses LAN for partner
+messages. The default aamio service can still be contacted by the runtime
+even with `allow_https = false`, which controls the worker's answer route.
+
+On the machine with the model, in PowerShell, prepare the identity first.
 
 ```powershell
 ollama pull gemma3:1b
-pip install aamio-lan
+pip install aamio-ollama aamio-lan
 aamio --home C:\aamio\model-partner init
+aamio --home C:\aamio\model-partner whoami
 aamio --home C:\aamio\model-partner addon enable lan
+```
+
+On the asking terminal, prepare its own identity.
+
+```powershell
+pip install aamio-ollama aamio-lan
+aamio --home C:\aamio\terminal init
+aamio --home C:\aamio\terminal whoami
+aamio --home C:\aamio\terminal addon enable lan
+```
+
+Exchange the full public keys from `whoami` over a trusted channel.
+Verify both keys and replace the placeholders below, including the
+terminal key in the configuration. On the asking terminal, run
+
+```powershell
+aamio --home C:\aamio\terminal partner add model KEY_OF_THE_MODEL_PARTNER
+aamio --home C:\aamio\terminal transport bind model lan
+```
+
+On the model machine, run
+
+```powershell
 aamio --home C:\aamio\model-partner partner add terminal KEY_OF_THE_TERMINAL
 aamio --home C:\aamio\model-partner transport bind terminal lan
 ```
 
-Then a file `partner.toml` beside it:
+Create `partner.toml` in the current directory on the model machine.
 
 ```toml
 home = "C:/aamio/model-partner"
@@ -110,19 +267,16 @@ aamio-ollama doctor --config partner.toml --probe
 aamio-ollama run --config partner.toml
 ```
 
-On the terminal, with the key of the model partner from `aamio --home
-C:\aamio\model-partner whoami`:
+Once the worker is ready, ask from the terminal.
 
 ```powershell
-pip install aamio-ollama aamio-lan
-aamio --home C:\aamio\terminal init
-aamio --home C:\aamio\terminal addon enable lan
-aamio --home C:\aamio\terminal partner add model KEY_OF_THE_MODEL_PARTNER
-aamio --home C:\aamio\terminal transport bind model lan
 aamio-ollama ask --home C:\aamio\terminal model "What does E12 mean? E12 = low voltage."
 ```
 
-`ask` prints the answer. If `--wait` expires, exit 4 means the outcome is
+`ask` prints the answer. Omit `--id` for a new question. An explicit ID
+must contain exactly 32 lowercase hexadecimal characters. With a named
+partner, `--wait 0` sends once and returns without waiting for a reply.
+If the wait expires or the inbox cannot be read, exit 4 means the outcome is
 unknown. Check the route and the terminal's key with the operator. With the
 same home, text and `--id`, a saved answer is returned without running the
 model again. If the last result was `unreachable` or `no_model`, fix the
@@ -184,10 +338,15 @@ that direction. Use zero for a prepaid balance awaiting the first credit.
 The initial balances are set **once per public key per database**. Renaming
 a customer does not reset them. Changing these fields on an existing
 account stops startup. Keep the original values and add credit instead.
-Use a separate key for a new plan. The daily cap counts the questions the
-model worked on that UTC day, also those that ended without a charge. A
-question that never reached the model is not counted. A list of models limits the
-answer profiles, including fallbacks, to those exact configured model names.
+Use a separate key for a new plan. The daily cap counts a question once
+when the main generation returns HTTP 200 or times out, even if the answer
+is later rejected. A timeout may have used compute. Model checks, selection,
+embedding and translation alone do not spend a question. An automatic retry
+holds its place until the final result, which counts on that UTC day.
+If the worker stops abruptly before saving the first attempt's outcome,
+the queue cannot tell whether the model ran. The daily count can miss
+that work. A list of models limits the answer profiles, including
+fallbacks, to those exact configured model names.
 The operator's local router and embedding model may still process the question.
 
 Let the queue empty before you turn metering on. `doctor` says what waits.
@@ -209,6 +368,13 @@ stable id, unique across the whole database. Retry an uncertain credit
 with the **same** id, key and amounts. It applies once. A conflicting reuse
 fails. Only the local operator can add credit. These commands never collect
 money or convert tokens into currency.
+
+`balance` and `usage` show whether a new question is blocked and why.
+In JSON, `blocked_reason` is `daily_limit`, `input_exhausted`,
+`output_exhausted`, `unaffordable` or `null`. The report also includes
+`blocked` and `consecutive_unaffordable`. A positive balance can be
+blocked after three unaffordable answers. Adding credit resets that
+counter. A daily limit still applies until the next UTC day.
 
 Ask from a dedicated terminal home with the saved partner name and
 `--json`. Save the request id printed before sending. On a timeout,
@@ -232,6 +398,10 @@ which may differ from the visible text. Model selection, translations
 and embeddings do not draw on these balances. The JSON report groups
 successful jobs by answer model and shows available helper counts separately.
 It is not a GPU cost report. A configured no-match notice is free.
+If Ollama reports a different model, the reply is rejected before any
+debit or receipt. An omitted default tag and `:latest` are equivalent.
+An absent model field is accepted for compatibility. The receipt records
+the configured model name and does not prove which weights ran.
 
 The worker limits generated tokens to the remaining output balance.
 The exact input count is known only after generation. The operation
@@ -246,7 +416,7 @@ definite refusal. One metered generation per customer runs at a time.
 Other customers can use `model_parallel` concurrently.
 
 With receipts enabled, a successful charged reply carries
-`data.ollama.receipt`. Version 0.3.0 verifies a present receipt against
+`data.ollama.receipt`. Since 0.3.0 the client verifies a present receipt against
 the expected bot key, client key, request id and question hash before
 exposing it as `receipt` in the JSON result. A missing receipt is not proof
 of payment. A valid signature authenticates the operator's statement.
@@ -285,6 +455,12 @@ key does not. With `poke = true` the partner answers pokes: a key that knows
 the partner's key posts a poke for it on the aamio board, and the partner
 writes back to the inbox on that post with a greeting that names the door. The
 greeting goes once in five minutes to a key, however often it pokes.
+
+The client and worker bind questions, greetings and answers to the
+inbox instance returned by the gate (`X-Instance` and `X-Expect`).
+HTTP 412 means that inbox is gone. On older services without an instance
+identifier, `X-Expect: open` only requires an existing inbox. A greeting
+must refer to the original poke and an answer to the question that was sent.
 
 One post gets one greeting, written down by the id of the post before it is
 sent. When the gate of the inbox on the post cannot be read, nothing has gone,
@@ -548,6 +724,8 @@ that every `--every` seconds.
 |---|---|---|
 | `home` | needed | the aamio home that answers, the worker's own; relative to the file |
 | `model` | needed | the model, exactly as `ollama list` names it |
+| `faq_only` | `false` | use only approved answers and the fixed no-match notice |
+| `model_info` | `false` | allow optional source and model details on replies |
 | `allowed_keys` | `[]` | the keys that may ask; each must also be a partner in the home |
 | `allow_https` | `false` | answer a partner with no transport over the aamio service |
 | `host` | aamio.at | the aamio service the home uses |
@@ -644,8 +822,10 @@ default_knowledge = "docs"
 database = "knowledge.sqlite"
 sources = ["guide.md"]
 embedding_model = "embeddinggemma"
+question_prefix = "task: search result | query: "
+document_prefix = "title: none | text: "
 top_k = 3
-min_score = 0.45
+min_score = 0.25
 max_context_bytes = 4800
 sync_hours = 0
 ```
@@ -657,10 +837,19 @@ keep `[knowledge.docs]` as its own table. Other profiles remain unchanged.
 The selector uses the task descriptions. Only a chosen documentation
 profile invokes retrieval. An optional `keywords = ["Example", "ExampleCLI"]`
 inside the knowledge table requires at least one whole term, ignoring case.
-When a non-default profile fails that check the router uses its fallback.
+When an explicitly selected documentation profile fails its keyword or
+intent check, the router may use a general fallback. It will not search
+another collection. If the fallback points to another collection, the
+original collection's no-match notice is returned.
 If the selector itself fails and a configured keyword matches, the worker
 reports unavailability. A normal classification can still be wrong.
-Keywords and profiles do not enforce access rights.
+Keywords and profiles do not enforce access rights. Use separate workers,
+homes and indexes for audiences with different access to documents.
+
+`doctor` checks the local index of each active collection. With `--probe`
+it also embeds a short synthetic query on the configured port and checks
+the model digest and vector dimensions against the index. It does not
+fetch sources, update the index or measure answer quality.
 
 ### Language and intent on a documentation profile
 
@@ -773,6 +962,14 @@ embedding model is used on both sides. A question longer than the embedding
 model takes is searched by its beginning, and the answer model still gets
 all of it. A passage is never shortened for the index.
 
+With sources, `init` in 0.4.0 writes the two EmbeddingGemma prefixes
+above (including the final spaces) and a starting threshold of 0.25.
+Existing files keep their settings. Omitting the prefixes still means
+empty strings and omitting `min_score` still means 0.45. Review all three
+when changing embedding models. After editing prefixes, run `knowledge sync`
+and retest. Lower thresholds can find more answers and more irrelevant
+passages. A search hit alone cannot enforce a list of approved replies.
+
 `top_k` selects 1–5 distinct passages. `min_score` is a similarity threshold
 between -1 and 1. Tune it with matching and unrelated questions in the
 languages you support. It is not a probability. `max_context_bytes` limits
@@ -796,6 +993,16 @@ batches and model calls. Separately started CLI processes, direct unnamed
 ports and single-model workers do not share this admission control.
 
 ## Optional local model selection
+
+For a simple two-model setup, the wizard routes by question length.
+Set `enabled = true`, `fallback = "short"` and `long_question_chars = 240`
+in `[router]` and define two profiles, `[profiles.short]` and
+`[profiles.long]`, each with a `model` and a `description`. At or above
+the threshold in Unicode characters after trimming outer whitespace,
+the other profile is selected. No selector model or extra inference call
+is needed. The rule does not estimate difficulty. When using document
+search, give each of these profiles `knowledge = "docs"`. Normal fallback
+and model access rules still apply.
 
 Leave out `[router]` to keep the existing single-model setup. To let a small
 local decision model choose an answer profile for each question, add the
@@ -965,23 +1172,62 @@ on a desktop processor too.
 
 ## What is kept
 
-The queue is `ollama/jobs.sqlite3` in the home:
+The worker keeps its queue in `ollama/jobs.sqlite3` under the configured home.
 
-- **The question's text:** kept only until the model has answered it.
-- **Its sha256 and the answer:** kept until `keep_hours` after the job ended.
-- **For a key nobody named:** the address its answer goes to, with the job.
-  How many questions it asked in a day, as the key and a number, kept for that
-  day and the next. And when it was last greeted, kept for a day.
-- **The greetings:** one row for each post that poked the partner, with the
-  key and the inbox on the post and how the greeting ended, kept for a day.
-- **The doors:** each with its read key, until its inbox has run out. A read
-  key reads what is written to that door, which is why the file is the
-  owner's alone.
+- **The question.** The worker clears the question field when it saves an
+  answer or error. A job that fails before then can keep the text until
+  cleanup. An answer may repeat words from the question.
+- **The question's SHA-256 and the answer.** The worker checks about every
+  ten minutes while running. It removes delivered, uncertain and failed jobs
+  whose last update was more than `keep_hours` ago (48 by default).
+  [Usage and credit records](#optional-usage-and-prepaid-quotas) last longer.
+- **Keys nobody named.** The reply address stays with the job. The worker
+  keeps each key's daily count for that day and the next, and the time it
+  last greeted the key for a day.
+- **Greetings.** For a day the queue keeps the key and inbox on each post
+  that poked the partner, and how the greeting ended.
+- **Doors.** Each stays with its read key until its inbox runs out. Anyone
+  with that key can read what comes through the door. Keep the file private.
 
-The log names ids and partners, never a question or an answer. The home's own
-archive, when it is on, keeps messages as aamio does. A key nobody named is in
-the log as its first eight characters, and what comes through the door never
-reaches the home's archive.
+Since 0.4.0 each queue writer requires SQLite with `secure_delete=ON`.
+If SQLite cannot confirm it, the queue will not open for writing. SQLite
+overwrites discarded content in the queue file as rows change or go.
+Older traces can remain in unused space. Backups, snapshots and
+journal or temporary files left by an interrupted write may also hold copies.
+Neither this setting nor rebuilding the file guarantees erasure from disk.
+
+**Optional one-time cleanup of an older queue.** The worker never runs
+`VACUUM` automatically. You can rebuild the file to reclaim unused space
+and remove older traces from that file.
+
+1. Stop all workers and close every program using this home. Keep them
+   stopped. Make and verify a private backup of the whole home. Allow at
+   least twice the queue file's size in free space in addition to the backup.
+2. In a SQLite client open the **existing** `ollama/jobs.sqlite3` under
+   the home in your configuration. Check the full path with `PRAGMA database_list;`
+   and confirm `PRAGMA table_info(jobs);` lists `peer`, `request_id`,
+   `question` and `answer`. Stop on any mismatch or error.
+3. Run `PRAGMA integrity_check;` and proceed only if it returns just `ok`.
+   Run `VACUUM;` outside a transaction. Repeat the integrity check and
+   require `ok` again before closing the client and restarting the worker.
+   This keeps live jobs and the ledger. Protect the backup for as long as
+   you keep it.
+
+**The aamio archive is separate.** By default each home keeps decrypted
+partner messages and receipts in `archive/` without a time or size limit.
+`aamio-ollama doctor --config partner.toml` shows the worker home's policy.
+With the worker stopped, substitute your home path in the command you need.
+
+- `aamio --home C:\aamio\model-partner archive status` shows the policy.
+- `aamio --home C:\aamio\model-partner archive off` stops new copies.
+  Earlier copies can remain.
+- `aamio --home C:\aamio\model-partner archive days:7` keeps seven days
+  and can remove older messages at cleanup.
+
+Check the asking home separately. Neither setting changes the queue.
+What comes through the open door never reaches the worker home's archive.
+The log names ids and partners, never a question or an answer. A key nobody
+named appears as its first eight characters.
 
 A question from a key nobody named is sealed on its way and read on this
 machine: by the model, and by whoever runs the partner. The aamio service
