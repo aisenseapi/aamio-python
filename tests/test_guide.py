@@ -168,6 +168,23 @@ def test_a_file_that_fails_is_told_under_what_was_verified(world, tmp_path):
   The guide itself is verified. Do not follow a file that is not."""
 
 
+def test_a_second_look_does_not_take_the_first_ones_note_for_an_older_check(world, tmp_path):
+    made = world(CASES["a file it names, changed"])
+    answer = guide.verify(str(tmp_path / "home"), True)
+    assert made.asked.count(guide.ORIGIN + guide.GUIDE) == 2 and answer["error_code"] == "file_changed"
+    assert answer["history"]["first"] is True and answer["history"]["saved"] is True
+    assert guide.verify(str(tmp_path / "home"), True)["history"]["first"] is False
+
+
+def test_which_domains_were_quiet_is_said(world, tmp_path):
+    world(CASES["two domains, two with none and one with other keys"])
+    answer = guide.verify(str(tmp_path / "home"))
+    assert answer["dns"]["domains"] == {"aamio.at": "match", "aamio.no": "none", "aamio.pl": "differs", "aamio.org": "match", "aamio.la": "none"}
+    assert answer["error"].endswith("No record came from aamio.no, aamio.la") and "Do not follow" not in answer["fix"]
+    world(CASES["two domains, and three that do not answer"])
+    assert guide.verify(str(tmp_path / "home"))["dns"]["domains"]["aamio.la"] == "unanswered"
+
+
 # Two editions, one after the other.
 
 def test_a_guide_put_out_between_two_of_its_files_is_fetched_again(world, tmp_path):
@@ -233,20 +250,21 @@ def test_a_memory_that_cannot_be_read_verifies_nothing(world, tmp_path):
     assert made.asked == [], "and nothing is asked of the network for it"
 
 
-@pytest.mark.parametrize("step", ["folder", "note"])
-def test_a_memory_that_cannot_be_written_is_said(world, tmp_path, monkeypatch, step):
+@pytest.mark.parametrize("step, error", [("folder", PermissionError), ("note", PermissionError), ("folder", FileExistsError)],
+                         ids=["the folder", "the note", "a link to nowhere where the folder goes"])
+def test_a_memory_that_cannot_be_written_is_said(world, tmp_path, monkeypatch, step, error):
     world(CASES["the guide, its signatures and its proof"])
 
     def full(*_, **__):
-        raise PermissionError(13, "no")
+        raise error(1, "no")
     if step == "folder":
         monkeypatch.setattr(guide.storage, "make_private_dir", full)
     else:
         monkeypatch.setattr(guide, "open", full, raising=False)
     answer = guide.verify(str(tmp_path / "home"))
     folder = str(tmp_path / "home-guide")
-    assert answer["status"] == "verified" and answer["history"] == {"first": True, "saved": False, "folder": folder, "error": "PermissionError"}
-    assert guide.told(answer) == FIRST + "\n\n  %s could not be written (PermissionError), so the next check cannot tell an older guide from this one." % folder
+    assert answer["status"] == "verified" and answer["history"] == {"first": True, "saved": False, "folder": folder, "error": error.__name__}
+    assert guide.told(answer) == FIRST + "\n\n  %s could not be written (%s), so the next check cannot tell an older guide from this one." % (folder, error.__name__)
 
 
 # How a file is fetched.
@@ -328,15 +346,48 @@ def test_what_is_not_a_whole_file_is_none(answers, name, parts, said):
     assert str(refused.value) == said
 
 
-def test_a_server_that_never_ends_is_left(answers, monkeypatch):
+@pytest.mark.parametrize("name, start, drop", [
+    ("in the file", b"HTTP/1.1 200 OK\r\nContent-Length: 900\r\n\r\n", b"x"),
+    ("in its head", b"HTTP/1.1 200 OK\r\nX-Slow: ", b"x"),
+    ("between two pieces", b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2;x=", b"x"),
+    ("after the last piece", b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nhi\r\n0\r\nX: ", b"x"),
+    ("in answers before the answer", b"", b"HTTP/1.1 100 Continue\r\n\r\n"),
+])
+def test_a_server_that_never_ends_is_left(answers, monkeypatch, name, start, drop):
+    monkeypatch.setattr(guide, "WHOLE_SECONDS", 1, raising=False)
+    slow = answers(start, *[drop] * 400, pause=0.05)
+    began = time.monotonic()
+    with pytest.raises(ValueError) as refused:
+        guide.fetch(slow.url, 1000)
+    assert str(refused.value) == "no whole file in 1 seconds" and time.monotonic() - began < 5
+
+
+def test_a_silent_server_is_left(answers, monkeypatch):
     monkeypatch.setattr(guide, "REQUEST_SECONDS", 1)
-    slow = answers(b"HTTP/1.1 200 OK\r\nContent-Length: 900\r\n\r\n", *[b"x"] * 900, pause=0.05)
-    silent = answers(b"", pause=30)
-    for server, said in ((slow, "no whole file in 1 seconds"), (silent, "TimeoutError")):
-        began = time.monotonic()
-        with pytest.raises(ValueError) as refused:
-            guide.fetch(server.url, 1000)
-        assert str(refused.value) == said and time.monotonic() - began < 5
+    began = time.monotonic()
+    with pytest.raises(ValueError) as refused:
+        guide.fetch(answers(b"", pause=30).url, 1000)
+    assert str(refused.value) == "TimeoutError" and time.monotonic() - began < 5
+
+
+def test_a_first_address_with_nobody_there_leaves_time_for_the_next(answers, monkeypatch):
+    monkeypatch.setattr(guide, "REQUEST_SECONDS", 1)
+    server, connect = answers(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nhej"), socket.create_connection
+
+    def second(address, timeout, *more):
+        time.sleep(timeout + 0.1)       # what the library waits at an address before it takes the next one
+        return connect(address, timeout, *more)
+    monkeypatch.setattr(socket, "create_connection", second)
+    assert guide.fetch(server.url, 10) == b"hej"
+
+
+def test_a_server_that_has_not_ended_does_not_hold_the_command(answers):
+    slow = answers(b"HTTP/1.1 200 OK\r\nX-Slow: ", *[b"x"] * 600, pause=0.1)
+    code = ("import sys; sys.path.insert(0, sys.argv[1]); from aamio import guide; guide.WHOLE_SECONDS = 1\n"
+            "try:\n    guide.fetch(sys.argv[2], 10)\nexcept ValueError as error:\n    print(error)")
+    began = time.monotonic()
+    done = subprocess.run([sys.executable, "-B", "-c", code, SOURCE, slow.url], capture_output=True, text=True, timeout=50)
+    assert (done.returncode, done.stdout.strip(), done.stderr) == (0, "no whole file in 1 seconds", "") and time.monotonic() - began < 20
 
 
 def test_nobody_there_is_said_in_a_word():
@@ -475,6 +526,7 @@ def test_answers_to_other_questions_are_passed_over(name_server):
     ("a string longer than its record", lambda query: [answered(query, b"\xc0\x0c" + struct.pack(">HHIH", 16, 1, 300, 3) + b"\x09ab")]),
     ("a name that goes in a ring", lambda query: [answered(query, record([b"one"], name=struct.pack(">H", 0xC000 | len(query))))]),
     ("a name with a label of no known kind", lambda query: [answered(query, record([b"one"], name=b"\x80\0"))]),
+    ("a name with more labels than a name can have", lambda query: [answered(query, record([b"one"], name=b"\x01a" * 128 + b"\0"))]),
     ("nothing after the head", lambda query: [query[:2] + struct.pack(">HHHHH", 0x8180, 1, 1, 0, 0)]),
 ])
 def test_an_answer_that_is_none_is_not_no_record(name_server, name, reply):

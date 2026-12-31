@@ -309,17 +309,22 @@ invalid("another guide with the revision known here", "guide_conflict", known=["
 invalid("another guide with the revision aamio was released with", "guide_conflict", newest=[7, "a" * 64])
 invalid("this one and another with its revision, both known", "guide_conflict", known=["7-" + "a" * 64, "7-" + package_id(BASE)])
 
-# DNS.
+# DNS. A domain with no record says no more about the keys than one that gives no answer. One with another record speaks against them.
 case("three domains, the guide's own among them", dns=dns({"aamio.no": "gone", "aamio.org": "new"}), matching=3)
 case("three domains, and two that do not answer", dns=dns({"aamio.pl": "silent", "aamio.la": "silent"}), matching=3)
-invalid("two domains", "dns_mismatch", dns=dns({"aamio.no": "gone", "aamio.pl": "new", "aamio.la": "gone"}), matching=2)
+invalid("two domains, and three with other keys", "dns_mismatch", dns=dns({"aamio.no": "new", "aamio.pl": "new", "aamio.la": "new"}), matching=2)
 invalid("the guide's own domain with other keys", "dns_mismatch", dns=dns({"aamio.at": "new"}), matching=4)
-invalid("the guide's own domain with none", "dns_mismatch", dns=dns({"aamio.at": "gone"}), matching=4)
+case("the guide's own domain with none", "unavailable", "dns_unavailable", dns=dns({"aamio.at": "gone"}), matching=4)
 case("the guide's own domain with no answer", "unavailable", "dns_unavailable", dns=dns({"aamio.at": "silent"}), matching=4)
 case("no answer from any", "unavailable", "dns_unavailable", dns=dns({domain: "silent" for domain in DOMAINS}), matching=0)
+case("no record at any, as by a name server that knows its own network alone", "unavailable", "dns_unavailable",
+     dns=dns({domain: "gone" for domain in DOMAINS}), matching=0)
 case("two domains, and three that do not answer", "unavailable", "dns_unavailable", dns=dns({domain: "silent" for domain in DOMAINS[2:]}), matching=2)
-invalid("two domains, two others and one that does not answer: not three either way", "dns_mismatch",
-        dns=dns({"aamio.no": "new", "aamio.pl": "new", "aamio.org": "new", "aamio.la": "silent"}), matching=1)
+case("two domains, two with none and one with other keys", "unavailable", "dns_unavailable",
+     dns=dns({"aamio.no": "gone", "aamio.pl": "new", "aamio.la": "gone"}), matching=2)
+for name, state in (("does not answer", "silent"), ("has none", "gone")):
+    invalid("one domain, three with other keys and one that %s: not three either way" % name, "dns_mismatch",
+            dns=dns({"aamio.no": "new", "aamio.pl": "new", "aamio.org": "new", "aamio.la": state}), matching=1)
 AT_NAME = "_aamio-sign.aamio.at"
 for name, record, value in (("a second record beside the right one", "k2." + AT_NAME, RECORDS["k2." + AT_NAME] + ["v=aamio1; pk=" + KEYS["k1"]]),
                             ("the right record twice", "k2." + AT_NAME, RECORDS["k2." + AT_NAME] * 2),
@@ -371,6 +376,7 @@ for name, record in {
     "with a list where a number goes": changed("slot", [1], "anchor"),
     "with yes where a number goes": changed("slot", True, "anchor"),
     "with a number and a half": changed("slot", 1.5, "anchor"),
+    "with a number past those that every JSON reader has": changed("slot", 2 ** 60, "anchor"),
     "with no time": proof(BASE[SIGNED], at=None),
     "with a time of another form": proof(BASE[SIGNED], at="2027-01-15 08:02:17"),
     "with a day that is none": proof(BASE[SIGNED], at="2027-02-30T08:02:17Z"),
@@ -381,6 +387,7 @@ for name, record in {
     "signed by nobody": unsigned,
 }.items():
     invalid("proof: " + name, "proof_invalid", {PROOF_AT: compact(record)})
+case("the proof with a number in another spelling, which is the same number", files={PROOF_AT: BASE[PROOF_AT].replace('"slot":400000000', '"slot":4E+8')})
 stranger = proof(BASE[SIGNED], by=OTHER_SERVICE)
 stranger["service_signature"]["key_id"] = "test-0"
 invalid("proof: signed by the service's key for tests", "proof_invalid", {PROOF_AT: compact(stranger)})
@@ -388,7 +395,9 @@ for name, text in {"revoked": registry(status="revoked"), "gone": compact({"keys
                    "of a wrong length": registry(public_key="AAAA"), "no list": compact({"keys": "test-1"})}.items():
     invalid("the service's key: " + name, "proof_invalid", {REGISTRY: text})
 for name, files in {"no proof there": {PROOF_AT: None}, "no list of the service's keys": {REGISTRY: None}, "a page instead of the proof": {PROOF_AT: "<html>"},
-                    "a list instead of the proof": {PROOF_AT: "[]"}, "null instead of the list of keys": {REGISTRY: "null"}}.items():
+                    "a list instead of the proof": {PROOF_AT: "[]"}, "null instead of the list of keys": {REGISTRY: "null"},
+                    "a proof with NaN in it": {PROOF_AT: BASE[PROOF_AT].replace("400000000", "NaN")},
+                    "a list of keys with NaN in it": {REGISTRY: registry()[:-1] + ',"n":NaN}'}}.items():
     case("verifyum: " + name, "unavailable", "proof_unavailable", files)
 
 # What is not there.

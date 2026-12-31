@@ -142,7 +142,7 @@ def _name(data, at):
             at, jumps = (size & 0x3F) << 8 | data[at + 1], jumps + 1
             if jumps > 20:
                 raise Unanswered("the answer goes in a ring")
-        elif size > 63:
+        elif size > 63 or len(labels) > 127:
             raise Unanswered("the answer could not be read")
         elif size:
             labels.append(data[at + 1:at + 1 + size].lower())

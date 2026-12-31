@@ -27,10 +27,12 @@ import http.client
 import json
 import os
 import re
+import threading
 import time
 import urllib.error
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import TimeoutError as NotDone      # a class of its own until Python 3.11
 from datetime import datetime, timezone
 
 from nacl.exceptions import BadSignatureError
@@ -56,7 +58,8 @@ KEYS = {
 NEWEST = (2026123003, "17bc2a2496a6ce785eb86f183e44ea976fc99bbeabbf47ed45d307deb6e9f671")
 DAYS = 400
 PROOF_SECONDS = 300
-REQUEST_SECONDS = 10     # for an answer to begin, and for one file to come whole
+REQUEST_SECONDS = 10     # for one address to take the call, and for each read
+WHOLE_SECONDS = 30       # for one file to come whole
 AGAIN_SECONDS = 2        # before a guide that did not fit is fetched once more
 FILE_MOST = 2 * 1024 * 1024
 SMALL_MOST = 4096
@@ -106,8 +109,24 @@ def fetch(url, most):
     """One file whole, from a direct 200, as bytes. Nothing goes along but the request itself: no cookie, no key.
 
     Whatever is short of that is told as ValueError in a few words, and never as a file: a part of a guide is not a guide.
+    The library has a limit for each read and none for the answer, so that one is kept here.
     """
-    until = time.monotonic() + REQUEST_SECONDS
+    whole = Future()
+
+    def run():
+        try:
+            whole.set_result(_whole(url, most))
+        except Exception as error:
+            whole.set_exception(error)
+    # The command can end without this thread, where it would wait for one in a pool.
+    threading.Thread(target=run, daemon=True).start()
+    try:
+        return whole.result(WHOLE_SECONDS)
+    except NotDone:
+        raise ValueError("no whole file in %d seconds" % WHOLE_SECONDS) from None
+
+
+def _whole(url, most):
     request = urllib.request.Request(url, headers={"Accept-Encoding": "identity", "Cache-Control": "no-cache", "User-Agent": "aamio/" + __version__})
     try:
         with no_redirect_opener().open(request, timeout=REQUEST_SECONDS) as response:
@@ -116,14 +135,7 @@ def fetch(url, most):
                 raise ValueError("HTTP %d" % response.status)
             if response.headers.get("Content-Encoding", "identity").lower() != "identity" or (size is None and not response.chunked):
                 raise ValueError("an answer that cannot be read as the file it is")
-            data = b""
-            while len(data) <= most:
-                if time.monotonic() > until:
-                    raise ValueError("no whole file in %d seconds" % REQUEST_SECONDS)
-                more = response.read1(65536)
-                if not more:
-                    break
-                data += more
+            data = response.read(most + 1)
     except urllib.error.HTTPError as error:
         error.close()
         raise ValueError("HTTP %d" % error.code) from None
@@ -200,28 +212,39 @@ def _named(text):
 
 
 def _domain(domain):
-    """match, differs or unanswered: whether a domain names the three keys in DNS, each in one record of its own."""
+    """match when a domain names the three keys in DNS, each in one record of its own, and differs, none or unanswered if not."""
     wanted = {"_aamio-sign." + domain: POLICY}
     wanted.update(("%s._aamio-sign.%s" % (slot, domain), "v=aamio1; pk=" + key) for slot, key in KEYS.items())
     for name, value in wanted.items():
         try:
-            if dnstxt.txt(name) != [value.encode("ascii")]:
-                return "differs"
+            found = dnstxt.txt(name)
+            if found != [value.encode("ascii")]:
+                return "differs" if found else "none"
         except OSError:
             return "unanswered"
     return "match"
 
 
 def _agreed(states):
-    """The domains that name the keys, when they are enough and the guide's own is one of them."""
+    """Nothing when the domains that name the keys are enough and the guide's own is one of them.
+
+    A domain with no record says no more about the keys than one that gives no answer. Another record speaks against them.
+    """
     agree = [domain for domain in DOMAINS if states[domain] == "match"]
-    could = [domain for domain in DOMAINS if states[domain] != "differs"]
+    quiet = [domain for domain in DOMAINS if states[domain] in ("none", "unanswered")]
     if len(agree) >= DOMAINS_NEEDED and DOMAINS[0] in agree:
-        return agree
+        return
     said = "%d of the %d domains name the three keys in DNS, and it takes %d with %s among them" % (len(agree), len(DOMAINS), DOMAINS_NEEDED, DOMAINS[0])
-    if len(could) >= DOMAINS_NEEDED and DOMAINS[0] in could:
-        raise Stopped("unavailable", "dns_unavailable", said + ". The others gave no answer", TRY_AGAIN)
+    if len(agree + quiet) >= DOMAINS_NEEDED and DOMAINS[0] in agree + quiet:
+        raise Stopped("unavailable", "dns_unavailable", said + ". No record came from " + ", ".join(quiet),
+                      "Nothing is verified. Try again in a while, or from another network.")
     raise _bad("dns_mismatch", said, "Do not follow the guide. Try from another network, and update aamio, in case the keys are new.")
+
+
+def _number(text):
+    """A number with a point or an exponent, as JavaScript has it too: 2.0 is 2."""
+    value = float(text)
+    return int(value) if value.is_integer() else value
 
 
 def _verifyum(url):
@@ -230,7 +253,8 @@ def _verifyum(url):
     except ValueError as error:
         raise Stopped("unavailable", "proof_unavailable", "Verifyum gave no proof to check: %s" % error, TRY_AGAIN) from None
     try:
-        found = json.loads(said.decode("utf-8"))
+        # NaN and Infinity are no JSON, and int refuses them.
+        found = json.loads(said.decode("utf-8"), parse_float=_number, parse_constant=int)
     except (ValueError, RecursionError):
         found = None
     if not isinstance(found, dict):
@@ -247,7 +271,7 @@ def _proof(signed, link, issued):
     proof = _verifyum("https://%s.verifyum.com/.well-known/verifyum.json" % proof_id)
     by, anchor = proof.pop("service_signature", None), proof.get("anchor")
     if not (set(proof) == PROOF_FIELDS and isinstance(anchor, dict) and set(anchor) == ANCHOR_FIELDS
-            and all(type(value) in (str, int) for name, value in (*proof.items(), *anchor.items()) if name != "anchor")
+            and all(type(value) is str or type(value) is int and abs(value) < 2 ** 53 for name, value in (*proof.items(), *anchor.items()) if name != "anchor")
             and proof["schema"] == "https://verifyum.com/schema/proof-v2.json" and proof["protocol"] == "verifyum" and proof["version"] == 2
             and proof["proof_id"] == proof_id and proof["commitment"] == "sha256:" + commitment
             and anchor["provider"] == "solana" and anchor["network"] == "mainnet-beta" and anchor["status"] == "finalized"
@@ -288,21 +312,22 @@ def _known(folder):
 
 
 def _remember(folder, revision, package, digest):
-    """One file for one guide, and its name says it all, so two checks at once need no lock. The error, when there was one."""
+    """One file for one guide, and its name says it all, so two checks at once need no lock. The error, when it is not there."""
+    note = os.path.join(folder, "%d-%s" % (revision, package))
     try:
         storage.make_private_dir(folder)
-        with open(os.path.join(folder, "%d-%s" % (revision, package)), "x", encoding="ascii") as handle:
+        with open(note, "x", encoding="ascii") as handle:
             handle.write('{"revision":%d,"package_id":"%s","shake256":"%s","verified_at":"%s"}\n' % (revision, package, digest, moment(clock())))
         storage.sync_dir(folder)
-    except FileExistsError:
-        pass
     except OSError as error:
-        return type(error).__name__
+        if not os.path.exists(note):
+            return type(error).__name__
     return None
 
 
-def _once(answer, folder, everything):
+def _once(answer, began, folder, everything):
     known = _known(folder)
+    began.setdefault("first", not known)
     text, signed, link = _file(GUIDE, FILE_MOST), _file(SIGNED, SMALL_MOST), _file(LINK, SMALL_MOST)
     revision, issued, expires, digest, slots = _signed(text, signed)
     if _lines(text, _HOST) != HOSTS:
@@ -335,7 +360,7 @@ def _once(answer, folder, everything):
     if {package, *known.get(revision, ()), *(NEWEST[1:] if revision == NEWEST[0] else ())} != {package}:
         raise _bad("guide_conflict", "two different guides are signed as revision %d" % revision,
                    "Do not follow either. Wait for a higher revision, and tell support@aisense.no.")
-    answer["history"] = {"first": not known, "saved": unsaved is None, "folder": folder, **({"error": unsaved} if unsaved else {})}
+    answer["history"] = {"first": began["first"], "saved": unsaved is None, "folder": folder, **({"error": unsaved} if unsaved else {})}
     answer["files"] = {path: {"status": "verified", "sha256": part.hexdigest()} for path, part in zip((GUIDE, SIGNED, LINK), parts)}
     if everything:
         _others(answer["files"], _named(text))
@@ -366,10 +391,11 @@ def verify(home, everything=False):
     The status is that of all that was asked for. files is there when the guide itself is verified, and says how each
     file stands. sha256 is what the file has to have, so a copy fetched on its own can be compared with it.
     """
+    began = {}
     for again in (True, False):
         found, answer = {}, {"status": "verified"}
         try:
-            _once(found, folder_of(home), everything)
+            _once(found, began, folder_of(home), everything)
         except Stopped as stop:
             answer = {"status": stop.status, "error": str(stop), "error_code": stop.code, "fix": stop.fix}
         # A new guide can come out between two of the files, and then they do not fit each other. Twice is no accident.

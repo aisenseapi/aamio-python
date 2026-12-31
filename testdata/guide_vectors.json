@@ -738,14 +738,22 @@
    "matching": 3
   },
   {
-   "name": "two domains",
+   "name": "two domains, and three with other keys",
    "status": "invalid",
    "error_code": "dns_mismatch",
    "dns": {
-    "_aamio-sign.aamio.no": [],
-    "k1._aamio-sign.aamio.no": [],
-    "k2._aamio-sign.aamio.no": [],
-    "k3._aamio-sign.aamio.no": [],
+    "_aamio-sign.aamio.no": [
+     "v=aamio1; alg=Ed448; threshold=2; keys=x"
+    ],
+    "k1._aamio-sign.aamio.no": [
+     "v=aamio1; pk=WiVctkxOU8CpJ1dmw4KtJI-edmd7mKxCY7oOMGyoH6iVlSTRp2uVKc5craex0XFqlVQdTQEzD3mx"
+    ],
+    "k2._aamio-sign.aamio.no": [
+     "v=aamio1; pk=7B2lrfjGye1vCZ2LXDAGLD85mcOw2vBXFnkBZLF2HFcO7Nk6w5io2xBxpEDhZdoHzftP82tHVicx"
+    ],
+    "k3._aamio-sign.aamio.no": [
+     "v=aamio1; pk=s3Q7yNX0sRq6dU5x1CCx4hNIMZO4lyN61di7UVT2R6-U1Wcvna8r0msRoV5k8y4nTqhTo1AEx0Ox"
+    ],
     "_aamio-sign.aamio.pl": [
      "v=aamio1; alg=Ed448; threshold=2; keys=x"
     ],
@@ -758,10 +766,18 @@
     "k3._aamio-sign.aamio.pl": [
      "v=aamio1; pk=s3Q7yNX0sRq6dU5x1CCx4hNIMZO4lyN61di7UVT2R6-U1Wcvna8r0msRoV5k8y4nTqhTo1AEx0Ox"
     ],
-    "_aamio-sign.aamio.la": [],
-    "k1._aamio-sign.aamio.la": [],
-    "k2._aamio-sign.aamio.la": [],
-    "k3._aamio-sign.aamio.la": []
+    "_aamio-sign.aamio.la": [
+     "v=aamio1; alg=Ed448; threshold=2; keys=x"
+    ],
+    "k1._aamio-sign.aamio.la": [
+     "v=aamio1; pk=WiVctkxOU8CpJ1dmw4KtJI-edmd7mKxCY7oOMGyoH6iVlSTRp2uVKc5craex0XFqlVQdTQEzD3mx"
+    ],
+    "k2._aamio-sign.aamio.la": [
+     "v=aamio1; pk=7B2lrfjGye1vCZ2LXDAGLD85mcOw2vBXFnkBZLF2HFcO7Nk6w5io2xBxpEDhZdoHzftP82tHVicx"
+    ],
+    "k3._aamio-sign.aamio.la": [
+     "v=aamio1; pk=s3Q7yNX0sRq6dU5x1CCx4hNIMZO4lyN61di7UVT2R6-U1Wcvna8r0msRoV5k8y4nTqhTo1AEx0Ox"
+    ]
    },
    "matching": 2
   },
@@ -787,8 +803,8 @@
   },
   {
    "name": "the guide's own domain with none",
-   "status": "invalid",
-   "error_code": "dns_mismatch",
+   "status": "unavailable",
+   "error_code": "dns_unavailable",
    "dns": {
     "_aamio-sign.aamio.at": [],
     "k1._aamio-sign.aamio.at": [],
@@ -838,6 +854,34 @@
    "matching": 0
   },
   {
+   "name": "no record at any, as by a name server that knows its own network alone",
+   "status": "unavailable",
+   "error_code": "dns_unavailable",
+   "dns": {
+    "_aamio-sign.aamio.at": [],
+    "k1._aamio-sign.aamio.at": [],
+    "k2._aamio-sign.aamio.at": [],
+    "k3._aamio-sign.aamio.at": [],
+    "_aamio-sign.aamio.no": [],
+    "k1._aamio-sign.aamio.no": [],
+    "k2._aamio-sign.aamio.no": [],
+    "k3._aamio-sign.aamio.no": [],
+    "_aamio-sign.aamio.pl": [],
+    "k1._aamio-sign.aamio.pl": [],
+    "k2._aamio-sign.aamio.pl": [],
+    "k3._aamio-sign.aamio.pl": [],
+    "_aamio-sign.aamio.org": [],
+    "k1._aamio-sign.aamio.org": [],
+    "k2._aamio-sign.aamio.org": [],
+    "k3._aamio-sign.aamio.org": [],
+    "_aamio-sign.aamio.la": [],
+    "k1._aamio-sign.aamio.la": [],
+    "k2._aamio-sign.aamio.la": [],
+    "k3._aamio-sign.aamio.la": []
+   },
+   "matching": 0
+  },
+  {
    "name": "two domains, and three that do not answer",
    "status": "unavailable",
    "error_code": "dns_unavailable",
@@ -858,7 +902,35 @@
    "matching": 2
   },
   {
-   "name": "two domains, two others and one that does not answer: not three either way",
+   "name": "two domains, two with none and one with other keys",
+   "status": "unavailable",
+   "error_code": "dns_unavailable",
+   "dns": {
+    "_aamio-sign.aamio.no": [],
+    "k1._aamio-sign.aamio.no": [],
+    "k2._aamio-sign.aamio.no": [],
+    "k3._aamio-sign.aamio.no": [],
+    "_aamio-sign.aamio.pl": [
+     "v=aamio1; alg=Ed448; threshold=2; keys=x"
+    ],
+    "k1._aamio-sign.aamio.pl": [
+     "v=aamio1; pk=WiVctkxOU8CpJ1dmw4KtJI-edmd7mKxCY7oOMGyoH6iVlSTRp2uVKc5craex0XFqlVQdTQEzD3mx"
+    ],
+    "k2._aamio-sign.aamio.pl": [
+     "v=aamio1; pk=7B2lrfjGye1vCZ2LXDAGLD85mcOw2vBXFnkBZLF2HFcO7Nk6w5io2xBxpEDhZdoHzftP82tHVicx"
+    ],
+    "k3._aamio-sign.aamio.pl": [
+     "v=aamio1; pk=s3Q7yNX0sRq6dU5x1CCx4hNIMZO4lyN61di7UVT2R6-U1Wcvna8r0msRoV5k8y4nTqhTo1AEx0Ox"
+    ],
+    "_aamio-sign.aamio.la": [],
+    "k1._aamio-sign.aamio.la": [],
+    "k2._aamio-sign.aamio.la": [],
+    "k3._aamio-sign.aamio.la": []
+   },
+   "matching": 2
+  },
+  {
+   "name": "one domain, three with other keys and one that does not answer: not three either way",
    "status": "invalid",
    "error_code": "dns_mismatch",
    "dns": {
@@ -902,6 +974,54 @@
     "k1._aamio-sign.aamio.la": null,
     "k2._aamio-sign.aamio.la": null,
     "k3._aamio-sign.aamio.la": null
+   },
+   "matching": 1
+  },
+  {
+   "name": "one domain, three with other keys and one that has none: not three either way",
+   "status": "invalid",
+   "error_code": "dns_mismatch",
+   "dns": {
+    "_aamio-sign.aamio.no": [
+     "v=aamio1; alg=Ed448; threshold=2; keys=x"
+    ],
+    "k1._aamio-sign.aamio.no": [
+     "v=aamio1; pk=WiVctkxOU8CpJ1dmw4KtJI-edmd7mKxCY7oOMGyoH6iVlSTRp2uVKc5craex0XFqlVQdTQEzD3mx"
+    ],
+    "k2._aamio-sign.aamio.no": [
+     "v=aamio1; pk=7B2lrfjGye1vCZ2LXDAGLD85mcOw2vBXFnkBZLF2HFcO7Nk6w5io2xBxpEDhZdoHzftP82tHVicx"
+    ],
+    "k3._aamio-sign.aamio.no": [
+     "v=aamio1; pk=s3Q7yNX0sRq6dU5x1CCx4hNIMZO4lyN61di7UVT2R6-U1Wcvna8r0msRoV5k8y4nTqhTo1AEx0Ox"
+    ],
+    "_aamio-sign.aamio.pl": [
+     "v=aamio1; alg=Ed448; threshold=2; keys=x"
+    ],
+    "k1._aamio-sign.aamio.pl": [
+     "v=aamio1; pk=WiVctkxOU8CpJ1dmw4KtJI-edmd7mKxCY7oOMGyoH6iVlSTRp2uVKc5craex0XFqlVQdTQEzD3mx"
+    ],
+    "k2._aamio-sign.aamio.pl": [
+     "v=aamio1; pk=7B2lrfjGye1vCZ2LXDAGLD85mcOw2vBXFnkBZLF2HFcO7Nk6w5io2xBxpEDhZdoHzftP82tHVicx"
+    ],
+    "k3._aamio-sign.aamio.pl": [
+     "v=aamio1; pk=s3Q7yNX0sRq6dU5x1CCx4hNIMZO4lyN61di7UVT2R6-U1Wcvna8r0msRoV5k8y4nTqhTo1AEx0Ox"
+    ],
+    "_aamio-sign.aamio.org": [
+     "v=aamio1; alg=Ed448; threshold=2; keys=x"
+    ],
+    "k1._aamio-sign.aamio.org": [
+     "v=aamio1; pk=WiVctkxOU8CpJ1dmw4KtJI-edmd7mKxCY7oOMGyoH6iVlSTRp2uVKc5craex0XFqlVQdTQEzD3mx"
+    ],
+    "k2._aamio-sign.aamio.org": [
+     "v=aamio1; pk=7B2lrfjGye1vCZ2LXDAGLD85mcOw2vBXFnkBZLF2HFcO7Nk6w5io2xBxpEDhZdoHzftP82tHVicx"
+    ],
+    "k3._aamio-sign.aamio.org": [
+     "v=aamio1; pk=s3Q7yNX0sRq6dU5x1CCx4hNIMZO4lyN61di7UVT2R6-U1Wcvna8r0msRoV5k8y4nTqhTo1AEx0Ox"
+    ],
+    "_aamio-sign.aamio.la": [],
+    "k1._aamio-sign.aamio.la": [],
+    "k2._aamio-sign.aamio.la": [],
+    "k3._aamio-sign.aamio.la": []
    },
    "matching": 1
   },
@@ -1139,6 +1259,14 @@
    }
   },
   {
+   "name": "proof: with a number past those that every JSON reader has",
+   "status": "invalid",
+   "error_code": "proof_invalid",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":1152921504606846976,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"cYaUGyONbz5nqg9223Eo5Ea-WZ16klNyUjRpfY3_Xwgbu8raS2xnNB2Nyt7cv3iF6xU-8yDInUQn-m1m4Rf1Aw\"}}"
+   }
+  },
+  {
    "name": "proof: with no time",
    "status": "invalid",
    "error_code": "proof_invalid",
@@ -1200,6 +1328,13 @@
    "error_code": "proof_invalid",
    "files": {
     "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":400000000,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"finalized\"}}"
+   }
+  },
+  {
+   "name": "the proof with a number in another spelling, which is the same number",
+   "status": "verified",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":4E+8,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"lrpUTa0X7_mGsWdUfYi_KG8eo4lC6tQ-XuHDuR58tWSX6-bnQ3b4vIMBh1IFGKwhlkjDa9w-YkJkCZF9Fd4SCg\"}}"
    }
   },
   {
@@ -1288,6 +1423,22 @@
    "error_code": "proof_unavailable",
    "files": {
     "https://verifyum.com/.well-known/verifyum-service-keys.json": "null"
+   }
+  },
+  {
+   "name": "verifyum: a proof with NaN in it",
+   "status": "unavailable",
+   "error_code": "proof_unavailable",
+   "files": {
+    "https://70123456789abcdefghjkmnpqr.verifyum.com/.well-known/verifyum.json": "{\"schema\":\"https://verifyum.com/schema/proof-v2.json\",\"protocol\":\"verifyum\",\"version\":2,\"proof_id\":\"70123456789abcdefghjkmnpqr\",\"commitment\":\"sha256:23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"submitted_at\":\"2027-01-15T08:02:16Z\",\"anchor\":{\"provider\":\"solana\",\"network\":\"mainnet-beta\",\"transaction_signature\":\"5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555\",\"slot\":NaN,\"block_time\":\"2027-01-15T08:02:17Z\",\"anchor_address\":\"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"memo\":\"verifyum:v2:id=70123456789abcdefghjkmnpqr;alg=sha256;commitment=23f12df9331ab41dd9f7405c269713d95fed4da35aef3dd87a9e3c710dfefe8c\",\"status\":\"finalized\"},\"service_signature\":{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"value\":\"lrpUTa0X7_mGsWdUfYi_KG8eo4lC6tQ-XuHDuR58tWSX6-bnQ3b4vIMBh1IFGKwhlkjDa9w-YkJkCZF9Fd4SCg\"}}"
+   }
+  },
+  {
+   "name": "verifyum: a list of keys with NaN in it",
+   "status": "unavailable",
+   "error_code": "proof_unavailable",
+   "files": {
+    "https://verifyum.com/.well-known/verifyum-service-keys.json": "{\"schema\":\"https://verifyum.com/schema/service-key-registry-v1.json\",\"updated_at\":\"2027-01-15T08:00:00Z\",\"keys\":[{\"algorithm\":\"ed25519\",\"key_id\":\"test-0\",\"network\":\"devnet\",\"public_key\":\"n1fBkI9zUw8c1TdtLgTfCvIO6aYOF2u3dr-V7sEtWGY\",\"status\":\"retired\",\"created_at\":\"2027-01-14T08:00:00Z\"},{\"algorithm\":\"ed25519\",\"key_id\":\"test-1\",\"network\":\"mainnet-beta\",\"public_key\":\"Ss524UAs38R2hiJk-MxIP_yH0S6MAZd3NwvYYf1eHR4\",\"status\":\"active\",\"created_at\":\"2027-01-14T08:00:00Z\"}],\"n\":NaN}"
    }
   },
   {

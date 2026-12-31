@@ -729,11 +729,15 @@ the link to Verifyum.
 | `verified` | 0 | All that was asked for is as it was signed. |
 | `invalid` | 1 | Something does not fit, and `error_code` says what. Do not follow the guide. |
 | `expired` | 3 | The guide has run out, or the clock of this machine is wrong. |
-| `unavailable` | 4 | Something could not be fetched or looked up. Nothing was found wrong, and nothing is verified. |
+| `unavailable` | 4 | Something could not be fetched or looked up, so nothing is verified. |
 
 All but `verified` come with an `error` and a `fix`. When one of the three files fails and the guide does not, `files` is
 in the answer and says which one. It has the SHA-256 of each file too, so a copy you fetched yourself can be compared
 with it.
+
+`dns` says how each domain stands. `match` is a domain that names the keys, and `differs` is one with another record.
+`none` is a domain without a record and `unanswered` one that gave no answer. Those two count neither for the keys nor
+against them, so a network that knows none of the domains gives `unavailable`.
 
 A verified guide is remembered in a folder beside the home, `~/.aamio-guide` for the default one, and an older guide is
 refused from then on. A first check compares with the newest guide this version was released with. aamio for Node uses
