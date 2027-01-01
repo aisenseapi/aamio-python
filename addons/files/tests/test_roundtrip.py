@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -248,6 +249,126 @@ class Pilot(unittest.TestCase):
         if process.poll() is None:
             process.kill()
         process.communicate()
+
+
+@unittest.skipUnless(os.environ.get("AAMIO_JS_CHECKOUT"), "AAMIO_JS_CHECKOUT must name the JS checkout with its test dependencies installed")
+class ReadySignal(unittest.TestCase):
+    """--ready between two programs, in the cases the review of 1 January 2027 found. The units are in test_ready.py."""
+
+    def setUp(self):
+        encoding = {"encoding": "utf-8", "errors": "replace"}
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", NO_PROXY="127.0.0.1,localhost")
+        server = subprocess.Popen(["node", "--input-type=module", "-e", NODE_FIXTURE, self.env["AAMIO_JS_CHECKOUT"]],
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env, **encoding)
+        self.addCleanup(Pilot.stop, server)
+        addresses = server.stdout.readline()
+        if not addresses:
+            self.fail(server.stderr.read())
+        self.env.update(json.loads(addresses))
+        self.card, self.pc = self.root / "card-home", self.root / "pc-home"
+        a, b = self.cli(self.card, "init"), self.cli(self.pc, "init")
+        self.cli(self.pc, "partner", "add", "card", a["key"])
+        self.cli(self.card, "partner", "add", "pc", b["key"])
+        for home in (self.card, self.pc):
+            self.cli(home, "addon", "enable", "files")
+        self.src = self.root / "sample.bin"
+        self.src.write_bytes(os.urandom(4096))
+        self.folder = self.root / "out"
+        self.folder.mkdir()
+        self.started = 0
+
+    def cli(self, home, *words):
+        r = subprocess.run([sys.executable, "-m", "aamio", "--home", str(home), *words], env=self.env, capture_output=True,
+                           timeout=40, encoding="utf-8", errors="replace")
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        return json.loads(r.stdout)
+
+    def files(self, home, *words, timeout=30, ready=True):
+        """One aamio-files command, its words written to a file: the process, and what it has said so far."""
+        self.started += 1
+        out = self.root / f"said-{self.started}.txt"
+        handle = out.open("wb")
+        self.addCleanup(handle.close)
+        process = subprocess.Popen([sys.executable, "-u", "-m", "aamio_files", "--home", str(home), "--timeout", str(timeout),
+                                    *words, *(["--ready"] if ready else [])],
+                                   stdin=subprocess.DEVNULL, stdout=handle, stderr=subprocess.STDOUT, env=self.env)
+        self.addCleanup(Pilot.stop, process)
+        return process, lambda: out.read_text(encoding="utf-8", errors="replace")
+
+    def send(self, **more):
+        return self.files(self.card, "send", "pc", str(self.src), **more)
+
+    def receive(self, **more):
+        return self.files(self.pc, "receive", "card", str(self.folder), "--accept-if", "name=sample.bin,max-bytes=16384", **more)
+
+    def until(self, process, said, words, seconds=40):
+        end = time.monotonic() + seconds
+        while words not in said():
+            if process.poll() is not None or time.monotonic() > end:
+                self.fail(f"never said {words!r}: {said()}")
+            time.sleep(0.05)
+
+    def ended(self, *processes, seconds=120):
+        end = time.monotonic() + seconds
+        while any(p.poll() is None for p in processes) and time.monotonic() < end:
+            time.sleep(0.05)
+        return [p.poll() for p in processes]
+
+    def renews_soon(self, home, partner, seconds):
+        """The home gets an inbox, and takes it to have 180 s and seconds left: the runtime renews one with 180 or less."""
+        first, _ = self.files(home, "receive", partner, str(self.folder), "--accept-if", "name=none.bin", timeout=1)
+        self.ended(first)
+        path = home / "state.json"
+        state = json.loads(path.read_text(encoding="utf-8-sig"))
+        inbox, = [channel for channel in state["channels"] if channel["label"] == "inbox"]
+        inbox["expire_at"] = int(time.time()) + 180 + seconds
+        path.write_text(json.dumps(state), encoding="utf-8")
+
+    def test_a_receive_whose_inbox_is_renewed_still_answers(self):
+        """The reader of the renewed inbox had no floor, so no ready frame counted there: the receive wrote that the
+        inbox was renewed, and answered nobody for the rest of its wait."""
+        self.renews_soon(self.pc, "card", 4)
+        receive, heard = self.receive(timeout=40)
+        self.until(receive, heard, "The inbox is renewed")
+        send, told = self.send(timeout=20)
+        self.assertEqual(self.ended(send, receive), [0, 0], told() + heard())
+        self.assertEqual((self.folder / "sample.bin").read_bytes(), self.src.read_bytes())
+
+    def test_a_send_whose_inbox_is_renewed_still_hears_the_answer(self):
+        self.renews_soon(self.card, "pc", 3)
+        send, told = self.send(timeout=30)
+        self.until(send, told, "The inbox is renewed")
+        receive, heard = self.receive(timeout=30)
+        self.assertEqual(self.ended(send, receive), [0, 0], told() + heard())
+        self.assertEqual((self.folder / "sample.bin").read_bytes(), self.src.read_bytes())
+
+    def test_a_sender_that_starts_again_is_answered(self):
+        """The first request held the receive for the rest of its wait: a sender that asked, stopped before its offer
+        and was started again got no answer, while the receiver stood there waiting."""
+        receive, heard = self.receive(timeout=30)
+        self.until(receive, heard, "Waiting for a file offer")
+        # What a sender that asked and went away left behind: its request, as the program writes it.
+        gone = {"v": 1, "kind": "ready_request", "id": "ab" * 16, "sha256": hashlib.sha256(self.src.read_bytes()).hexdigest()}
+        self.cli(self.card, "send", "pc", "aamio-files ready_request", "--data", json.dumps({"files": gone}))
+        send, told = self.send(timeout=15)
+        self.assertEqual(self.ended(send, receive), [0, 0], told() + heard())
+        self.assertEqual((self.folder / "sample.bin").read_bytes(), self.src.read_bytes())
+
+    def test_an_offer_without_a_ready_request_is_declined_and_both_are_told_why(self):
+        """A sender without --ready, as aamio-files 0.5.2 sends: both waited out their time without a word."""
+        receive, heard = self.receive(timeout=12)
+        self.until(receive, heard, "Waiting for a file offer")
+        began = time.monotonic()
+        send, told = self.send(timeout=10, ready=False)
+        self.assertEqual(self.ended(send), [2], told())
+        self.assertLess(time.monotonic() - began, 8, told())
+        self.assertIn("The receiver declined", told())
+        self.assertEqual(self.ended(receive), [1], heard())
+        self.assertIn("came without a ready request", heard())
+        self.assertEqual(list(self.folder.iterdir()), [])
 
 
 def udp_ports(count):

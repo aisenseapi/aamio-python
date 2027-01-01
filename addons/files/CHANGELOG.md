@@ -3,6 +3,27 @@
 aamio-files, the add-on. Dates are the day the version was committed. Every
 entry says what changed for somebody using it.
 
+## 0.6.0 - 2027-01-01
+
+- `--ready` on `send` and `receive`: either end can start first. The sender asks whether the partner is receiving before
+  it offers anything: at once, again after 1, 3 and 5 seconds and then every fifth second, for 30 seconds or `--timeout`
+  when that is shorter. The receiver answers a question that came after it started. Up to 0.5.2 an offer that came
+  before the receive started was passed over, and the sender waited out its time.
+- No ready answer means no offer and no upload. The program says who did not answer and within how many seconds, and
+  ends with 2. The same command can be run again.
+- The question and the answer are two new small frames, `ready_request` and `ready`, sealed and signed like the others.
+  They carry the format, the transfer's ID and the file's SHA-256, and no name, content or storage reference. A ready
+  answer is no consent: the owner's rules, the question on the terminal and `--allow-storage` decide as before.
+- Both ends need `--ready`. A receiver with `--ready` declines an offer that comes without a question and says why, and
+  that sender is told at once. A receiver without it, or with 0.5.2 and older, does not answer the question, so that
+  sender offers nothing.
+- A receiver that has answered waits at least ten seconds more for the offer. A sender that starts again is answered in
+  place of the one that went away. An inbox that is renewed during the wait is heard as the old one was.
+- Without `--ready` everything is as in 0.5.2, and files go to and come from 0.5.2 and older as before. `--ready` is for
+  inbox transfers and channels over HTTPS: not with `--v2`, and not for a partner bound to a local transport.
+- `send_file` and `receive_file` take `ready=True`. A send that got no ready answer raises `NotReady`, which is a
+  `Refused`.
+
 ## 0.5.2 - 2026-12-24
 
 - The encrypted copy of a file over 16 KiB no longer stays in AiSense Storage for a day. The sender deletes it when the

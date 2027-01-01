@@ -40,6 +40,18 @@ TURNED_AWAY = {
 # it does not carry. The send stops before anything is sent, as it does at the medium's limits, and with their code: a
 # file one byte over ended with 1, the code an unclear delivery has (the field round of 10 December 2026).
 NOT_OFFERED = ("file_limit", "invalid_name")
+# The ready handshake of an inbox transfer. The sender asks within READY_WINDOW seconds, and again after each of
+# READY_GAPS: after 1, 3 and 5 seconds, so a partner that starts a moment later is heard at once, and then every fifth
+# second, the last time 25 s after the first. The receiver answers one request at most READY_ANSWERS times, which is
+# as often as one sender asks, and at most READY_TOTAL times in one receive, declines at most READY_DECLINES offers
+# nobody asked it to be ready for, and having answered waits at least READY_GRACE seconds more for the offer: a
+# sender that heard the answer does not offer to a receiver that left.
+READY_WINDOW = 30
+READY_GAPS = (1, 2, 2, 5, 5, 5, 5)
+READY_ANSWERS = 8
+READY_TOTAL = 24
+READY_DECLINES = 3
+READY_GRACE = 10
 
 
 class TransferError(Exception):
@@ -57,6 +69,11 @@ class ChannelGone(TransferError):
 class Refused(TransferError):
     """Stopped before anything was sent, as the medium, the owner's limit or the add-on's own limits on a file say.
     Exit code 2."""
+
+
+class NotReady(Refused):
+    """The partner gave no ready signal within the wait: no offer was sent and nothing was uploaded, so the same send
+    can be tried again. Exit code 2."""
 
 
 class Unconfirmed(TransferError):
@@ -93,7 +110,12 @@ def frame_of(entry, key, kinds, agreement):
     if agreement and (frame["v"] != agreement.get("v", 1) or frame.get("id") != agreement["id"]
                       or frame.get("sha256") != agreement["sha256"]):
         return None
-    if frame["v"] == 3 and not agreement and frame["kind"] != "offer":
+    if frame["kind"] in ("ready_request", "ready"):
+        if (not isinstance(frame.get("id"), str) or not re.fullmatch("[0-9a-f]{32}", frame["id"])
+                or not isinstance(frame.get("sha256"), str) or not re.fullmatch("[0-9a-f]{64}", frame["sha256"])
+                or (frame["kind"] == "ready") != bool(agreement)):
+            return None
+    elif frame["v"] == 3 and not agreement and frame["kind"] != "offer":
         return None
     if frame["kind"] not in ("offer", "data") and set(frame) != {"v", "kind", "id", "sha256"}:
         return None
@@ -154,6 +176,8 @@ class Link:
         if address and runtime.peers.get(address) != self.key:
             raise TransferError("The reply address is not confirmed for this partner. Read the signed answer to the poke first.")
         self.address = address
+        self.fixed_address = address
+        self.ready_only = False
         self.timeout = timeout
         self.pending = deque()
         self.held_by_others = set()
@@ -185,7 +209,12 @@ class Link:
         current = self.runtime.ensure_inbox()
         if current.w == self.channel.w:
             return
-        self.readers.append(Reader(current, current.after, current.instance))
+        reader = Reader(current, current.after, current.instance)
+        # Opened by this runtime while this transfer was already waiting, so what is in it came after the start. Without
+        # a floor no ready frame counted there, and a receive whose inbox was renewed answered nobody for the rest of
+        # its wait (the review of 1 January 2027).
+        reader.floor = current.after
+        self.readers.append(reader)
         self.runtime.publish_presence(force=True)
         print(f"The inbox is renewed, with the new address {current.w}. The old one is read until it expires.",
               file=sys.stderr, flush=True)
@@ -219,7 +248,7 @@ class Link:
         sent = self.runtime._send(self.address, self.key, None, "aamio-files " + frame["kind"],
                                   {"files": frame}, reply_to=self.channel.w, **kwargs)
         if sent.get("status") == "working":
-            end = time.monotonic() + self.timeout
+            end = min(time.monotonic() + self.timeout, getattr(self, "_ready_deadline", math.inf))
             while time.monotonic() < end:
                 status = self.runtime.outbox[sent["message_id"]]["status"]
                 if status == "delivered":
@@ -278,9 +307,74 @@ class Link:
                 outcome = "messages"
         return outcome
 
+    def enable_ready(self):
+        self.ready_only = True
+
+    def await_ready(self, offer, seconds):
+        """Retry the small request only. An ambiguous offer or upload is never retried."""
+        window = min(READY_WINDOW, seconds)
+        end = time.monotonic() + window
+        self._ready_deadline = end
+        try:
+            try:
+                self.start_fresh()
+            except TimedOut as error:
+                # The service gave no answer, so nobody was asked: no ready signal, and nothing sent.
+                raise NotReady(f"{error} No file offer was sent and nothing was uploaded.") from error
+            request = response("ready_request", offer)
+            for gap in (*READY_GAPS, READY_WINDOW):
+                now = time.monotonic()
+                if now >= end:
+                    break
+                until = min(now + gap, end)
+                # Another machine can have started with no inbox or renewed it.
+                self.address = self.fixed_address
+                try:
+                    self.send(request)
+                except LookupError as exc:
+                    if getattr(exc, "error_code", None) != "partner_offline":
+                        raise
+                    time.sleep(max(0, until - time.monotonic()))
+                    continue
+                try:
+                    self.wait(("ready",), max(0, until - time.monotonic()), offer)
+                except TimedOut:
+                    continue
+                if time.monotonic() < end:
+                    return
+                break
+        finally:
+            del self._ready_deadline
+        raise NotReady(f"No ready signal from {self.partner} within {int(window)} s. No file offer was sent and nothing was "
+                       f"uploaded. {self.partner} must be receiving with --ready, with aamio-files 0.6 or later.")
+
+    def decline_unasked(self, frame, reply):
+        """A fresh, valid offer this receive was never asked to be ready for: the partner sends without --ready, or
+        with an aamio-files from before 0.6. It is answered, so that sender stops at once instead of waiting out its
+        time, and the owner here is told why nothing came (the review of 1 January 2027)."""
+        print(f"Declined an offer from {self.partner} that came without a ready request: transfer {frame['id']}. "
+              f"This receive uses --ready, so {self.partner} must send with --ready too, with aamio-files 0.6 or later.",
+              flush=True)
+        address, self.address = self.address, reply
+        try:
+            self.send(response("decline", frame))
+        except STOPPED as error:
+            print(f"{self.partner} was not told of it. {error}", file=sys.stderr, flush=True)
+        finally:
+            self.address = address
+
     def wait(self, kinds, seconds, agreement=None):
         end = time.monotonic() + seconds
         backoff = 0.5
+        handshake = kinds == ("offer",) and getattr(self, "ready_only", False)
+        # The request answered last, as (v, id, sha256): the offer it announced is the one taken. A sender that starts
+        # again asks with a new id, and is answered in place of the one that went away.
+        asked = None
+        answers = {}
+        declined = 0
+        closes = end
+        if handshake:
+            kinds = ("ready_request", "offer")
         while time.monotonic() < end:
             if not self.pending:
                 self.keep_inbox()
@@ -304,6 +398,24 @@ class Link:
             reply = entry["body"].get("reply_to")
             if not isinstance(reply, str) or not re.fullmatch(r"[a-z2-7]{20}", reply):
                 continue
+            if handshake or frame["kind"] == "ready":
+                seq = entry.get("seq")
+                if type(reader.floor) is not int or reader.floor < 0 or type(seq) is not int or seq <= reader.floor:
+                    continue
+                identity = (frame["v"], frame.get("id"), frame.get("sha256"))
+                if frame["kind"] == "offer":
+                    # Validate before rebinding an address or advancing the durable checkpoint.
+                    try:
+                        (storage if frame["v"] == 3 else files).inspect(frame)
+                    except (ValueError, TypeError):
+                        continue
+                if frame["kind"] == "ready_request":
+                    # Not after the wait that was asked for, where only an offer already announced is waited for.
+                    if (time.monotonic() >= closes or answers.get(identity, 0) >= READY_ANSWERS
+                            or sum(answers.values()) >= READY_TOTAL):
+                        continue
+                if frame["kind"] == "ready" and reply != self.address:
+                    continue
             if self.runtime.peers.get(reply, self.key) != self.key:
                 # The signature proves who names the address, not who holds it: an address another key is bound to
                 # is not answered and not rebound, as in a read. Said once for the address, since the receiver
@@ -313,6 +425,11 @@ class Link:
                     print(f"Skipped a message from {self.partner}: it names the reply address {reply}, which this home "
                           "has bound to another key. Nothing was sent there. The partner can send from another channel.",
                           file=sys.stderr, flush=True)
+                continue
+            if handshake and frame["kind"] == "offer" and identity != asked:
+                if declined < READY_DECLINES:
+                    declined += 1
+                    self.decline_unasked(frame, reply)
                 continue
             self.address = reply
             if self.runtime.peers.get(reply) is None:
@@ -329,6 +446,18 @@ class Link:
                     print(f"The reply address from {self.partner} is not saved in this home ({error}). The transfer "
                           "continues. Run aamio read to bind the address before a send --reply-to to it.",
                           file=sys.stderr, flush=True)
+            if frame["kind"] == "ready_request":
+                asked = identity
+                answers[identity] = answers.get(identity, 0) + 1
+                self._ready_deadline = end
+                try:
+                    self.send(response("ready", frame))
+                finally:
+                    del self._ready_deadline
+                # The partner offers as soon as it hears this. An answer in the last second of the wait was followed by
+                # an offer nobody took, and both sides ended without knowing (the review of 1 January 2027).
+                end = max(end, time.monotonic() + READY_GRACE)
+                continue
             if frame["kind"] == "offer":
                 self.runtime.save_json(self.checkpoint, {"w": reader.channel.w, "instance": reader.instance, "seq": entry["seq"]})
             return frame
@@ -339,7 +468,7 @@ class Link:
         sender gave up on may be (the field test of 9 December 2026). The service's count of the thread marks it,
         so no clock is asked. Without that count an old offer would be taken for a new one, so it is asked for until it
         comes."""
-        end, backoff = time.monotonic() + self.timeout, 0.5
+        end, backoff = min(time.monotonic() + self.timeout, getattr(self, "_ready_deadline", math.inf)), 0.5
         for reader in self.readers:
             while (answer := self.ask(reader, 0, 1)) is None:
                 if time.monotonic() >= end:
@@ -352,6 +481,9 @@ class Link:
                 raise ChannelGone(why)
             if status == 200 and isinstance(page, dict) and type(page.get("count")) is int:
                 reader.floor = page["count"]
+            if ((getattr(self, "ready_only", False) or hasattr(self, "_ready_deadline"))
+                    and (type(reader.floor) is not int or reader.floor < 0)):
+                raise TransferError("Cannot establish a fresh inbox boundary for --ready.")
 
     # Over HTTPS the service carries a file at once: nothing to check before the offer, and no wait longer than asked.
     def before_offer(self, offer):
@@ -615,7 +747,7 @@ def _accepts(question, confirm=_ask_line):
     return line.isascii() and line.strip(" \t\r\n").lower() in {"y", "yes", "ja"}
 
 
-def send_file(link, addon, path, timeout, log=NO_LOG, *, provider=None, allow_storage=False):
+def send_file(link, addon, path, timeout, log=NO_LOG, *, provider=None, allow_storage=False, ready=False):
     path = path.resolve(strict=True)
     store = None
     if path.stat().st_size > files.LIMIT and not isinstance(link, CarriedLink):
@@ -639,6 +771,10 @@ def send_file(link, addon, path, timeout, log=NO_LOG, *, provider=None, allow_st
         offer = addon.call("offer", path)
     link.before_offer(offer)
     try:
+        if ready:
+            if isinstance(link, CarriedLink):
+                raise Refused("--ready requires an inbox channel.")
+            link.await_ready(offer, timeout)
         link.send(offer)
     except LookupError as error:
         raise TransferError(f"No confirmed route to {link.partner} was found. The offer was not sent. {error}") from error
@@ -719,10 +855,14 @@ def discard(store, packet, log):
 
 
 def receive_file(link, addon, directory, timeout, confirm=_ask_line, rules=(), log=NO_LOG, *,
-                 provider=None, allow_storage=False):
+                 provider=None, allow_storage=False, ready=False):
     directory = directory.resolve(strict=True)
     if not directory.is_dir():
         raise TransferError("Choose an existing receiving folder.")
+    if ready:
+        if isinstance(link, CarriedLink):
+            raise Refused("--ready requires an inbox channel.")
+        link.enable_ready()
     link.start_fresh()
     print(f"Waiting for a file offer from {link.partner} ...", flush=True)
     proposed = link.wait(("offer",), timeout)
@@ -903,6 +1043,8 @@ def run():
     receive.add_argument("--handover-to", metavar="ADDRESS",
                          help="with --open-channel: send the channel's address sealed and signed to this write address")
     for command in (send, receive):
+        command.add_argument("--ready", action="store_true",
+                             help="on both inbox endpoints, exchange a fresh signed ready signal before the offer")
         command.add_argument("--big-files-storage", choices=(*storage.PROVIDERS, "off"),
                              help="storage for files over 16 KiB, up to 16 MiB (AAMIO_BIG_FILES_STORAGE, default aisense)")
         command.add_argument("--allow-storage", action="store_true",
@@ -918,6 +1060,8 @@ def run():
     if args.timeout < 1 or args.timeout > 3600:
         parser.error("--timeout must be from 1 to 3600 seconds")
     if v2.selected(args, parser):
+        if getattr(args, "ready", False):
+            parser.error("--ready is only for inbox transfers, not --v2.")
         if getattr(args, "big_files_storage", None) or getattr(args, "allow_storage", False):
             parser.error("--v2 does not use external storage. Remove the storage options.")
         return v2.execute(args)
@@ -955,6 +1099,8 @@ def run():
         if not peer:
             raise TransferError("Unknown partner. Register the confirmed public key with aamio partner add.")
         if runtime._bound_partner(peer["key"]) is not None:
+            if args.ready:
+                raise Refused("--ready requires an inbox channel.")
             # A partner bound to a transport is reached over it, as aamio send reaches it, and never over HTTPS.
             if args.channel != "inbox" or getattr(args, "open_channel", False) or getattr(args, "reply_to", None):
                 raise Refused(f"{peer['name']} is bound to a local transport, and --channel, --open-channel and --reply-to "
@@ -978,10 +1124,10 @@ def run():
         try:
             if args.mode == "send":
                 ok = send_file(link, addon, args.file, args.timeout, log=log,
-                               provider=provider, allow_storage=args.allow_storage)
+                               provider=provider, allow_storage=args.allow_storage, ready=args.ready)
             else:
                 ok = receive_file(link, addon, args.directory, args.timeout, rules=rules, log=log,
-                                  provider=provider, allow_storage=args.allow_storage)
+                                  provider=provider, allow_storage=args.allow_storage, ready=args.ready)
         except BaseException as error:
             log.event("error", error=error.__class__.__name__, detail=str(error)[:300])
             raise

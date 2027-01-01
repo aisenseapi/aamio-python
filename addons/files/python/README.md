@@ -1,4 +1,4 @@
-# aamio-files 0.5.2
+# aamio-files 0.6.0
 
 Send a file to one verified aamio partner, and get a signed word back once it is saved and checked at the other end. Files up to 16 KiB go directly, sealed in a message. Larger files, up to 16 MiB, go through encrypted storage that both partners approve. The editions for Python, Node and PHP send each other both. This Python edition can also resume an interrupted transfer of up to 1 MiB over a sealed local transport, when both ends choose `--v2`.
 
@@ -45,6 +45,21 @@ python -m aamio_files receive Ola . --accept-if "sha256=<64 hexadecimal characte
 ```
 
 A rule has `name`, `sha256` or both, and may have `max-bytes` (0 to 16384 for a direct transfer, or up to 16777216 with external storage approved). `name` is a file name, or a pattern with `*` and `?`, and case matters. Everything in one rule must hold. `--accept-if` may be given more than once, and one rule that fits is enough. An offer no rule fits is declined and never saved. The output says which rule fits, or why none does. The offer comes only from the partner you chose, and the add-on has checked it before the rules are read. Keep the rules narrow: `sha256=` for one certain file, and a low `max-bytes` together with a pattern.
+
+### Either end can start first: `--ready`
+
+Without `--ready` the receiver must be waiting when the sender offers: an offer that comes before the receive started is passed over. With `--ready` at both ends the sender first asks whether the partner is receiving, and offers only when the answer has come. The two commands can be started in either order, within about 25 seconds of each other:
+
+```sh
+python -m aamio_files receive Ola . --ready --accept-if "name=report.pdf,max-bytes=16384"
+python -m aamio_files send Kari report.pdf --ready
+```
+
+- The sender asks at once, again after 1, 3 and 5 seconds and then every fifth second, for 30 seconds or `--timeout` when that is shorter. The question is a small sealed and signed message with the transfer's ID and the file's SHA-256, and nothing else. No answer means no offer and no upload: the program says so and ends with 2, and the same command can be run again.
+- The receiver answers a question that came after it started, and takes the offer that belongs to the question it answered last. Having answered, it waits at least ten seconds more for the offer.
+- A ready answer says that the partner is waiting, and nothing more. The owner's rules or the question on the terminal decide about the file as before, and `--allow-storage` about storage.
+- Both ends need `--ready`, and aamio-files 0.6.0 or later. A receiver with `--ready` declines an offer that comes without a question and says why on its terminal, and that sender is told at once. A receiver without `--ready` does not answer the question, so that sender offers nothing and ends with 2.
+- For inbox transfers and channels over HTTPS. Not with `--v2`, and not for a partner bound to a local transport.
 
 ### A channel of its own for the receiver
 
@@ -157,7 +172,7 @@ A break in the connection does not end a wait. The program says `No answer from 
 `--timeout 180` before `send` or `receive` sets the wait of each phase in seconds. The exit code is
 
 - 0 when the transfer is done,
-- 2 for a decline or a wrong command line,
+- 2 for a decline or a wrong command line, and with `--ready` for a partner that gave no ready answer, when nothing was offered,
 - 3 when the channel or the inbox has ended at the service: expired, swept or replaced,
 - 4 when the file is saved at the receiver and the sender has not acknowledged the word about it, over a transport only,
 - 1 for any other error, or an unclear delivery.

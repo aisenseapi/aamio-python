@@ -90,6 +90,11 @@ def test_the_add_on_s_own_tests_pass_against_this_core(tmp_path):
     assert done.returncode == 0 and "Ran 76 tests" in done.stderr and "\nOK" in done.stderr, done.stderr[-3000:]
 
 
+def test_the_ready_handshake_of_the_add_on_holds_against_this_core(tmp_path):
+    done = own_tests(tmp_path, "test_ready.py")
+    assert done.returncode == 0 and "Ran 17 tests" in done.stderr and "\nOK" in done.stderr, done.stderr[-3000:]
+
+
 def through_the_stand_in_service(tmp_path, select):
     """One of the add-on's round trips through aamio-js's stand-in for the service, chosen by its name: each is a test of
     its own here, so they run beside each other and none waits for the others."""
@@ -114,6 +119,23 @@ def test_a_file_goes_between_two_homes_of_this_core(tmp_path):
 def test_a_file_goes_back_to_the_reply_address_an_offer_named_with_no_read_between(tmp_path):
     # Finding 19 of the field round of 10 December 2026, as the field ran it.
     through_the_stand_in_service(tmp_path, "test_a_file_goes_back_to_the_reply_address_a_signed_offer_named_with_no_read_between")
+
+
+# --ready between two homes of this core, in the cases the review of 1 January 2027 found.
+def test_a_ready_receive_whose_inbox_is_renewed_still_answers(tmp_path):
+    through_the_stand_in_service(tmp_path, "test_a_receive_whose_inbox_is_renewed_still_answers")
+
+
+def test_a_ready_send_whose_inbox_is_renewed_still_hears_the_answer(tmp_path):
+    through_the_stand_in_service(tmp_path, "test_a_send_whose_inbox_is_renewed_still_hears_the_answer")
+
+
+def test_a_ready_sender_that_starts_again_is_answered(tmp_path):
+    through_the_stand_in_service(tmp_path, "test_a_sender_that_starts_again_is_answered")
+
+
+def test_an_offer_without_a_ready_request_is_declined_and_both_are_told_why(tmp_path):
+    through_the_stand_in_service(tmp_path, "test_an_offer_without_a_ready_request_is_declined_and_both_are_told_why")
 
 
 def test_a_file_goes_over_a_transport_between_two_homes_of_this_core(tmp_path):
