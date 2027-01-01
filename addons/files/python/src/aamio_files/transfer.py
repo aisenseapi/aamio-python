@@ -2,7 +2,9 @@
 import argparse
 import base64
 from collections import deque
+from contextlib import contextmanager, nullcontext
 import hashlib
+import inspect
 import json
 import math
 from pathlib import Path
@@ -52,6 +54,12 @@ READY_ANSWERS = 8
 READY_TOTAL = 24
 READY_DECLINES = 3
 READY_GRACE = 10
+# The service has at most READY_ASK seconds for one request of the handshake: the lookup of the partner, the question,
+# the answer, what a read takes beyond its own wait, and the renewal of the own inbox and presence. The core gives a
+# request a minute, which is longer than the whole handshake, so one request that never came through held the sender
+# until its window was over, with the other questions unasked. A question that got no answer is asked again: it is the
+# one frame of a transfer that may be.
+READY_ASK = 5
 
 
 class TransferError(Exception):
@@ -178,6 +186,7 @@ class Link:
         self.address = address
         self.fixed_address = address
         self.ready_only = False
+        self.asking = False
         self.timeout = timeout
         self.pending = deque()
         self.held_by_others = set()
@@ -237,6 +246,32 @@ class Link:
         return (f"The channel {channel.label} ({channel.w}) {why}. Open a new one with receive --open-channel, "
                 "and give the partner the new address.")
 
+    @contextmanager
+    def briefly(self, seconds):
+        """Gives the service at most this long for each request made inside, and the core's own time back afterwards."""
+        client = self.runtime.client
+        before = getattr(client, "timeout", None)
+        if type(before) not in (int, float) or before <= seconds:
+            yield
+            return
+        client.timeout = max(1, seconds)
+        try:
+            yield
+        finally:
+            client.timeout = before
+
+    def drop(self, error):
+        """Whether a frame of the handshake got no answer from the service, which is the core's SendFailed with the
+        outcome unknown: it may have arrived or not. The copy the core keeps to send again is dropped then, since the
+        handshake asks or answers anew and nothing of it is to go out after the transfer is over."""
+        if getattr(error, "outcome", None) != "unknown" or getattr(error, "message_id", None) is None:
+            return False
+        try:
+            self.runtime.outbox_forget(error.message_id)
+        except Exception:
+            pass
+        return True
+
     def send(self, frame):
         if self.address is None:
             # Resolve the selected full key, even if an alias looks like another address.
@@ -262,7 +297,16 @@ class Link:
         """One read of a channel, or None when it says nothing about the channel and is to be asked again: a rate limit,
         a connection that broke, a service or a proxy on its way up. Until 0.5.1 one such answer ended a transfer that
         had minutes left to wait. Said once for each stretch without an answer."""
-        status, page = self.runtime.client.read(reader.channel.w, reader.channel.read_key, reader.after, wait=wait, limit=limit)
+        if getattr(self, "asking", False):
+            # In the handshake a read that gets no answer is given up READY_ASK seconds after its own wait, and made
+            # again. The core takes a time for one read from 0.7.22. Before that a read has the core's shortest time.
+            most = wait + READY_ASK
+            read = self.runtime.client.read
+            own = {"timeout": most} if "timeout" in inspect.signature(read).parameters else {}
+            with self.briefly(most):
+                status, page = read(reader.channel.w, reader.channel.read_key, reader.after, wait=wait, limit=limit, **own)
+        else:
+            status, page = self.runtime.client.read(reader.channel.w, reader.channel.read_key, reader.after, wait=wait, limit=limit)
         if status == 429:
             return None
         if status == 0 or status >= 500:
@@ -315,6 +359,7 @@ class Link:
         window = min(READY_WINDOW, seconds)
         end = time.monotonic() + window
         self._ready_deadline = end
+        self.asking = True
         try:
             try:
                 self.start_fresh()
@@ -330,20 +375,29 @@ class Link:
                 # Another machine can have started with no inbox or renewed it.
                 self.address = self.fixed_address
                 try:
-                    self.send(request)
+                    with self.briefly(READY_ASK):
+                        self.send(request)
                 except LookupError as exc:
                     if getattr(exc, "error_code", None) != "partner_offline":
                         raise
                     time.sleep(max(0, until - time.monotonic()))
                     continue
+                except RuntimeError as failed:
+                    # No answer to the question. It may have arrived all the same, so its answer is waited for as
+                    # after any other question.
+                    if not self.drop(failed):
+                        raise
                 try:
-                    self.wait(("ready",), max(0, until - time.monotonic()), offer)
+                    # The inbox is looked at after every question, also one that took longer than to the next.
+                    now = time.monotonic()
+                    self.wait(("ready",), min(max(0.5, until - now), max(0, end - now)), offer)
                 except TimedOut:
                     continue
                 if time.monotonic() < end:
                     return
                 break
         finally:
+            self.asking = False
             del self._ready_deadline
         raise NotReady(f"No ready signal from {self.partner} within {int(window)} s. No file offer was sent and nothing was "
                        f"uploaded. {self.partner} must be receiving with --ready, with aamio-files 0.6 or later.")
@@ -357,13 +411,26 @@ class Link:
               flush=True)
         address, self.address = self.address, reply
         try:
-            self.send(response("decline", frame))
+            with self.briefly(READY_ASK):
+                self.send(response("decline", frame))
         except STOPPED as error:
+            self.drop(error)
             print(f"{self.partner} was not told of it. {error}", file=sys.stderr, flush=True)
         finally:
             self.address = address
 
     def wait(self, kinds, seconds, agreement=None):
+        """The next frame of the kinds asked for. While a receive waits to be asked whether it is ready, as while a send
+        asks, a request to the service that gets no answer is given up soon and made again."""
+        if kinds != ("offer",) or not getattr(self, "ready_only", False) or getattr(self, "asking", False):
+            return self.frames(kinds, seconds, agreement)
+        self.asking = True
+        try:
+            return self.frames(kinds, seconds, agreement)
+        finally:
+            self.asking = False
+
+    def frames(self, kinds, seconds, agreement=None):
         end = time.monotonic() + seconds
         backoff = 0.5
         handshake = kinds == ("offer",) and getattr(self, "ready_only", False)
@@ -377,10 +444,12 @@ class Link:
             kinds = ("ready_request", "offer")
         while time.monotonic() < end:
             if not self.pending:
-                self.keep_inbox()
-                if "offer" in kinds and self.follows_inbox:
-                    # The runtime handles the refresh interval and backs off on refusal.
-                    self.runtime.publish_presence()
+                # An inbox that could not be renewed is read on while it holds, and presence is tried again soon.
+                with self.briefly(READY_ASK) if getattr(self, "asking", False) else nullcontext():
+                    self.keep_inbox()
+                    if "offer" in kinds and self.follows_inbox:
+                        # The runtime handles the refresh interval and backs off on refusal.
+                        self.runtime.publish_presence()
                 outcome = self.read_batch(end)
                 if outcome != "messages":
                     delay = backoff if outcome == "again" else 0.25
@@ -451,7 +520,12 @@ class Link:
                 answers[identity] = answers.get(identity, 0) + 1
                 self._ready_deadline = end
                 try:
-                    self.send(response("ready", frame))
+                    with self.briefly(READY_ASK):
+                        self.send(response("ready", frame))
+                except RuntimeError as failed:
+                    # No answer to the answer. If it did not come through the partner asks again, and is answered again.
+                    if not self.drop(failed):
+                        raise
                 finally:
                     del self._ready_deadline
                 # The partner offers as soon as it hears this. An answer in the last second of the wait was followed by
@@ -468,6 +542,16 @@ class Link:
         sender gave up on may be (the field test of 9 December 2026). The service's count of the thread marks it,
         so no clock is asked. Without that count an old offer would be taken for a new one, so it is asked for until it
         comes."""
+        if not getattr(self, "ready_only", False) or getattr(self, "asking", False):
+            return self.set_floor()
+        # A receive that waits to be asked: its first reads are part of the handshake too.
+        self.asking = True
+        try:
+            return self.set_floor()
+        finally:
+            self.asking = False
+
+    def set_floor(self):
         end, backoff = min(time.monotonic() + self.timeout, getattr(self, "_ready_deadline", math.inf)), 0.5
         for reader in self.readers:
             while (answer := self.ask(reader, 0, 1)) is None:

@@ -92,7 +92,7 @@ def test_the_add_on_s_own_tests_pass_against_this_core(tmp_path):
 
 def test_the_ready_handshake_of_the_add_on_holds_against_this_core(tmp_path):
     done = own_tests(tmp_path, "test_ready.py")
-    assert done.returncode == 0 and "Ran 17 tests" in done.stderr and "\nOK" in done.stderr, done.stderr[-3000:]
+    assert done.returncode == 0 and "Ran 25 tests" in done.stderr and "\nOK" in done.stderr, done.stderr[-3000:]
 
 
 def through_the_stand_in_service(tmp_path, select):

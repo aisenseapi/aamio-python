@@ -27,6 +27,15 @@ def entry(frame, seq=21, reply=ADDR, **overrides):
     return {**raw, **overrides}
 
 
+class Unanswered(RuntimeError):
+    """What the core raises for a send that did not end in a stored message, as the handshake reads it: the outcome is
+    unknown when no answer came back, and the entry stays in the outbox under message_id."""
+    def __init__(self, message_id, outcome="unknown"):
+        super().__init__("send " + outcome)
+        self.outcome = outcome
+        self.message_id = message_id
+
+
 def staged(items):
     link = object.__new__(api.Link)
     link.pending = deque(items)
@@ -282,6 +291,189 @@ class Ready(unittest.TestCase):
             with self.assertRaises(api.Refused):
                 link.await_ready(offer(),180)
         link.send.assert_called_once_with(api.response("ready_request",offer()))
+
+    def live(self, sends):
+        """A link whose own send goes to a runtime that writes down how long the service was given for each message,
+        and ends each as the list says: sent, or with what the core raises."""
+        link=staged([])
+        del link.send
+        client=SimpleNamespace(timeout=60)
+        given=[]
+        def _send(address,key,partner,text,data,reply_to=None,**more):
+            given.append((data["files"]["kind"],client.timeout))
+            outcome=sends.pop(0)
+            if outcome is not None:
+                raise outcome
+            return {"status":"sent","message_id":"m%d" % len(given)}
+        link.runtime=Mock(peers={},client=client,_send=_send)
+        link.runtime.address_for.return_value=(ADDR,KEY)
+        link.address=None
+        link.start_fresh=Mock()
+        return link,client,given
+
+    def test_a_question_without_an_answer_is_given_up_soon_and_asked_again(self):
+        """One question that never came through held the sender for the core's minute, which is longer than the whole
+        window, and the other questions were never asked (found on Linux under WSL 1 on 1 January 2027, where a request
+        over 127.0.0.1 is lost now and then). The service has READY_ASK seconds, the answer is waited for all the
+        same, and the copy the core kept to send again is dropped."""
+        f=offer()
+        link,client,given=self.live([Unanswered("m1"),None])
+        now,waits=[0.0],[]
+        def wait(kinds,left,agreement):
+            waits.append(left)
+            now[0]+=left
+            if len(given)<2:
+                raise api.TimedOut("nothing")
+            return api.response("ready",f)
+        link.wait=wait
+        with patch.multiple(api.time,monotonic=lambda: now[0],sleep=lambda seconds: None):
+            link.await_ready(f,180)
+        self.assertEqual(given,[("ready_request",api.READY_ASK)]*2)
+        self.assertEqual(client.timeout,60)
+        self.assertEqual(waits,[1,2])
+        link.runtime.outbox_forget.assert_called_once_with("m1")
+        self.assertFalse(link.asking)
+        self.assertFalse(hasattr(link,"_ready_deadline"))
+
+    def test_the_inbox_is_looked_at_after_a_question_that_took_longer_than_to_the_next(self):
+        f=offer()
+        link,client,given=self.live([Unanswered("m1"),None])
+        now,waits=[0.0],[]
+        real=link.runtime._send
+        def slow(*args,**more):
+            now[0]+=api.READY_ASK
+            return real(*args,**more)
+        link.runtime._send=slow
+        def wait(kinds,left,agreement):
+            waits.append(left)
+            now[0]+=left
+            return api.response("ready",f)
+        link.wait=wait
+        with patch.multiple(api.time,monotonic=lambda: now[0],sleep=lambda seconds: None):
+            link.await_ready(f,180)
+        self.assertEqual(waits,[0.5])
+        self.assertEqual(len(given),1)
+
+    def test_a_question_the_service_refused_ends_the_handshake_as_before(self):
+        for failed in (Unanswered("m1","refused"),Unanswered(None),RuntimeError("something else")):
+            link,client,given=self.live([failed])
+            link.wait=Mock(side_effect=api.TimedOut("nothing"))
+            with patch.object(api.time,"sleep",lambda seconds: None), self.assertRaises(RuntimeError) as stopped:
+                link.await_ready(offer(),180)
+            self.assertIs(stopped.exception,failed)
+            link.runtime.outbox_forget.assert_not_called()
+            self.assertEqual(client.timeout,60)
+            self.assertFalse(link.asking)
+
+    def test_a_read_of_the_handshake_has_its_wait_and_a_little_more(self):
+        """And outside the handshake a read is the core's, as before. A core before 0.7.22 takes no time for one read."""
+        for takes in (True,False):
+            link=staged([])
+            client=SimpleNamespace(timeout=60)
+            seen=[]
+            if takes:
+                def read(w,read_key,after=0,wait=0,limit=None,max_bytes=None,timeout=None):
+                    seen.append((wait,timeout,client.timeout))
+                    return 200,{"messages":[],"count":20}
+            else:
+                def read(w,read_key,after=0,wait=0,limit=None):
+                    seen.append((wait,None,client.timeout))
+                    return 200,{"messages":[],"count":20}
+            client.read=read
+            link.runtime=Mock(peers={},client=client)
+            reader=SimpleNamespace(after=20,channel=SimpleNamespace(w="c"*20,read_key="k"))
+            link.asking=True
+            self.assertEqual(link.ask(reader,3,32)[0],200)
+            link.asking=False
+            self.assertEqual(link.ask(reader,3,32)[0],200)
+            most=3+api.READY_ASK
+            self.assertEqual(seen,[(3,most if takes else None,most),(3,None,60)])
+            self.assertEqual(client.timeout,60)
+
+    def test_an_answer_the_service_did_not_confirm_does_not_end_the_receive(self):
+        """The partner asks again when the answer did not come through, and is answered again."""
+        f=offer()
+        request=api.response("ready_request",f)
+        link=staged([entry(request,seq=21),entry(request,seq=22),entry(f,seq=23)])
+        link.send=Mock(side_effect=[Unanswered("m1"),None])
+        link.enable_ready()
+        states=[]
+        link.keep_inbox=lambda: states.append(link.asking)
+        self.assertEqual(link.wait(("offer",),5),f)
+        self.assertEqual([call.args[0] for call in link.send.call_args_list],[api.response("ready",f)]*2)
+        link.runtime.outbox_forget.assert_called_once_with("m1")
+        self.assertFalse(link.asking)
+        link=staged([entry(request,seq=21)])
+        link.send=Mock(side_effect=Unanswered("m1","refused"))
+        link.enable_ready()
+        with self.assertRaises(RuntimeError):
+            link.wait(("offer",),5)
+        link.runtime.outbox_forget.assert_not_called()
+        self.assertFalse(link.asking)
+
+    def test_a_receive_that_waits_to_be_asked_reads_as_the_handshake_does(self):
+        """From its first read to the offer, and not in a receive without --ready or after the offer."""
+        for ready in (True,False):
+            link=staged([])
+            states=[]
+            def ask(reader,wait,limit):
+                states.append(link.asking)
+                return 200,{"count":20}
+            link.ask=ask
+            link.ended=Mock(return_value=None)
+            link.ready_only=ready
+            link.asking=False
+            link.start_fresh()
+            def batch(end):
+                states.append(link.asking)
+                link.pending.append(entry(offer(1) if not ready else api.response("ready_request",offer(1)),seq=21))
+                link.pending.append(entry(offer(1),seq=22))
+                link.read_batch=Mock(side_effect=api.TimedOut("empty"))
+                return "messages"
+            link.read_batch=batch
+            self.assertEqual(link.wait(("offer",),5),offer(1))
+            self.assertEqual(states,[ready,ready])
+            self.assertFalse(link.asking)
+
+    def test_the_inbox_and_presence_are_kept_up_within_the_same_time(self):
+        """A renewal or a presence that got no answer held a waiting receive for the core's minute too."""
+        for ready in (True,False):
+            link=staged([])
+            client=SimpleNamespace(timeout=60)
+            seen=[]
+            link.runtime=Mock(peers={},client=client)
+            link.keep_inbox=lambda: seen.append(client.timeout)
+            link.runtime.publish_presence=lambda: seen.append(client.timeout)
+            link.follows_inbox=True
+            link.ready_only=ready
+            with self.assertRaises(api.TimedOut):
+                link.wait(("offer",),5)
+            self.assertEqual(seen,[api.READY_ASK if ready else 60]*2)
+            self.assertEqual(client.timeout,60)
+
+    def test_the_first_reads_are_made_once_for_whoever_watches_them(self):
+        """The mark of the handshake was set by a second call of start_fresh, so a program that watches it saw two
+        starts of one receive (found by the bundle's exchange tests on 1 January 2027)."""
+        class Watched(api.Link):
+            calls=0
+            def start_fresh(self):
+                self.calls+=1
+                return super().start_fresh()
+        for ready in (True,False):
+            link=staged([])
+            link.__class__=Watched
+            link.ready_only=ready
+            reads=[]
+            link.ask=lambda reader,wait,limit: reads.append(link.asking) or (200,{"count":20})
+            link.ended=Mock(return_value=None)
+            link.asking=False
+            link.start_fresh()
+            self.assertEqual((link.calls,reads,link.asking),(1,[ready],False))
+        link.ready_only=True
+        link.ask=Mock(side_effect=RuntimeError("read failed"))
+        with self.assertRaisesRegex(RuntimeError,"read failed"):
+            link.start_fresh()
+        self.assertFalse(link.asking)
 
     def test_old_receiver_ignores_new_controls(self):
         f=offer(1)
